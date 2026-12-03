@@ -1,6 +1,6 @@
 # ADR-008: Validation
 
-- **Status:** Accepted (planning). The main mechanism needs a spike in Milestone 1.
+- **Status:** Accepted. The M1 spike ruled out Option A; Option B (the map-wrapper) is implemented. See "Spike result".
 - **Related:** ADR-002 (hidden fields are skipped), ADR-004 (error display), ADR-006 (applying state), ADR-012 (messages)
 
 ## Context
@@ -138,3 +138,22 @@ Resource hooks and action handlers can return `form.Invalid("slug", "Already tak
 - **Cost:** a cached synthesized type per schema shape. Schemas with request-dependent field sets produce a few variants per resource, which is fine for an admin's traffic.
 - **Cost:** translated messages require wrapping every built-in rule. That is mechanical code generated from one table.
 - **Open:** whether Laravel for Go would accept upstream a public `validation.RulesFromPaths(map[string][]Rule)` constructor, which would remove the reflection. Logged in `91-risks-and-open-questions.md`.
+
+## Spike result (Milestone 1, 2026-12-03): Option A is not possible; Option B is implemented
+
+Checked against Laravel for Go v0.1.1.
+
+- **Why A fails.** `validation.For[S any](target *S, rules ...FieldRules)` is generic over a compile-time type `S`. A `reflect.StructOf` type has no static name, so it cannot instantiate `For`. `validation.Rules` has no exported constructor, so the rules cannot be built any other way. `Validator.Validate` takes `Input.Target any`, but it panics unless the target is a pointer to a struct that `Rules` was built for. The question this ADR left open (whether `For` accepts third-party `FieldRules` over a `StructOf` target) never arises, because there is no way to call `For` with such a target.
+- **What `internal/validate` does instead (Option B, hardened).**
+  - The state goes into a static wrapper, `struct{ Data map[string]any `json:"data"` }`. One rule set is built with `validation.For(target, rule.Field(&target.Data, rule.Each(dispatch{…})))`.
+  - `dispatch` is an implicit rule. For each key `rule.Each` visits, it looks up that field's declared rules and runs them. It skips non-implicit rules on empty values, as the engine does for a normal field.
+  - **Presence.** Every declared path is pre-filled into `Data`, with nil when the client did not send it. `rule.Each` then visits missing fields, so `Required` fails on them. Keys that no field declares are ignored.
+  - **Labels.** Each failure's `Replace` map gets `attribute`, `Attribute` and `ATTRIBUTE` set to the field's label. Messages read "The Title field is required.", not "The data.title field is required.".
+  - **Paths and order.** The `data.` prefix is stripped, and errors are listed in field-declaration order. Keys equal the state paths React Hook Form uses.
+- **What B still lacks, compared with A.**
+  - Pointer cross-field rules (`Same`, `GT` against another field) cannot point at a map entry.
+  - Each field reports only its first failure.
+  - File rules are not wired yet (no file fields in M1).
+  - Nested paths for repeaters will need `dispatch` to recurse; they are flat in M1.
+- **Tests.** `internal/validate` has unit tests for missing and blank required fields, labels in parameterised messages, optional blank fields skipping their other rules, error order, and undeclared keys being ignored. A rule's non-validation error (such as a database error) is returned as an error, but no test covers that yet. The resource tests check the messages end to end, and the blog's feature tests check the "The Title field is required." message.
+- **Upstream ask, now concrete.** A public constructor such as `validation.RulesFromPaths(map[string][]Rule)`, or a non-generic `For` over `reflect.Value`, would let us drop the wrapper and recover cross-field rules. The entry in `91-risks-and-open-questions.md` stands.

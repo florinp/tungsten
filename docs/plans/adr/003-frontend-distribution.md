@@ -1,6 +1,6 @@
 # ADR-003: Frontend distribution with shadcn/ui
 
-- **Status:** Accepted (planning). Two parts need a spike in Milestone 1 (see "Spikes").
+- **Status:** Accepted. The Milestone 1 spikes passed, with corrections; see "Spike results".
 - **Related:** ADR-001 (wire protocol), ADR-011 (single page component), `subsystems/plugins-and-extensibility.md`, `subsystems/console-generators.md`
 
 ## Context
@@ -208,3 +208,38 @@ Flags: `--dry-run` prints every command without running it, and `--skip-npm` per
 - **Cost: CI matrix.** A three-fixture CI matrix runs for every frontend change.
 - **Cost: two release channels.** Go and npm must release in lockstep, so a broken npm publish blocks a Go release.
 - **Risk:** the shadcn CLI and registry change fast; there were 30+ changelog entries in 2026. The pinned CLI version and the programmatic API reduce the exposure but do not remove it. The risk is tracked in `91-risks-and-open-questions.md`.
+
+## Spike results (Milestone 1, 2026-12-03)
+
+Run against shadcn CLI 4.24.0, `@shadcn/registry` 0.3.0 and a fresh `laravel new --go` starter (Vite, React 19, Inertia 3.11). The install was run with stdin closed, so any prompt would have failed it.
+
+### Spike 1: install into a fresh Laravel for Go app (passed, with three corrections)
+
+- **`init` needs `--preset`.** `npx shadcn@4.24.0 init --base base --yes` still prompts for a preset. `init --base <base> --preset nova --yes` does not. The installer passes `--preset nova` by default, and `--preset` is a flag. Step 2 of the installer above should read `init --base <base> --preset <preset> --yes`.
+- **`addRegistryItems` needs the resolved config.** Called with only `{cwd}`, it fails with `NOT_CONFIGURED`, because it does not read `registries` from `components.json`. Passing the raw `components.json` fails with "A full project config is required". It works with `config: await getConfig(cwd)` from `@shadcn/registry/internal/get-config`, an exported `./internal/*` subpath. The `tungsten sync` bin does exactly this. The import path is internal, which is another reason to pin the CLI version.
+- **Targets.** `~/resources/js/pages/tungsten/Page.tsx` (`registry:file`) is written to that path. `@components/tungsten/...` resolves through the `components` alias to `resources/js/components/tungsten/...`. Bare registry dependencies such as `button` install from the host's own style.
+- **`@/` rewriting.** Imports of `@/components/...` and `@/lib/...` survive unchanged, because they match aliases in `components.json`. An `@/` import that matches no alias is rewritten: `@/tungsten` became `@/resources/js/tungsten` and broke `tsc`. Registry files therefore import non-alias paths relatively (`Page.tsx` imports `../../tungsten`).
+- **`registry add` is not needed.** The installer writes the `@tungsten` namespace into `components.json` itself, keeping the file's key order, instead of running `shadcn registry add`. That is one fewer CLI call and one fewer place where the CLI could prompt.
+- **Result.** On the starter with no `components.json`, `laravel tungsten:install` completes in about 17 seconds without prompting, and `npm run types:check` and `npm run build` pass.
+
+### Spike 2: per-base variants (passed; `transformAsChild` is not enough on its own)
+
+- Components are authored once against Base UI (`render` props). The two trigger styles differ in one small adapter, `lib/slot.tsx`:
+  - `slot(element, children)` returns `{render, children}` for base and `{asChild: true, children: cloneElement(element, …, children)}` for radix.
+  - `linkSlot` adds `nativeButton: false` for base only.
+  - `selectRoot(items)` passes Base UI's `items` (which Select needs to show labels) and nothing for radix.
+- `registry/build.mjs` overlays `variants/<base>/` on the sources and runs `shadcn build` once per base and style, giving `public/base-nova` and `public/radix-nova`. The AlertDialog trigger and the link-as-button cases go through the adapter. There is no DropdownMenu in M1, but it uses the same `slot`.
+- **`{style}` substitution works.** With `@tungsten` set to `http://localhost:8765/{style}/{name}.json`, a base-nova host fetched `base-nova/*.json` and a radix-nova fixture fetched `radix-nova/*.json`. The radix fixture installed the `asChild` adapter and passed `tsc --noEmit`.
+- **What `transformAsChild` does (now verified).** It runs only when the host's style starts with `base-`. It rewrites literal JSX of the form `<X asChild><Child …/></X>` into `<X render={<Child …/>}>` and adds `nativeButton={false}` when a `Button` wraps an `a`, `Link` or similar. It does not see through a spread such as `{...slot(<Link/>)}`, and it does nothing for `aria`. Authoring in radix style with literal `asChild` and letting the CLI convert for base is possible, but it limits how triggers can be written and still leaves `aria` uncovered. We keep the adapter and per-base builds.
+
+### Spike 3 (roadmap spike 4): shell persistence (passed)
+
+- `Page.layout = [AdminLayout, { config }]` keeps the shell mounted. The sidebar was the same DOM node, with an expando property intact, after list → edit → list visits.
+- Table visits use `router.get(pathname, query, {only: ['data.tables.<id>'], preserveState: true, replace: true})`. The URL updates (`?sort=-title&page=2`), only the table prop is reloaded, and a full reload of that URL renders the same rows.
+- Action runs post with `only: ['data.tables.<id>']` and `preserveState: true`. After a delete, the row disappears and the flash toast shows, with no full visit.
+- Form submits use `preserveState: 'errors'`. A failed submit keeps the typed state, and a successful one lands on the edit page with fresh state.
+
+### Other M1 findings
+
+- **Core ships as a packed tarball during development.** A `file:` link to `packages/core` makes Vite resolve a second React and a second `@inertiajs/react` from `packages/core/node_modules`. `npm pack` plus `--core path/to.tgz` avoids that.
+- **Browser automation note.** A password manager's "save login" overlay swallowed real mouse clicks on one tab. It was not an app bug, since the same handler worked through `element.click()` and in a fresh tab.
