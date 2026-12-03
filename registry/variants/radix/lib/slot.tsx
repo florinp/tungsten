@@ -24,3 +24,38 @@ export function selectRoot(_items: { value: string; label: string }[]): Record<s
 export function linkSlot(element: ReactElement, children: ReactNode): { asChild: true; children: ReactElement } {
   return slot(element, children);
 }
+
+// Controls whose value props differ between Base UI and Radix go through
+// these helpers, so field components stay the same in both variants.
+
+/**
+ * checkedProps returns a Checkbox or Switch's controlled checked state.
+ * Radix has no read-only mode: a read-only control ignores changes.
+ */
+export function checkedProps(checked: boolean, onChange: (checked: boolean) => void, readOnly = false) {
+  return {
+    checked,
+    'aria-readonly': readOnly || undefined,
+    onCheckedChange: (next: boolean | 'indeterminate') => !readOnly && onChange(next === true),
+  };
+}
+
+/** radioProps returns a RadioGroup's controlled value; see checkedProps for read-only. */
+export function radioProps(value: string, onChange: (value: string) => void, readOnly = false) {
+  return { value, 'aria-readonly': readOnly || undefined, onValueChange: (next: string) => !readOnly && onChange(next) };
+}
+
+/** toggleGroupProps returns a ToggleGroup's controlled value: always a list here. */
+export function toggleGroupProps(multiple: boolean, value: string[], onChange: (value: string[]) => void) {
+  return multiple
+    ? { type: 'multiple' as const, value, onValueChange: onChange }
+    : { type: 'single' as const, value: value[0] ?? '', onValueChange: (next: string) => onChange(next ? [next] : []) };
+}
+
+/** tabsProps returns a Tabs root's controlled value. */
+export function tabsProps(value: string, onChange: (value: string) => void) {
+  return { value, onValueChange: onChange };
+}
+
+/** keepMounted keeps an inactive tab panel's fields mounted. */
+export const keepMounted = { forceMount: true } as const;

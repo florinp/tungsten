@@ -23,6 +23,13 @@ type FormTester struct {
 	page   wire.Page
 	form   wire.FormProps
 	state  State
+	// errs are the validation errors of the last submit or step check.
+	errs map[string]string
+	// evals counts the eval requests sent since the page opened.
+	evals int
+	// scoped holds patches for nodes inside one repeater item, by scope and
+	// ID, as the browser keeps them.
+	scoped map[string]wire.Node
 }
 
 // Create visits the create page of the resource with slug.
@@ -60,6 +67,7 @@ func (f *FormTester) read() {
 	f.res.AssertInertia("tungsten/Page")
 	f.page = f.res.Prop[wire.Page]("page")
 	f.state = f.res.Prop[State]("data.record")
+	f.errs = f.pageErrors()
 	for _, node := range f.page.Body {
 		if node.Type == "form" {
 			encoded, err := json.Marshal(node.Props)
@@ -69,6 +77,8 @@ func (f *FormTester) read() {
 			if err != nil {
 				f.p.t.Fatalf("tungstentest: the form's props don't decode: %v", err)
 			}
+			f.scoped = map[string]wire.Node{}
+			f.applyPatches(f.form.Patches)
 			return
 		}
 	}
@@ -81,9 +91,31 @@ func (f *FormTester) Response() *webtest.Response { return f.res }
 // State returns the form's current state.
 func (f *FormTester) State() State { return f.state }
 
-// Fill sets the given fields of the form's state.
+// Fill sets the given fields of the form's state as a user would: in the
+// order the form shows them, then keys the form does not show, sorted. Keys
+// are state paths, such as "links.0.label". When a filled field is live,
+// Fill sends its change to the server, as the browser does, and applies the
+// response.
 func (f *FormTester) Fill(state State) *FormTester {
-	maps.Copy(f.state, state)
+	f.p.t.Helper()
+
+	order := map[string]int{}
+	walkNodes(f.page.Body, func(n wire.Node) {
+		if _, ok := order[n.Path]; n.Path != "" && !ok {
+			order[n.Path] = len(order)
+		}
+	})
+	rank := func(path string) int {
+		if i, ok := order[templateOf(path)]; ok {
+			return i
+		}
+		return len(order)
+	}
+	paths := slices.Sorted(maps.Keys(state))
+	slices.SortStableFunc(paths, func(a, b string) int { return rank(a) - rank(b) })
+	for _, path := range paths {
+		f.Set(path, state[path])
+	}
 
 	return f
 }
@@ -108,7 +140,7 @@ func (f *FormTester) Submit() *FormTester {
 		f.p.t.Fatalf("tungstentest: submitting %s answered %d:\n%s", f.target, f.res.Status, excerpt(f.res.Body))
 	}
 	f.read()
-	if len(f.errors()) > 0 {
+	if len(f.errs) > 0 {
 		// A failed submit leaves the browser's state as it was.
 		f.state = state
 	}
@@ -116,8 +148,11 @@ func (f *FormTester) Submit() *FormTester {
 	return f
 }
 
-// errors reads the validation errors the page received.
-func (f *FormTester) errors() map[string]string {
+// errors returns the validation errors of the last submit or step check.
+func (f *FormTester) errors() map[string]string { return f.errs }
+
+// pageErrors reads the validation errors the page received.
+func (f *FormTester) pageErrors() map[string]string {
 	f.p.t.Helper()
 
 	var page struct {

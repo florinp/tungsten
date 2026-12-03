@@ -34,6 +34,20 @@ var Migrations = []db.Migration{
 			table.Text("body")
 			table.String("status").Default("draft")
 			table.Boolean("featured").Default(false)
+			table.String("slug").Default("")
+			table.Timestamp("published_at").Nullable()
+			table.JSON("tags").Default("[]")
+			table.JSON("links").Default("[]")
+			table.JSON("aliases").Default("[]")
+			table.Timestamps()
+		})
+	}},
+	{Name: "0003_create_events_table", Run: func(ctx context.Context) error {
+		return schema.Create(ctx, "events", func(table *schema.Blueprint) {
+			table.ID()
+			table.String("name")
+			table.Timestamp("starts_at")
+			table.Timestamp("ends_at")
 			table.Timestamps()
 		})
 	}},
@@ -49,5 +63,5 @@ func Admin(u *User) { u.IsAdmin = true }
 
 // Posts makes draft posts.
 var Posts = factory.New(func(fake *factory.Faker) Post {
-	return Post{Title: fake.Sentence(), Body: fake.Paragraph(), Status: "draft"}
+	return Post{Title: fake.Sentence(), Body: fake.Paragraph(), Status: "draft", Tags: db.NewJSON([]string{}), Links: db.NewJSON([]Link{}), Aliases: db.NewJSON([]string{})}
 })

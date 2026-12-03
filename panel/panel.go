@@ -16,7 +16,9 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/model"
+	"go.laravel.com/rate"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -122,6 +124,10 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 		r.Register(host[U]{p}, group)
 	}
 	group.Post("/-/actions/run", p.runAction).Name("internal.actions.run")
+	// Live fields post as the user types: allow a busy form, refuse a flood.
+	live := group.Middleware(middleware.Throttle{Limit: rate.PerMinute(600), Bucket: "tungsten.live"})
+	live.Post("/-/eval", p.eval).Name("internal.eval")
+	live.Post("/-/validate-step", p.validateStep).Name("internal.validate-step")
 }
 
 func (p *Panel[U]) dashboard(r *web.Request) *web.Response {
@@ -147,24 +153,64 @@ func (p *Panel[U]) runAction(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	op := schema.Operation("")
-	switch {
-	case strings.HasSuffix(run.Route, ".create"):
-		op = schema.Create
-	case strings.HasSuffix(run.Route, ".edit"):
-		op = schema.Edit
-	}
-	if !p.signer.Verify(p.page(r, run.Route, run.PageKey, op), run.Signature) {
+	res, ok := p.verified(r, wire.PageRef{Route: run.Route, PageKey: run.PageKey, Signature: run.Signature})
+	if !ok {
 		return web.Fail(errForbidden)
 	}
 
+	return res.RunAction(r, run)
+}
+
+// eval handles POST /{panel}/-/eval, a live field's change (ADR-002). Like
+// an action, it is bound to the signed page it comes from.
+func (p *Panel[U]) eval(r *web.Request) *web.Response {
+	ev, err := r.Bind[wire.EvalRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	res, ok := p.verified(r, ev.PageRef)
+	if !ok {
+		return web.Fail(errForbidden)
+	}
+
+	return res.Eval(r, ev)
+}
+
+// validateStep handles POST /{panel}/-/validate-step, sent before the
+// browser leaves a wizard step.
+func (p *Panel[U]) validateStep(r *web.Request) *web.Response {
+	st, err := r.Bind[wire.StepRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	res, ok := p.verified(r, st.PageRef)
+	if !ok {
+		return web.Fail(errForbidden)
+	}
+
+	return res.ValidateStep(r, st)
+}
+
+// verified checks ref's signature for the signed-in user and returns the
+// resource whose page it names.
+func (p *Panel[U]) verified(r *web.Request, ref wire.PageRef) (resource.Any, bool) {
+	op := schema.Operation("")
+	switch {
+	case strings.HasSuffix(ref.Route, ".create"):
+		op = schema.Create
+	case strings.HasSuffix(ref.Route, ".edit"):
+		op = schema.Edit
+	}
+	if !p.signer.Verify(p.page(r, ref.Route, ref.PageKey, op), ref.Signature) {
+		return nil, false
+	}
 	for _, res := range p.resources {
-		if strings.HasPrefix(run.Route, p.id+"."+res.Slug()+".") {
-			return res.RunAction(r, run)
+		if strings.HasPrefix(ref.Route, p.id+"."+res.Slug()+".") {
+			return res, true
 		}
 	}
 
-	return web.Fail(errForbidden)
+	return nil, false
 }
 
 var errForbidden = &web.Error{Status: http.StatusForbidden, Message: "This action is unauthorized."}

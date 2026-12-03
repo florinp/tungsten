@@ -5,7 +5,9 @@
 // packages/core/src/wire.gen.ts from this package's source.
 package wire
 
-//go:generate go run ../internal/cmd/tsgen -out ../packages/core/src/wire.gen.ts
+//go:generate go run ../internal/cmd/tsgen -in wire.go,../cond/cond.go -out ../packages/core/src/wire.gen.ts
+
+import "github.com/florinp/tungsten/cond"
 
 // Protocol is the wire protocol version. It increases only on a breaking
 // change: a removed field, a changed meaning or a renamed type.
@@ -21,11 +23,71 @@ type Node struct {
 	Type string `json:"type"`
 	// Component is the registry key of a custom node.
 	Component string `json:"component,omitzero"`
-	// Path is a field's state path, such as "title".
+	// Path is a field's state path, such as "title", with "*" for each
+	// repeater item it sits in, such as "items.*.name".
 	Path     string            `json:"path,omitzero"`
 	Props    any               `json:"props"`
 	Children []Node            `json:"children,omitzero"`
 	Slots    map[string][]Node `json:"slots,omitzero"`
+	// Visible is the condition under which the component shows; it shows
+	// always when nil (ADR-002).
+	Visible *cond.Condition `json:"visible,omitzero"`
+	// Disabled is the condition under which the component and everything in
+	// it is disabled. An "and" with no operands is always true.
+	Disabled *cond.Condition `json:"disabled,omitzero"`
+	// Required is the condition under which a field is required, beyond a
+	// required field's props.
+	Required *cond.Condition `json:"required,omitzero"`
+	// Live makes changes to the field ask the server to re-evaluate the form
+	// through /-/eval.
+	Live *Live `json:"live,omitzero"`
+	// Span is how much of its parent's grid the component takes.
+	Span *Span `json:"span,omitzero"`
+	// Hidden marks a placeholder for a component the server hides. An eval
+	// response may replace it with the component when it shows again.
+	Hidden bool `json:"hidden,omitzero"`
+	// Scope is set on an eval patch for a node inside a repeater item: the
+	// item's concrete path, such as "addresses.1". The patch replaces the
+	// node in that item only; nodes keep their template IDs in every item.
+	Scope string `json:"scope,omitzero"`
+}
+
+// Live says when a field's changes are sent to /-/eval.
+type Live struct {
+	// On is "change", "blur" or "debounce".
+	On LiveOn `json:"on"`
+	// Debounce is the pause, in milliseconds, after the last change.
+	Debounce int `json:"debounce,omitzero"`
+}
+
+// LiveOn is when a live field triggers evaluation.
+type LiveOn string
+
+const (
+	LiveOnChange   LiveOn = "change"
+	LiveOnBlur     LiveOn = "blur"
+	LiveOnDebounce LiveOn = "debounce"
+)
+
+// Grid is a number of grid columns per breakpoint. Zero means "inherit the
+// next smaller breakpoint".
+type Grid struct {
+	Default int `json:"default,omitzero"`
+	SM      int `json:"sm,omitzero"`
+	MD      int `json:"md,omitzero"`
+	LG      int `json:"lg,omitzero"`
+	XL      int `json:"xl,omitzero"`
+	XXL     int `json:"2xl,omitzero"`
+}
+
+// Span places a component in its parent's grid.
+type Span struct {
+	// Full spans every column.
+	Full bool `json:"full,omitzero"`
+	// Cols is the number of columns spanned per breakpoint.
+	Cols Grid `json:"cols,omitzero"`
+	// Start is the column the component starts at per breakpoint.
+	Start Grid `json:"start,omitzero"`
 }
 
 // Page is the structure of one panel page. Its data travels separately in
@@ -125,34 +187,125 @@ type FormProps struct {
 	Method      string `json:"method"`
 	SubmitLabel string `json:"submitLabel"`
 	CancelURL   string `json:"cancelUrl,omitzero"`
+	// Patches render the components that depend on other fields once for
+	// each repeater item the form opens with, since items share one
+	// template. Each has a Scope and is applied like an eval patch.
+	Patches []Node `json:"patches,omitzero"`
 }
 
 // SectionProps are the props of a "layout.section" node.
 type SectionProps struct {
 	Heading     string `json:"heading,omitzero"`
 	Description string `json:"description,omitzero"`
-	// Columns is the number of grid columns for the section's children.
-	Columns int `json:"columns"`
+	Icon        string `json:"icon,omitzero"`
+	// Aside puts the heading in a column beside the content.
+	Aside       bool `json:"aside"`
+	Collapsible bool `json:"collapsible"`
+	// Collapsed starts a collapsible section closed.
+	Collapsed bool `json:"collapsed"`
+	Compact   bool `json:"compact"`
+	// Columns is the grid of the section's children.
+	Columns Grid `json:"columns"`
+}
+
+// GridProps are the props of a "layout.grid" node.
+type GridProps struct {
+	Columns Grid `json:"columns"`
+}
+
+// GroupProps are the props of a "layout.group" node: an unstyled container.
+type GroupProps struct {
+	Columns Grid `json:"columns"`
+}
+
+// FieldsetProps are the props of a "layout.fieldset" node.
+type FieldsetProps struct {
+	Legend  string `json:"legend"`
+	Columns Grid   `json:"columns"`
+}
+
+// TabsProps are the props of a "layout.tabs" node. Its children are
+// "layout.tab" nodes.
+type TabsProps struct {
+	Vertical bool `json:"vertical"`
+}
+
+// TabProps are the props of a "layout.tab" node.
+type TabProps struct {
+	Label   string `json:"label"`
+	Icon    string `json:"icon,omitzero"`
+	Badge   string `json:"badge,omitzero"`
+	Columns Grid   `json:"columns"`
+}
+
+// WizardProps are the props of a "layout.wizard" node. Its children are
+// "layout.step" nodes. On a page form, the wizard replaces the form's
+// submit button with its own step buttons.
+type WizardProps struct {
+	// Skippable lets the user open any step without validating the ones
+	// before it.
+	Skippable bool `json:"skippable"`
+	// StartOn is the index of the step shown first.
+	StartOn     int    `json:"startOn"`
+	SubmitLabel string `json:"submitLabel,omitzero"`
+}
+
+// StepProps are the props of a "layout.step" node.
+type StepProps struct {
+	Label       string `json:"label"`
+	Description string `json:"description,omitzero"`
+	Icon        string `json:"icon,omitzero"`
+	Columns     Grid   `json:"columns"`
+}
+
+// TextProps are the props of a "field.text" node: a label and read-only
+// text, which holds no state.
+type TextProps struct {
+	Label      string `json:"label,omitzero"`
+	Content    string `json:"content"`
+	HelperText string `json:"helperText,omitzero"`
 }
 
 // FieldProps are the props every field shares.
 type FieldProps struct {
-	Label      string `json:"label"`
-	HelperText string `json:"helperText,omitzero"`
-	Required   bool   `json:"required"`
-	// ColumnSpan is the number of grid columns the field spans; 0 spans all.
-	ColumnSpan int `json:"columnSpan"`
+	Label       string `json:"label"`
+	HiddenLabel bool   `json:"hiddenLabel,omitzero"`
+	HelperText  string `json:"helperText,omitzero"`
+	Hint        string `json:"hint,omitzero"`
+	Required    bool   `json:"required"`
+	ReadOnly    bool   `json:"readOnly,omitzero"`
+	Autofocus   bool   `json:"autofocus,omitzero"`
+	// Default is the value a new repeater item starts with.
+	Default any `json:"default,omitzero"`
 }
 
 // TextInputProps are the props of a "field.text-input" node.
 type TextInputProps struct {
 	FieldProps `json:",inline"`
-	// InputType is the HTML input type: "text", "email", "url", "tel" or
-	// "password".
+	// InputType is the HTML input type: "text", "email", "url", "tel",
+	// "password" or "number". A number input sends numbers, or null when
+	// empty.
 	InputType   string `json:"inputType"`
 	Placeholder string `json:"placeholder,omitzero"`
 	MaxLength   int    `json:"maxLength,omitzero"`
 	MinLength   int    `json:"minLength,omitzero"`
+	// Min, Max and Step bound a number input.
+	Min  *float64 `json:"min,omitzero"`
+	Max  *float64 `json:"max,omitzero"`
+	Step *float64 `json:"step,omitzero"`
+	// Prefix and Suffix are text shown inside the input, before and after
+	// the value; the icons are icon names.
+	Prefix     string `json:"prefix,omitzero"`
+	Suffix     string `json:"suffix,omitzero"`
+	PrefixIcon string `json:"prefixIcon,omitzero"`
+	SuffixIcon string `json:"suffixIcon,omitzero"`
+	// Mask formats the value as it is typed: "0" is a digit, "a" a letter,
+	// "*" any letter or digit, and "\\" escapes the next character. Every
+	// other character is a literal, such as "000-0000".
+	Mask string `json:"mask,omitzero"`
+	// Revealable adds a button that shows a password.
+	Revealable   bool   `json:"revealable,omitzero"`
+	Autocomplete string `json:"autocomplete,omitzero"`
 }
 
 // TextareaProps are the props of a "field.textarea" node.
@@ -160,7 +313,10 @@ type TextareaProps struct {
 	FieldProps  `json:",inline"`
 	Placeholder string `json:"placeholder,omitzero"`
 	Rows        int    `json:"rows"`
-	MaxLength   int    `json:"maxLength,omitzero"`
+	// Autosize grows the textarea with its content.
+	Autosize  bool `json:"autosize,omitzero"`
+	MaxLength int  `json:"maxLength,omitzero"`
+	MinLength int  `json:"minLength,omitzero"`
 }
 
 // SelectProps are the props of a "field.select" node.
@@ -170,15 +326,133 @@ type SelectProps struct {
 	Options     []Option `json:"options"`
 }
 
-// Option is one choice of a select field or filter.
+// Option is one choice of a select, radio, checkbox list, toggle buttons
+// field or filter.
 type Option struct {
-	Value string `json:"value"`
-	Label string `json:"label"`
+	Value       string `json:"value"`
+	Label       string `json:"label"`
+	Description string `json:"description,omitzero"`
+	Icon        string `json:"icon,omitzero"`
+	// Color is a theme color name, such as "primary" or "danger".
+	Color    string `json:"color,omitzero"`
+	Disabled bool   `json:"disabled,omitzero"`
 }
 
 // ToggleProps are the props of a "field.toggle" node.
 type ToggleProps struct {
 	FieldProps `json:",inline"`
+}
+
+// CheckboxProps are the props of a "field.checkbox" node.
+type CheckboxProps struct {
+	FieldProps `json:",inline"`
+}
+
+// RadioProps are the props of a "field.radio" node.
+type RadioProps struct {
+	FieldProps `json:",inline"`
+	Options    []Option `json:"options"`
+	// Inline puts the options side by side.
+	Inline bool `json:"inline"`
+}
+
+// CheckboxListProps are the props of a "field.checkbox-list" node. Its
+// value is a list of option values.
+type CheckboxListProps struct {
+	FieldProps `json:",inline"`
+	Options    []Option `json:"options"`
+	// Columns is the number of columns the options are laid out in.
+	Columns int `json:"columns"`
+	// Searchable adds a box that filters the options.
+	Searchable bool `json:"searchable"`
+	// BulkToggleable adds "Select all" and "Deselect all".
+	BulkToggleable bool `json:"bulkToggleable"`
+}
+
+// ToggleButtonsProps are the props of a "field.toggle-buttons" node. Its
+// value is an option value, or a list of them when Multiple is set.
+type ToggleButtonsProps struct {
+	FieldProps `json:",inline"`
+	Options    []Option `json:"options"`
+	Multiple   bool     `json:"multiple"`
+	// Grouped joins the buttons into one control.
+	Grouped bool `json:"grouped"`
+}
+
+// DateTimePickerProps are the props of a "field.date-time-picker" node.
+// Values are ISO-8601 text: "2026-12-03", "14:30:00", or a UTC timestamp
+// such as "2026-12-03T14:30:00Z".
+type DateTimePickerProps struct {
+	FieldProps `json:",inline"`
+	// Mode is "date", "time" or "datetime".
+	Mode        string `json:"mode"`
+	Placeholder string `json:"placeholder,omitzero"`
+	// Min and Max bound the value, in the same format as the value.
+	Min     string `json:"min,omitzero"`
+	Max     string `json:"max,omitzero"`
+	Seconds bool   `json:"seconds"`
+	// Native uses the browser's own date and time inputs.
+	Native bool `json:"native"`
+	// FirstDayOfWeek is 0 for Sunday to 6 for Saturday.
+	FirstDayOfWeek int `json:"firstDayOfWeek"`
+}
+
+// TagsInputProps are the props of a "field.tags-input" node. Its value is
+// a list of strings.
+type TagsInputProps struct {
+	FieldProps  `json:",inline"`
+	Placeholder string   `json:"placeholder,omitzero"`
+	Suggestions []string `json:"suggestions,omitzero"`
+	// SplitKeys are the keys that finish a tag, such as "Enter" and ",".
+	SplitKeys []string `json:"splitKeys"`
+}
+
+// KeyValueProps are the props of a "field.key-value" node. Its value is an
+// object of string keys and values.
+type KeyValueProps struct {
+	FieldProps       `json:",inline"`
+	KeyLabel         string `json:"keyLabel"`
+	ValueLabel       string `json:"valueLabel"`
+	KeyPlaceholder   string `json:"keyPlaceholder,omitzero"`
+	ValuePlaceholder string `json:"valuePlaceholder,omitzero"`
+	AddLabel         string `json:"addLabel"`
+	Addable          bool   `json:"addable"`
+	Deletable        bool   `json:"deletable"`
+	EditableKeys     bool   `json:"editableKeys"`
+}
+
+// ColorPickerProps are the props of a "field.color-picker" node.
+type ColorPickerProps struct {
+	FieldProps `json:",inline"`
+	// Format is "hex", "rgb", "rgba" or "hsl".
+	Format string `json:"format"`
+}
+
+// HiddenProps are the props of a "field.hidden" node.
+type HiddenProps struct {
+	FieldProps `json:",inline"`
+}
+
+// RepeaterProps are the props of a "field.repeater" node. Its value is a
+// list of items; its children are the item template, whose paths contain
+// "*" where the item's index goes.
+type RepeaterProps struct {
+	FieldProps `json:",inline"`
+	// Simple items are single values rather than objects; the template is
+	// one field whose path is "<name>.*".
+	Simple      bool   `json:"simple"`
+	MinItems    int    `json:"minItems,omitzero"`
+	MaxItems    int    `json:"maxItems,omitzero"`
+	Addable     bool   `json:"addable"`
+	Deletable   bool   `json:"deletable"`
+	Reorderable bool   `json:"reorderable"`
+	Cloneable   bool   `json:"cloneable"`
+	Collapsible bool   `json:"collapsible"`
+	AddLabel    string `json:"addLabel"`
+	// ItemLabel is the path, inside an item, of the value that titles it.
+	ItemLabel string `json:"itemLabel,omitzero"`
+	// Columns is the grid of each item's fields.
+	Columns Grid `json:"columns"`
 }
 
 // TableProps are the props of a "table" node. Its children are the columns,
@@ -263,6 +537,46 @@ type TableState struct {
 	Sort    string `json:"sort"`
 	Page    int    `json:"page"`
 	PerPage int    `json:"perPage"`
+}
+
+// PageRef identifies the page a request comes from. The signature binds it
+// to the signed-in user, the record and the operation (ADR-001).
+type PageRef struct {
+	Route     string `json:"route"`
+	PageKey   string `json:"pageKey"`
+	Signature string `json:"signature"`
+}
+
+// EvalRequest is the body the browser posts to /{panel}/-/eval when a live
+// field changes (ADR-002).
+type EvalRequest struct {
+	PageRef `json:",inline"`
+	// Schema is the schema on the page, such as "form".
+	Schema string `json:"schema"`
+	// Changed is the concrete state path that changed, such as
+	// "items.2.title".
+	Changed string         `json:"changed"`
+	State   map[string]any `json:"state"`
+}
+
+// EvalResult is the response to an EvalRequest.
+type EvalResult struct {
+	// Set holds values to write into the form state, by concrete path.
+	Set map[string]any `json:"set"`
+	// Patch holds re-rendered nodes, which replace the nodes with the same
+	// IDs, in the repeater item named by their Scope when they have one.
+	Patch []Node `json:"patch"`
+}
+
+// StepRequest is the body the browser posts to /{panel}/-/validate-step
+// before it leaves a wizard step. A valid step answers 204; an invalid one
+// answers 422 with the errors.
+type StepRequest struct {
+	PageRef `json:",inline"`
+	Schema  string `json:"schema"`
+	// Step is the step's node ID.
+	Step  string         `json:"step"`
+	State map[string]any `json:"state"`
 }
 
 // ActionRun is the body the browser posts to /{panel}/-/actions/run.

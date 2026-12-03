@@ -1,39 +1,33 @@
 import { useFieldProps, type Node, type SelectProps } from '@tungsten-admin/core';
-import { Field, FieldDescription, FieldError, FieldLabel } from '@/components/ui/field';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { span } from '@/components/tungsten/fields/text-input';
+import { controlProps, FieldShell } from '@/components/tungsten/lib/field';
 import { selectRoot } from '@/components/tungsten/lib/slot';
 
 export function SelectField({ node }: { node: Node }) {
   const field = useFieldProps<SelectProps, string | null>(node);
   const props = field.node.props;
+  const { disabled, ...control } = controlProps(field);
 
   return (
-    <Field data-invalid={field.invalid} className={span(props.columnSpan)}>
-      <FieldLabel htmlFor={field.id}>
-        {props.label}
-        {props.required && <span className="text-destructive">*</span>}
-      </FieldLabel>
+    <FieldShell field={field}>
       <Select
         {...selectRoot(props.options)}
         name={field.path}
         value={field.value ?? ''}
-        onValueChange={(value: unknown) => field.onChange(typeof value === 'string' ? value : '')}
-        disabled={field.disabled}
+        onValueChange={(value: unknown) => field.onChange(typeof value === 'string' && value !== '' ? value : null)}
+        disabled={disabled || field.readOnly}
       >
-        <SelectTrigger id={field.id} className="w-full" aria-invalid={field.invalid} aria-describedby={field.describedBy} onBlur={field.onBlur}>
+        <SelectTrigger {...control} className="w-full">
           <SelectValue placeholder={props.placeholder || 'Select an option'} />
         </SelectTrigger>
         <SelectContent>
           {props.options.map((option) => (
-            <SelectItem key={option.value} value={option.value}>
+            <SelectItem key={option.value} value={option.value} disabled={option.disabled}>
               {option.label}
             </SelectItem>
           ))}
         </SelectContent>
       </Select>
-      {props.helperText && <FieldDescription id={`${field.id}-description`}>{props.helperText}</FieldDescription>}
-      <FieldError id={`${field.id}-error`}>{field.error}</FieldError>
-    </Field>
+    </FieldShell>
   );
 }

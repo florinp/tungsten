@@ -156,11 +156,19 @@ func (r *Resource[T]) Check() error {
 		errs = append(errs, fmt.Errorf("resource %s: the slug %q is reserved or invalid", reflect.TypeFor[T](), r.config.Slug))
 	}
 	fields := r.source.Fields()
-	for _, f := range r.form().Fields() {
-		name := f.FieldInfo(schema.Context{Context: context.Background()}).Name
-		if _, ok := fields.Field(name); !ok {
-			errs = append(errs, fmt.Errorf("resource %s: form field %q is not a field of %s", r.config.Slug, name, fields.Type()))
+	form := r.form()
+	sc := schema.Context{Context: context.Background()}
+	for _, f := range form.Fields() {
+		info := f.FieldInfo(sc)
+		if info.Virtual {
+			continue
 		}
+		if _, ok := fields.Field(info.Name); !ok {
+			errs = append(errs, fmt.Errorf("resource %s: form field %q is not a field of %s", r.config.Slug, info.Name, fields.Type()))
+		}
+	}
+	if err := form.Check(); err != nil {
+		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
 	}
 	if err := r.table().Check(fields); err != nil {
 		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))

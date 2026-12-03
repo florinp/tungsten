@@ -1,10 +1,26 @@
 import type { AnyComponent } from '@tungsten-admin/core';
+import { CheckboxField } from '@/components/tungsten/fields/checkbox';
+import { CheckboxListField } from '@/components/tungsten/fields/checkbox-list';
+import { ColorPickerField } from '@/components/tungsten/fields/color-picker';
+import { DateTimePickerField } from '@/components/tungsten/fields/date-time-picker';
+import { HiddenField } from '@/components/tungsten/fields/hidden';
+import { KeyValueField } from '@/components/tungsten/fields/key-value';
+import { RadioField } from '@/components/tungsten/fields/radio';
+import { RepeaterField } from '@/components/tungsten/fields/repeater';
 import { SelectField } from '@/components/tungsten/fields/select';
+import { TagsInputField } from '@/components/tungsten/fields/tags-input';
+import { TextEntry } from '@/components/tungsten/fields/text';
 import { TextInputField } from '@/components/tungsten/fields/text-input';
 import { TextareaField } from '@/components/tungsten/fields/textarea';
 import { ToggleField } from '@/components/tungsten/fields/toggle';
+import { ToggleButtonsField } from '@/components/tungsten/fields/toggle-buttons';
 import { SchemaForm } from '@/components/tungsten/form';
+import { FieldsetLayout } from '@/components/tungsten/layouts/fieldset';
+import { GridLayout } from '@/components/tungsten/layouts/grid';
+import { GroupLayout } from '@/components/tungsten/layouts/group';
 import { Section } from '@/components/tungsten/layouts/section';
+import { TabLayout, TabsLayout } from '@/components/tungsten/layouts/tabs';
+import { StepLayout, WizardLayout } from '@/components/tungsten/layouts/wizard';
 import { DataTable } from '@/components/tungsten/table/table';
 
 /** renderers maps each node type the server sends to the component that draws it. */
@@ -12,8 +28,26 @@ export const renderers: Record<string, AnyComponent> = {
   form: SchemaForm,
   table: DataTable,
   'layout.section': Section,
+  'layout.grid': GridLayout,
+  'layout.group': GroupLayout,
+  'layout.fieldset': FieldsetLayout,
+  'layout.tabs': TabsLayout,
+  'layout.tab': TabLayout,
+  'layout.wizard': WizardLayout,
+  'layout.step': StepLayout,
   'field.text-input': TextInputField,
   'field.textarea': TextareaField,
   'field.select': SelectField,
   'field.toggle': ToggleField,
+  'field.checkbox': CheckboxField,
+  'field.radio': RadioField,
+  'field.checkbox-list': CheckboxListField,
+  'field.toggle-buttons': ToggleButtonsField,
+  'field.date-time-picker': DateTimePickerField,
+  'field.tags-input': TagsInputField,
+  'field.key-value': KeyValueField,
+  'field.color-picker': ColorPickerField,
+  'field.hidden': HiddenField,
+  'field.text': TextEntry,
+  'field.repeater': RepeaterField,
 };

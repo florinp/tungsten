@@ -1,25 +1,32 @@
-// Package layout holds the components that arrange other components.
 package layout
 
 import (
-	"strings"
-
+	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
 
 // SectionLayout is a titled card that lays its components out in a grid.
 type SectionLayout struct {
+	schema.ComponentBase[*SectionLayout]
 	heading     string
 	description string
-	columns     int
+	icon        icon.Icon
+	aside       bool
+	collapsible bool
+	collapsed   bool
+	compact     bool
+	columns     schema.Grid
 	components  []schema.Component
 }
 
-// Section returns a section headed heading. Its components use one column
-// unless Columns says otherwise.
+// Section returns a section headed heading. An empty heading draws a plain
+// card. Its components use one column unless Columns says otherwise.
 func Section(heading string) *SectionLayout {
-	return &SectionLayout{heading: heading, columns: 1}
+	s := &SectionLayout{heading: heading, columns: columns(1)}
+	s.ComponentBase = schema.NewComponentBase(s)
+
+	return s
 }
 
 // Description sets the text under the heading.
@@ -29,9 +36,52 @@ func (s *SectionLayout) Description(text string) *SectionLayout {
 	return s
 }
 
+// Icon shows an icon beside the heading.
+func (s *SectionLayout) Icon(i icon.Icon) *SectionLayout {
+	s.icon = i
+
+	return s
+}
+
+// Aside puts the heading and description in a column beside the content.
+func (s *SectionLayout) Aside() *SectionLayout {
+	s.aside = true
+
+	return s
+}
+
+// Collapsible lets the user fold the section away.
+func (s *SectionLayout) Collapsible() *SectionLayout {
+	s.collapsible = true
+
+	return s
+}
+
+// Collapsed makes the section collapsible and starts it folded.
+func (s *SectionLayout) Collapsed() *SectionLayout {
+	s.collapsible = true
+	s.collapsed = true
+
+	return s
+}
+
+// Compact draws the section with less padding.
+func (s *SectionLayout) Compact() *SectionLayout {
+	s.compact = true
+
+	return s
+}
+
 // Columns sets the number of grid columns on wide screens.
 func (s *SectionLayout) Columns(n int) *SectionLayout {
-	s.columns = n
+	s.columns = columns(n)
+
+	return s
+}
+
+// ColumnsAt sets the number of grid columns per breakpoint.
+func (s *SectionLayout) ColumnsAt(g schema.Grid) *SectionLayout {
+	s.columns = g
 
 	return s
 }
@@ -46,13 +96,15 @@ func (s *SectionLayout) Schema(components ...schema.Component) *SectionLayout {
 // Components returns the section's components.
 func (s *SectionLayout) Components() []schema.Component { return s.components }
 
-// Node renders the section and its components. The components keep the
-// section's parent in their IDs, so a field is "form.title" wherever it sits.
-func (s *SectionLayout) Node(c schema.Context, parent string) wire.Node {
-	id := schema.ChildID(parent, "section."+slug(s.heading))
-	children := make([]wire.Node, 0, len(s.components))
-	for _, component := range s.components {
-		children = append(children, component.Node(c, parent))
+// ID returns the section's node ID.
+func (s *SectionLayout) ID(at schema.Location) string { return at.LayoutID("section", s.heading) }
+
+// Node renders the section and its components.
+func (s *SectionLayout) Node(c schema.Context, at schema.Location) (wire.Node, error) {
+	id := s.ID(at)
+	nodes, err := children(c, at, id, s.components)
+	if err != nil {
+		return wire.Node{}, err
 	}
 
 	return wire.Node{
@@ -61,14 +113,13 @@ func (s *SectionLayout) Node(c schema.Context, parent string) wire.Node {
 		Props: wire.SectionProps{
 			Heading:     s.heading,
 			Description: s.description,
+			Icon:        string(s.icon),
+			Aside:       s.aside,
+			Collapsible: s.collapsible,
+			Collapsed:   s.collapsed,
+			Compact:     s.compact,
 			Columns:     s.columns,
 		},
-		Children: children,
-	}
-}
-
-func slug(text string) string {
-	return strings.Join(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
-		return !('a' <= r && r <= 'z' || '0' <= r && r <= '9')
-	}), "-")
+		Children: nodes,
+	}, nil
 }

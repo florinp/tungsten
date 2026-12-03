@@ -20,11 +20,81 @@ export interface Node {
   type: string;
   /** Component is the registry key of a custom node. */
   component?: string;
-  /** Path is a field's state path, such as "title". */
+  /**
+   * Path is a field's state path, such as "title", with "*" for each
+   * repeater item it sits in, such as "items.*.name".
+   */
   path?: string;
   props: unknown;
   children?: Node[];
   slots?: Record<string, Node[]>;
+  /**
+   * Visible is the condition under which the component shows; it shows
+   * always when nil (ADR-002).
+   */
+  visible?: Condition | null;
+  /**
+   * Disabled is the condition under which the component and everything in
+   * it is disabled. An "and" with no operands is always true.
+   */
+  disabled?: Condition | null;
+  /**
+   * Required is the condition under which a field is required, beyond a
+   * required field's props.
+   */
+  required?: Condition | null;
+  /**
+   * Live makes changes to the field ask the server to re-evaluate the form
+   * through /-/eval.
+   */
+  live?: Live | null;
+  /** Span is how much of its parent's grid the component takes. */
+  span?: Span | null;
+  /**
+   * Hidden marks a placeholder for a component the server hides. An eval
+   * response may replace it with the component when it shows again.
+   */
+  hidden?: boolean;
+  /**
+   * Scope is set on an eval patch for a node inside a repeater item: the
+   * item's concrete path, such as "addresses.1". The patch replaces the
+   * node in that item only; nodes keep their template IDs in every item.
+   */
+  scope?: string;
+}
+
+/** Live says when a field's changes are sent to /-/eval. */
+export interface Live {
+  /** On is "change", "blur" or "debounce". */
+  on: LiveOn;
+  /** Debounce is the pause, in milliseconds, after the last change. */
+  debounce?: number;
+}
+
+/** LiveOn is when a live field triggers evaluation. */
+export type LiveOn = "change" | "blur" | "debounce";
+
+/**
+ * Grid is a number of grid columns per breakpoint. Zero means "inherit the
+ * next smaller breakpoint".
+ */
+export interface Grid {
+  default?: number;
+  sm?: number;
+  md?: number;
+  lg?: number;
+  xl?: number;
+  "2xl"?: number;
+}
+
+/** Span places a component in its parent's grid. */
+export interface Span {
+  /** Full spans every column. */
+  full?: boolean;
+  /** Cols is the number of columns spanned per breakpoint. */
+  cols?: Grid;
+  /** Start is the column the component starts at per breakpoint. */
+  start?: Grid;
 }
 
 /**
@@ -127,42 +197,150 @@ export interface FormProps {
   method: string;
   submitLabel: string;
   cancelUrl?: string;
+  /**
+   * Patches render the components that depend on other fields once for
+   * each repeater item the form opens with, since items share one
+   * template. Each has a Scope and is applied like an eval patch.
+   */
+  patches?: Node[];
 }
 
 /** SectionProps are the props of a "layout.section" node. */
 export interface SectionProps {
   heading?: string;
   description?: string;
-  /** Columns is the number of grid columns for the section's children. */
-  columns: number;
+  icon?: string;
+  /** Aside puts the heading in a column beside the content. */
+  aside: boolean;
+  collapsible: boolean;
+  /** Collapsed starts a collapsible section closed. */
+  collapsed: boolean;
+  compact: boolean;
+  /** Columns is the grid of the section's children. */
+  columns: Grid;
+}
+
+/** GridProps are the props of a "layout.grid" node. */
+export interface GridProps {
+  columns: Grid;
+}
+
+/** GroupProps are the props of a "layout.group" node: an unstyled container. */
+export interface GroupProps {
+  columns: Grid;
+}
+
+/** FieldsetProps are the props of a "layout.fieldset" node. */
+export interface FieldsetProps {
+  legend: string;
+  columns: Grid;
+}
+
+/**
+ * TabsProps are the props of a "layout.tabs" node. Its children are
+ * "layout.tab" nodes.
+ */
+export interface TabsProps {
+  vertical: boolean;
+}
+
+/** TabProps are the props of a "layout.tab" node. */
+export interface TabProps {
+  label: string;
+  icon?: string;
+  badge?: string;
+  columns: Grid;
+}
+
+/**
+ * WizardProps are the props of a "layout.wizard" node. Its children are
+ * "layout.step" nodes. On a page form, the wizard replaces the form's
+ * submit button with its own step buttons.
+ */
+export interface WizardProps {
+  /**
+   * Skippable lets the user open any step without validating the ones
+   * before it.
+   */
+  skippable: boolean;
+  /** StartOn is the index of the step shown first. */
+  startOn: number;
+  submitLabel?: string;
+}
+
+/** StepProps are the props of a "layout.step" node. */
+export interface StepProps {
+  label: string;
+  description?: string;
+  icon?: string;
+  columns: Grid;
+}
+
+/**
+ * TextProps are the props of a "field.text" node: a label and read-only
+ * text, which holds no state.
+ */
+export interface TextProps {
+  label?: string;
+  content: string;
+  helperText?: string;
 }
 
 /** FieldProps are the props every field shares. */
 export interface FieldProps {
   label: string;
+  hiddenLabel?: boolean;
   helperText?: string;
+  hint?: string;
   required: boolean;
-  /** ColumnSpan is the number of grid columns the field spans; 0 spans all. */
-  columnSpan: number;
+  readOnly?: boolean;
+  autofocus?: boolean;
+  /** Default is the value a new repeater item starts with. */
+  default?: unknown;
 }
 
 /** TextInputProps are the props of a "field.text-input" node. */
 export interface TextInputProps extends FieldProps {
   /**
-   * InputType is the HTML input type: "text", "email", "url", "tel" or
-   * "password".
+   * InputType is the HTML input type: "text", "email", "url", "tel",
+   * "password" or "number". A number input sends numbers, or null when
+   * empty.
    */
   inputType: string;
   placeholder?: string;
   maxLength?: number;
   minLength?: number;
+  /** Min, Max and Step bound a number input. */
+  min?: number | null;
+  max?: number | null;
+  step?: number | null;
+  /**
+   * Prefix and Suffix are text shown inside the input, before and after
+   * the value; the icons are icon names.
+   */
+  prefix?: string;
+  suffix?: string;
+  prefixIcon?: string;
+  suffixIcon?: string;
+  /**
+   * Mask formats the value as it is typed: "0" is a digit, "a" a letter,
+   * "*" any letter or digit, and "\\" escapes the next character. Every
+   * other character is a literal, such as "000-0000".
+   */
+  mask?: string;
+  /** Revealable adds a button that shows a password. */
+  revealable?: boolean;
+  autocomplete?: string;
 }
 
 /** TextareaProps are the props of a "field.textarea" node. */
 export interface TextareaProps extends FieldProps {
   placeholder?: string;
   rows: number;
+  /** Autosize grows the textarea with its content. */
+  autosize?: boolean;
   maxLength?: number;
+  minLength?: number;
 }
 
 /** SelectProps are the props of a "field.select" node. */
@@ -171,14 +349,138 @@ export interface SelectProps extends FieldProps {
   options: Option[];
 }
 
-/** Option is one choice of a select field or filter. */
+/**
+ * Option is one choice of a select, radio, checkbox list, toggle buttons
+ * field or filter.
+ */
 export interface Option {
   value: string;
   label: string;
+  description?: string;
+  icon?: string;
+  /** Color is a theme color name, such as "primary" or "danger". */
+  color?: string;
+  disabled?: boolean;
 }
 
 /** ToggleProps are the props of a "field.toggle" node. */
 export interface ToggleProps extends FieldProps {
+}
+
+/** CheckboxProps are the props of a "field.checkbox" node. */
+export interface CheckboxProps extends FieldProps {
+}
+
+/** RadioProps are the props of a "field.radio" node. */
+export interface RadioProps extends FieldProps {
+  options: Option[];
+  /** Inline puts the options side by side. */
+  inline: boolean;
+}
+
+/**
+ * CheckboxListProps are the props of a "field.checkbox-list" node. Its
+ * value is a list of option values.
+ */
+export interface CheckboxListProps extends FieldProps {
+  options: Option[];
+  /** Columns is the number of columns the options are laid out in. */
+  columns: number;
+  /** Searchable adds a box that filters the options. */
+  searchable: boolean;
+  /** BulkToggleable adds "Select all" and "Deselect all". */
+  bulkToggleable: boolean;
+}
+
+/**
+ * ToggleButtonsProps are the props of a "field.toggle-buttons" node. Its
+ * value is an option value, or a list of them when Multiple is set.
+ */
+export interface ToggleButtonsProps extends FieldProps {
+  options: Option[];
+  multiple: boolean;
+  /** Grouped joins the buttons into one control. */
+  grouped: boolean;
+}
+
+/**
+ * DateTimePickerProps are the props of a "field.date-time-picker" node.
+ * Values are ISO-8601 text: "2026-12-03", "14:30:00", or a UTC timestamp
+ * such as "2026-12-03T14:30:00Z".
+ */
+export interface DateTimePickerProps extends FieldProps {
+  /** Mode is "date", "time" or "datetime". */
+  mode: string;
+  placeholder?: string;
+  /** Min and Max bound the value, in the same format as the value. */
+  min?: string;
+  max?: string;
+  seconds: boolean;
+  /** Native uses the browser's own date and time inputs. */
+  native: boolean;
+  /** FirstDayOfWeek is 0 for Sunday to 6 for Saturday. */
+  firstDayOfWeek: number;
+}
+
+/**
+ * TagsInputProps are the props of a "field.tags-input" node. Its value is
+ * a list of strings.
+ */
+export interface TagsInputProps extends FieldProps {
+  placeholder?: string;
+  suggestions?: string[];
+  /** SplitKeys are the keys that finish a tag, such as "Enter" and ",". */
+  splitKeys: string[];
+}
+
+/**
+ * KeyValueProps are the props of a "field.key-value" node. Its value is an
+ * object of string keys and values.
+ */
+export interface KeyValueProps extends FieldProps {
+  keyLabel: string;
+  valueLabel: string;
+  keyPlaceholder?: string;
+  valuePlaceholder?: string;
+  addLabel: string;
+  addable: boolean;
+  deletable: boolean;
+  editableKeys: boolean;
+}
+
+/** ColorPickerProps are the props of a "field.color-picker" node. */
+export interface ColorPickerProps extends FieldProps {
+  /** Format is "hex", "rgb", "rgba" or "hsl". */
+  format: string;
+}
+
+/** HiddenProps are the props of a "field.hidden" node. */
+export interface HiddenProps extends FieldProps {
+}
+
+/**
+ * RepeaterProps are the props of a "field.repeater" node. Its value is a
+ * list of items; its children are the item template, whose paths contain
+ * "*" where the item's index goes.
+ */
+export interface RepeaterProps extends FieldProps {
+  /**
+   * Simple items are single values rather than objects; the template is
+   * one field whose path is "<name>.*".
+   */
+  simple: boolean;
+  minItems?: number;
+  maxItems?: number;
+  addable: boolean;
+  deletable: boolean;
+  reorderable: boolean;
+  cloneable: boolean;
+  collapsible: boolean;
+  addLabel: string;
+  /** ItemLabel is the path, inside an item, of the value that titles it. */
+  itemLabel?: string;
+  /** Columns is the grid of each item's fields. */
+  columns: Grid;
 }
 
 /**
@@ -275,6 +577,54 @@ export interface TableState {
   perPage: number;
 }
 
+/**
+ * PageRef identifies the page a request comes from. The signature binds it
+ * to the signed-in user, the record and the operation (ADR-001).
+ */
+export interface PageRef {
+  route: string;
+  pageKey: string;
+  signature: string;
+}
+
+/**
+ * EvalRequest is the body the browser posts to /{panel}/-/eval when a live
+ * field changes (ADR-002).
+ */
+export interface EvalRequest extends PageRef {
+  /** Schema is the schema on the page, such as "form". */
+  schema: string;
+  /**
+   * Changed is the concrete state path that changed, such as
+   * "items.2.title".
+   */
+  changed: string;
+  state: Record<string, unknown>;
+}
+
+/** EvalResult is the response to an EvalRequest. */
+export interface EvalResult {
+  /** Set holds values to write into the form state, by concrete path. */
+  set: Record<string, unknown>;
+  /**
+   * Patch holds re-rendered nodes, which replace the nodes with the same
+   * IDs, in the repeater item named by their Scope when they have one.
+   */
+  patch: Node[];
+}
+
+/**
+ * StepRequest is the body the browser posts to /{panel}/-/validate-step
+ * before it leaves a wizard step. A valid step answers 204; an invalid one
+ * answers 422 with the errors.
+ */
+export interface StepRequest extends PageRef {
+  schema: string;
+  /** Step is the step's node ID. */
+  step: string;
+  state: Record<string, unknown>;
+}
+
 /** ActionRun is the body the browser posts to /{panel}/-/actions/run. */
 export interface ActionRun {
   /** Route, PageKey and Signature identify the page the action is on. */
@@ -286,4 +636,32 @@ export interface ActionRun {
   /** RecordKey is the key of the row the action runs on. */
   recordKey: string;
   data: Record<string, unknown>;
+}
+
+/** Op is a condition's operator. */
+export type Op = "eq" | "ne" | "in" | "nin" | "gt" | "gte" | "lt" | "lte" | "filled" | "blank" | "truthy" | "falsy" | "matches" | "and" | "or" | "not" | "operation";
+
+/** Condition is a predicate over form state, sent to the browser as JSON. */
+export interface Condition {
+  op: Op;
+  /**
+   * Path is the state path the operator reads. It is relative to the
+   * component's repeater item, if any, unless it starts with "/".
+   */
+  path?: string;
+  /** Arg is the operand: a string, number, boolean, null or list. */
+  arg?: unknown;
+  /** Args are the operands of "and", "or" and "not". */
+  args?: Condition[];
+}
+
+/** Env is what a condition is evaluated against besides the state. */
+export interface Env {
+  /**
+   * Scope is the concrete path of the repeater item the component sits in,
+   * such as "items.2", or "" at the form's root.
+   */
+  scope: string;
+  /** Operation is the form's operation, such as "create". */
+  operation: string;
 }

@@ -1,29 +1,74 @@
 import { RenderNodes, type Node, type SectionProps } from '@tungsten-admin/core';
+import { ChevronDownIcon } from 'lucide-react';
+import { useState } from 'react';
+import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-
-const columns: Record<number, string> = {
-  1: 'grid-cols-1',
-  2: 'grid-cols-1 md:grid-cols-2',
-  3: 'grid-cols-1 md:grid-cols-3',
-  4: 'grid-cols-1 md:grid-cols-2 lg:grid-cols-4',
-};
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
+import { gridClasses, gridItem } from '@/components/tungsten/lib/grid';
+import { Icon } from '@/components/tungsten/lib/icons';
+import { slot } from '@/components/tungsten/lib/slot';
 
 export function Section({ node }: { node: Node }) {
   const props = node.props as SectionProps;
+  const [open, setOpen] = useState(!props.collapsed);
+  const content = (
+    <div className={gridClasses(props.columns)}>
+      <RenderNodes nodes={node.children} wrap={gridItem} />
+    </div>
+  );
+  const heading = props.heading && (
+    <span className="flex items-center gap-2">
+      <Icon name={props.icon} className="size-4 text-muted-foreground" />
+      {props.heading}
+    </span>
+  );
+
+  if (props.aside) {
+    return (
+      <section className="grid gap-4 lg:grid-cols-3 lg:gap-8">
+        <div className="flex flex-col gap-1">
+          {heading && <h2 className="font-heading text-base font-medium">{heading}</h2>}
+          {props.description && <p className="text-sm text-muted-foreground">{props.description}</p>}
+        </div>
+        <Card size={props.compact ? 'sm' : 'default'} className="lg:col-span-2">
+          <CardContent>{content}</CardContent>
+        </Card>
+      </section>
+    );
+  }
+
+  const header = (heading || props.description) && (
+    <CardHeader>
+      {heading && <CardTitle>{heading}</CardTitle>}
+      {props.description && <CardDescription>{props.description}</CardDescription>}
+    </CardHeader>
+  );
+
+  if (props.collapsible) {
+    return (
+      <Card size={props.compact ? 'sm' : 'default'}>
+        <Collapsible open={open} onOpenChange={setOpen}>
+          <div className="flex items-start gap-2 pr-(--card-spacing)">
+            <div className="flex-1">{header}</div>
+            <CollapsibleTrigger
+              {...slot(
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={open ? `Collapse ${props.heading}` : `Expand ${props.heading}`} />,
+                <ChevronDownIcon className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />,
+              )}
+            />
+          </div>
+          <CollapsibleContent>
+            <CardContent className="pt-(--card-spacing)">{content}</CardContent>
+          </CollapsibleContent>
+        </Collapsible>
+      </Card>
+    );
+  }
 
   return (
-    <Card>
-      {(props.heading || props.description) && (
-        <CardHeader>
-          {props.heading && <CardTitle>{props.heading}</CardTitle>}
-          {props.description && <CardDescription>{props.description}</CardDescription>}
-        </CardHeader>
-      )}
-      <CardContent>
-        <div className={`grid gap-6 ${columns[props.columns] ?? columns[1]}`}>
-          <RenderNodes nodes={node.children} />
-        </div>
-      </CardContent>
+    <Card size={props.compact ? 'sm' : 'default'}>
+      {header}
+      <CardContent>{content}</CardContent>
     </Card>
   );
 }

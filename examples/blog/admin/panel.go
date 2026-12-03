@@ -26,5 +26,6 @@ func Panel() *panel.Panel[models.User] {
 		}).
 		Resources(
 			resource.New[models.Post](PostResource{}),
+			resource.New[models.KitchenSink](KitchenSinkResource{}),
 		)
 }

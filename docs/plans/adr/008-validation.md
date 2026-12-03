@@ -157,3 +157,16 @@ Checked against Laravel for Go v0.1.1.
   - Nested paths for repeaters will need `dispatch` to recurse; they are flat in M1.
 - **Tests.** `internal/validate` has unit tests for missing and blank required fields, labels in parameterised messages, optional blank fields skipping their other rules, error order, and undeclared keys being ignored. A rule's non-validation error (such as a database error) is returned as an error, but no test covers that yet. The resource tests check the messages end to end, and the blog's feature tests check the "The Title field is required." message.
 - **Upstream ask, now concrete.** A public constructor such as `validation.RulesFromPaths(map[string][]Rule)`, or a non-generic `For` over `reflect.Value`, would let us drop the wrapper and recover cross-field rules. The entry in `91-risks-and-open-questions.md` stands.
+
+## Milestone 2 result (2026-12-03): the mapping as built
+
+Option B now covers the v1 fields. Where the build differs from the table above:
+
+- **Which values are checked.** `schema.Entries` walks the form with the submitted state and gives one entry per concrete path, so the item fields of a repeater are checked at paths such as `links.1.url`. Only active entries are validated: a field hidden by its conditions, or disabled, is neither validated nor saved. `RequiredWhen` is evaluated on the server against the submitted state, with the same `cond` code the browser mirrors.
+- **Cross-field rules** (`internal/validate/cross.go`). `Confirmed()`, `After`, `AfterOrEqual`, `Before` and `BeforeOrEqual` read the other value from the state being validated, not through a pointer. They fail with the framework's rule names and messages, such as "The Ends at field must be a date after Starts at.". Paths resolve inside the repeater item, or from the root with a leading `/`.
+- **Options.** Static options add `rule.In`. Options computed by `OptionsFrom` are checked by a rule that calls the callback again with the submitted state, so a city outside the chosen country fails.
+- **Lists and maps.** `rule.Each` panics outside `validation.For`, so `TagsInput` and `KeyValue` use small rules of their own: a list of strings, and a map of strings to strings. Repeater `MinItems` and `MaxItems` are `rule.List` plus `rule.Min` and `rule.Max`.
+- **Dates and colors.** Date pickers use `rule.DateTime`, `rule.Date` or `rule.DateFormat("15:04")` by mode. Color pickers use `rule.HexColor` or a regex for each format.
+- **Unique.** `Unique()` adds `model.Unique[T](column).Ignore(record)` in the resource. It is refused inside repeater items by `Schema.Check`, since there is no column to check.
+- **Wizard steps.** `POST /-/validate-step` validates the active entries inside one step and answers `204` or a JSON `422`. It needs the same authorization as the page.
+- **Still open.** `Exists` and file rules arrive with relationships and uploads (M6). Each field still reports only its first failure.

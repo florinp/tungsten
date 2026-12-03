@@ -1,14 +1,18 @@
 // Package schema is the component model shared by forms, infolists and
-// layouts: an ordered list of components, the form state they read and
-// write, and the context their callbacks receive.
+// layouts: an ordered tree of components, the form state they read and
+// write, and the context their callbacks receive (subsystems/schemas.md).
 package schema
 
 import (
 	"context"
+	"errors"
+	"fmt"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/validation"
 
+	"github.com/florinp/tungsten/cond"
 	"github.com/florinp/tungsten/wire"
 )
 
@@ -21,6 +25,10 @@ const (
 	View   Operation = "view"
 )
 
+// Grid is a number of grid columns per breakpoint, such as
+// schema.Grid{Default: 1, MD: 2}.
+type Grid = wire.Grid
+
 // Context is what server callbacks in a schema receive. It embeds the
 // request's context, so model, auth and service helpers accept it directly.
 type Context struct {
@@ -30,6 +38,10 @@ type Context struct {
 	State State
 	// Record is the record being edited, or nil on create.
 	Record any
+	// Scope is the concrete path of the repeater item the component sits
+	// in, such as "items.2", or "" outside repeaters. Read the item's own
+	// values with c.State.String(c.Scope + ".name").
+	Scope string
 }
 
 // RecordOf returns the record of c as *T, or false on create or when the
@@ -40,14 +52,26 @@ func RecordOf[T any](c Context) (*T, bool) {
 	return rec, ok && rec != nil
 }
 
-// Component is anything that can sit in a schema.
-type Component interface {
-	// Node renders the component for c, with parent as the ID of the
-	// component that contains it.
-	Node(c Context, parent string) wire.Node
+// env is what conditions are evaluated against in c.
+func (c Context) env() cond.Env {
+	return cond.Env{Scope: c.Scope, Operation: string(c.Operation)}
 }
 
-// Container is a component that holds other components, such as a section.
+// Component is anything that can sit in a schema. Embed ComponentBase to
+// implement Common.
+type Component interface {
+	// Common returns the settings every component shares.
+	Common() *Common
+	// ID returns the component's node ID at at.
+	ID(at Location) string
+	// Node renders what is particular to the component. Render adds the
+	// shared settings, such as conditions and spans. An error, such as a
+	// failed options query, fails the request.
+	Node(c Context, at Location) (wire.Node, error)
+}
+
+// Container is a component that holds other components in the same state
+// scope, such as a section.
 type Container interface {
 	Component
 	Components() []Component
@@ -60,16 +84,88 @@ type Field interface {
 	FieldInfo(c Context) FieldInfo
 }
 
+// Repeating is a field whose value is a list of items, each rendered from
+// the same item components, such as a repeater. Item components' paths are
+// relative to their item; a simple repeater has one item field named "".
+type Repeating interface {
+	Field
+	ItemComponents() []Component
+}
+
 // FieldInfo describes a field's value.
 type FieldInfo struct {
-	// Name is the field's state path.
+	// Name is the field's state path, relative to its repeater item.
 	Name string
 	// Label is the field's label, used in validation messages.
 	Label string
-	// Rules are the field's validation rules.
+	// Required makes the field required always; RequiredWhen makes it
+	// required when the condition holds.
+	Required     bool
+	RequiredWhen *cond.Condition
+	// Rules are the field's validation rules, besides Required.
 	Rules []validation.Rule
+	// Messages replace the default messages of rules, by rule name.
+	Messages map[string]string
 	// Default is the field's value on a create form.
 	Default any
+	// Virtual fields are validated but never saved, such as a password
+	// confirmation.
+	Virtual bool
+	// Unique asks the resource to check that no other record has the
+	// value in the field's column.
+	Unique bool
+	// AfterStateUpdated runs on /-/eval when the field changes (ADR-002).
+	AfterStateUpdated func(c Context, set Setter) error
+}
+
+// Setter writes form state from an AfterStateUpdated hook. Paths are
+// relative to the changed field's repeater item, unless they start with "/".
+type Setter interface {
+	Value(path string, v any)
+	Clear(path string)
+}
+
+// Location is where a component is rendered in the tree.
+type Location struct {
+	// Schema is the schema's ID, such as "form". Field IDs are the schema's
+	// ID followed by the field's path.
+	Schema string
+	// Parent is the ID of the enclosing layout, or the schema's ID.
+	Parent string
+	// Prefix is the state path of the enclosing repeater's item template,
+	// such as "items.*", or "".
+	Prefix string
+	// Index is the component's position among its siblings.
+	Index int
+}
+
+// Path returns the template state path of a field named name.
+func (l Location) Path(name string) string { return join(l.Prefix, name) }
+
+// FieldID returns the node ID of a field named name.
+func (l Location) FieldID(name string) string { return l.Schema + "." + l.Path(name) }
+
+// LayoutID returns the node ID of a layout of kind, such as "section",
+// named after label, or after its position when label has no letters or
+// digits.
+func (l Location) LayoutID(kind, label string) string {
+	name := slug(label)
+	if name == "" {
+		name = strconv.Itoa(l.Index)
+	}
+
+	return l.Parent + "." + kind + "." + name
+}
+
+// Inside returns the location of a container's children, given its ID.
+func (l Location) Inside(id string) Location {
+	return Location{Schema: l.Schema, Parent: id, Prefix: l.Prefix}
+}
+
+// Item returns the location of a repeater's item template, given the
+// repeater's ID and template path.
+func (l Location) Item(id, path string) Location {
+	return Location{Schema: l.Schema, Parent: id, Prefix: path + ".*"}
 }
 
 // Schema is an ordered list of components.
@@ -94,33 +190,126 @@ func (s *Schema) Components(cs ...Component) *Schema {
 // ID returns the schema's ID.
 func (s *Schema) ID() string { return s.id }
 
-// Nodes renders the schema's components for c.
-func (s *Schema) Nodes(c Context) []wire.Node {
-	nodes := make([]wire.Node, 0, len(s.components))
-	for _, component := range s.components {
-		nodes = append(nodes, component.Node(c, s.id))
-	}
+func (s *Schema) root() Location { return Location{Schema: s.id, Parent: s.id} }
 
-	return nodes
+// Nodes renders the schema's components for c. A field another component
+// depends on is made live, so changing it asks the server to re-render its
+// dependents.
+func (s *Schema) Nodes(c Context) ([]wire.Node, error) {
+	nodes, err := RenderAll(c, s.root(), s.components)
+	if err != nil {
+		return nil, err
+	}
+	markLive(nodes, s.dependencies())
+
+	return nodes, nil
 }
 
-// Fields returns every field in the schema, depth first, in order.
+// Fields returns the schema's fields outside repeater items, depth first,
+// in order, whatever their conditions.
 func (s *Schema) Fields() []Field {
 	var fields []Field
-	var walk func(cs []Component)
-	walk = func(cs []Component) {
-		for _, c := range cs {
-			if f, ok := c.(Field); ok {
-				fields = append(fields, f)
-			}
-			if container, ok := c.(Container); ok {
-				walk(container.Components())
-			}
+	walkTemplate(s.root(), s.components, func(component Component, at Location) {
+		if f, ok := component.(Field); ok && at.Prefix == "" {
+			fields = append(fields, f)
 		}
-	}
-	walk(s.components)
+	})
 
 	return fields
+}
+
+// IDs returns the node ID of every component, including those in repeater
+// item templates, in order.
+func (s *Schema) IDs() []string {
+	var ids []string
+	walkTemplate(s.root(), s.components, func(component Component, at Location) {
+		ids = append(ids, component.ID(at))
+	})
+
+	return ids
+}
+
+// dependencies returns the template paths components depend on.
+func (s *Schema) dependencies() map[string]bool {
+	deps := map[string]bool{}
+	walkTemplate(s.root(), s.components, func(component Component, at Location) {
+		for _, path := range component.Common().dependsOn {
+			deps[cond.Resolve(path, at.Prefix)] = true
+		}
+	})
+
+	return deps
+}
+
+// markLive makes field nodes whose paths are in deps live on change, unless
+// they already have a trigger.
+func markLive(nodes []wire.Node, deps map[string]bool) {
+	for i := range nodes {
+		if nodes[i].Path != "" && nodes[i].Live == nil && deps[nodes[i].Path] {
+			nodes[i].Live = &wire.Live{On: wire.LiveOnChange}
+		}
+		markLive(nodes[i].Children, deps)
+	}
+}
+
+// Render renders component at at, with the settings every component
+// shares. It reports false for a component the server hides, unless other
+// fields can change that: then it renders a placeholder that an eval
+// response may replace.
+func Render(c Context, at Location, component Component) (wire.Node, bool, error) {
+	common := component.Common()
+	if !common.shownBy(c) {
+		if len(common.dependsOn) == 0 {
+			return wire.Node{}, false, nil
+		}
+		return wire.Node{ID: component.ID(at), Type: "placeholder", Hidden: true}, true, nil
+	}
+
+	node, err := component.Node(c, at)
+	if err != nil {
+		return wire.Node{}, false, err
+	}
+	node.Visible = common.visibleCondition()
+	node.Disabled = common.disabledCondition(c)
+	if common.spanSet {
+		span := common.span
+		node.Span = &span
+	}
+
+	return node, true, nil
+}
+
+// RenderAll renders components as siblings at at.
+func RenderAll(c Context, at Location, components []Component) ([]wire.Node, error) {
+	nodes := make([]wire.Node, 0, len(components))
+	for i, component := range components {
+		at.Index = i
+		node, ok, err := Render(c, at, component)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			nodes = append(nodes, node)
+		}
+	}
+
+	return nodes, nil
+}
+
+// walkTemplate visits every component once, including repeater item
+// templates, with the location it renders at.
+func walkTemplate(at Location, components []Component, visit func(Component, Location)) {
+	for i, component := range components {
+		at.Index = i
+		visit(component, at)
+		switch x := component.(type) {
+		case Repeating:
+			name := x.FieldInfo(Context{Context: context.Background()}).Name
+			walkTemplate(at.Item(x.ID(at), at.Path(name)), x.ItemComponents(), visit)
+		case Container:
+			walkTemplate(at.Inside(x.ID(at)), x.Components(), visit)
+		}
+	}
 }
 
 // ChildID returns the ID of a component named name inside parent.
@@ -130,6 +319,17 @@ func ChildID(parent, name string) string {
 	}
 
 	return parent + "." + name
+}
+
+func join(prefix, name string) string {
+	switch {
+	case prefix == "":
+		return name
+	case name == "":
+		return prefix
+	}
+
+	return prefix + "." + name
 }
 
 // Headline turns a state key such as "published_at" into a label such as
@@ -145,4 +345,30 @@ func Headline(name string) string {
 	label := strings.ToLower(strings.Join(words, " "))
 
 	return strings.ToUpper(label[:1]) + label[1:]
+}
+
+func slug(text string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(text), func(r rune) bool {
+		return !('a' <= r && r <= 'z' || '0' <= r && r <= '9')
+	}), "-")
+}
+
+// Check reports mistakes in the schema: two components with the same ID,
+// such as two sections with the same heading in one parent, and Unique on a
+// field inside a repeater item.
+func (s *Schema) Check() error {
+	var errs []error
+	seen := map[string]bool{}
+	walkTemplate(s.root(), s.components, func(component Component, at Location) {
+		id := component.ID(at)
+		if seen[id] {
+			errs = append(errs, fmt.Errorf("schema %s: two components have the ID %q; give one a different label or name", s.id, id))
+		}
+		seen[id] = true
+		if f, ok := component.(Field); ok && at.Prefix != "" && f.FieldInfo(Context{Context: context.Background()}).Unique {
+			errs = append(errs, fmt.Errorf("schema %s: %s: Unique is not supported inside repeater items", s.id, id))
+		}
+	})
+
+	return errors.Join(errs...)
 }

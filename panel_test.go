@@ -111,7 +111,7 @@ func TestCreatingARecordRedirectsToItsEditPage(t *testing.T) {
 	client := newClient(t)
 
 	form := adminPanel(t, client).Create("posts").
-		Fill(tungstentest.State{"title": "Hello", "body": "World", "status": "published", "featured": true}).
+		Fill(tungstentest.State{"title": "Hello", "body": "World", "status": "published", "published_at": "2026-12-01T09:30:00Z", "featured": true}).
 		Submit().
 		AssertHasNoErrors().
 		AssertNotified("Created").

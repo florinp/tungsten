@@ -205,6 +205,7 @@ Because `Register` may run more than once (https://laravel.com/go/docs/packages#
 | Filling state from a record and applying state to a record (`encoding/json` round trip plus field-map assignment) | There is no mass assignment in Laravel for Go (research/laravel-go.md Part C, "Mass assignment") | Contained in `data.Models[T]`; custom sources bypass it |
 | Synthesized validation target (`reflect.StructOf`; ADR-008) | `validation.For` needs struct field pointers | Built once per schema shape and cached |
 | Parsing `model:"..."` tags for relationships | No relationship metadata API exists | Startup only |
+| Condition operators over form state (`cond`; added in M2) | State values are `any`: JSON numbers and lists, or whatever a hook wrote, such as `[]string` or a nil `*time.Time`; the operators must treat them as the browser treats JSON | Kind checks on single values in `cond.go`; no type construction |
 
 Everything else is plain typed code. Developers never need reflection.
 

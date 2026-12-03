@@ -97,6 +97,8 @@ flowchart LR
 - Payload for the 40-field form is under 60 KB gzipped.
 - A custom React field registered in `tungsten.tsx` receives `FieldProps` and gets errors and dirty tracking.
 
+**Status (2026-12-03): done.** The blog's `KitchenSinkResource` (`examples/blog/admin/kitchen_sink.go`) uses every v1 field and layout, and its page is about 3 KB gzipped. The live slug sends one request per blur (tested in Go, in Vitest and in the browser). The rule mapping as built is in ADR-008, and the eval details are in ADR-002.
+
 **Dependencies:** M1. **Size:** L.
 
 ## M3: Tables breadth (size M)

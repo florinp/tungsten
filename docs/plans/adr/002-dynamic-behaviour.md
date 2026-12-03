@@ -145,3 +145,13 @@ form.TextInput("title").
 - **A alone:** visible lag on the most common interactions, and keystroke-driven server load. Filament can afford it because Livewire is already a stateful round trip; under Inertia it would be a bolted-on second protocol for every field.
 - **B alone:** no dependent options and no derived values. Developers would fall back to custom React for very common admin needs, which contradicts fixed decision 4.
 - **Compiling Go closures to JavaScript (for example with a restricted subset or WASM):** a toolchain cost out of all proportion, and it would still not reach the database.
+
+## Milestone 2 result (2026-12-03)
+
+Built as decided, with these details:
+
+- **Endpoints.** `POST /-/eval` and `POST /-/validate-step` share one throttle bucket (600 a minute per user) and check the signed page reference and the page's authorization (create, or find plus update) before running anything. A forged reference gets a `403`.
+- **What eval does.** It runs the changed field's `AfterStateUpdated`, if the field is active, and applies its writes to the state. It then re-renders every component whose `DependsOn` names the changed path or a written path. The answer is `{set, patch}`. Patches replace nodes by ID. A hidden component that depends on other fields renders as a `placeholder` node, so a patch can replace it later.
+- **Repeater items.** Items share one template, so node IDs inside them are template IDs, such as `form.links.*.icon`. A patch for a node inside an item carries the item's concrete path in `scope` and replaces the node in that item only. The form's `patches` prop carries the same kind of per-item renders for the items the form opens with, so a dependent select in each item starts with its own options.
+- **Triggers.** `Live()` sends on change, `Live(form.OnBlur())` once per blur when the value changed, and `Live(form.Debounce(d))` after a pause. A field that another component depends on becomes live on change. The browser drops stale answers, and does not overwrite a field the user edited after the request was sent.
+- **Known limits.** Item patches are keyed by item position; the repeater renumbers them when items move, are cloned or are deleted. An item added in the browser shows the template's render until one of its dependencies changes. A field made live only because another component depends on it sends one request per change, which is a lot while typing in a text input. Such a field can set `Live(form.OnBlur())` itself.

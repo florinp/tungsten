@@ -24,3 +24,29 @@ export function selectRoot(items: { value: string; label: string }[]): { items: 
 export function linkSlot(element: ReactElement, children: ReactNode): { render: ReactElement; children: ReactNode; nativeButton: false } {
   return { render: element, children, nativeButton: false };
 }
+
+// Controls whose value props differ between Base UI and Radix go through
+// these helpers, so field components stay the same in both variants.
+
+/** checkedProps returns a Checkbox or Switch's controlled checked state. */
+export function checkedProps(checked: boolean, onChange: (checked: boolean) => void, readOnly = false) {
+  return { checked, readOnly, onCheckedChange: (next: boolean) => onChange(next) };
+}
+
+/** radioProps returns a RadioGroup's controlled value. */
+export function radioProps(value: string, onChange: (value: string) => void, readOnly = false) {
+  return { value, readOnly, onValueChange: (next: unknown) => onChange(next == null ? '' : String(next)) };
+}
+
+/** toggleGroupProps returns a ToggleGroup's controlled value: always a list here. */
+export function toggleGroupProps(multiple: boolean, value: string[], onChange: (value: string[]) => void) {
+  return { multiple, value, onValueChange: (next: unknown[]) => onChange(next.map(String)) };
+}
+
+/** tabsProps returns a Tabs root's controlled value. */
+export function tabsProps(value: string, onChange: (value: string) => void) {
+  return { value, onValueChange: (next: unknown) => onChange(String(next)) };
+}
+
+/** keepMounted keeps an inactive tab panel's fields mounted. */
+export const keepMounted = { keepMounted: true } as const;

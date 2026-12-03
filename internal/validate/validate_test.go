@@ -2,6 +2,7 @@ package validate_test
 
 import (
 	"context"
+	"errors"
 	"slices"
 	"testing"
 
@@ -81,6 +82,112 @@ func TestStateKeysWithoutAFieldAreIgnored(t *testing.T) {
 		t.Fatalf("got errors %v", errs)
 	}
 }
+
+func TestNestedPathsAreValidatedAtTheirConcretePaths(t *testing.T) {
+	errs := mustValidate(t, []validate.Field{
+		{Path: "items", Label: "Items", Rules: []validation.Rule{rule.Min(1)}},
+		{Path: "items.0.name", Label: "Name", Required: true},
+		{Path: "items.1.name", Label: "Name", Required: true},
+		{Path: "aliases.0", Label: "Alias", Rules: []validation.Rule{rule.Max(3)}},
+	}, map[string]any{
+		"items":   []any{map[string]any{"name": "A"}, map[string]any{"name": ""}},
+		"aliases": []any{"toolong"},
+	})
+
+	assertMessages(t, errs, "items.1.name", "The Name field is required.")
+	assertMessages(t, errs, "aliases.0", "The Alias field must not be greater than 3 characters.")
+	if len(errs) != 2 {
+		t.Errorf("got errors %v, want two", errs)
+	}
+}
+
+func TestListRulesCountItems(t *testing.T) {
+	errs := mustValidate(t, []validate.Field{
+		{Path: "items", Label: "Variants", Rules: []validation.Rule{rule.Min(2)}},
+	}, map[string]any{"items": []any{map[string]any{}}})
+
+	assertMessages(t, errs, "items", "The Variants field must have at least 2 items.")
+}
+
+func TestNumbersAreMeasuredByValue(t *testing.T) {
+	errs := mustValidate(t, []validate.Field{
+		{Path: "price", Label: "Price", Rules: []validation.Rule{rule.Numeric, rule.Min(3)}},
+	}, map[string]any{"price": 2.5})
+
+	assertMessages(t, errs, "price", "The Price field must be at least 3.")
+}
+
+func TestRequiredMarksTheFieldRequired(t *testing.T) {
+	errs := mustValidate(t, []validate.Field{
+		{Path: "title", Label: "Title", Required: true, Rules: []validation.Rule{rule.Max(3)}},
+	}, map[string]any{"title": nil})
+
+	assertMessages(t, errs, "title", "The Title field is required.")
+}
+
+func TestMessagesReplaceARulesDefaultMessage(t *testing.T) {
+	errs := mustValidate(t, []validate.Field{
+		{Path: "title", Label: "Title", Required: true, Messages: map[string]string{"required": "Give :attribute a name."}},
+	}, map[string]any{})
+
+	assertMessages(t, errs, "title", "Give Title a name.")
+}
+
+func TestConfirmedComparesWithTheConfirmationField(t *testing.T) {
+	fields := []validate.Field{
+		{Path: "password", Label: "Password", Rules: []validation.Rule{validate.Confirmed()}},
+	}
+
+	errs := mustValidate(t, fields, map[string]any{"password": "secret", "password_confirmation": "other"})
+	assertMessages(t, errs, "password", "The Password field confirmation does not match.")
+
+	if errs := mustValidate(t, fields, map[string]any{"password": "secret", "password_confirmation": "secret"}); len(errs) != 0 {
+		t.Errorf("got errors %v for a matching confirmation", errs)
+	}
+}
+
+func TestDateComparisonsReadTheOtherFieldAndItsLabel(t *testing.T) {
+	fields := []validate.Field{
+		{Path: "starts_at", Label: "Starts at"},
+		{Path: "ends_at", Label: "Ends at", Rules: []validation.Rule{validate.After("starts_at")}},
+	}
+
+	errs := mustValidate(t, fields, map[string]any{"starts_at": "2026-05-01T10:00:00Z", "ends_at": "2026-05-01T09:00:00Z"})
+	assertMessages(t, errs, "ends_at", "The Ends at field must be a date after Starts at.")
+
+	if errs := mustValidate(t, fields, map[string]any{"starts_at": "2026-05-01", "ends_at": "2026-05-02"}); len(errs) != 0 {
+		t.Errorf("got errors %v for a later date", errs)
+	}
+	if errs := mustValidate(t, fields, map[string]any{"ends_at": "2026-05-02"}); len(errs) != 0 {
+		t.Errorf("got errors %v when the other date is blank", errs)
+	}
+}
+
+func TestOtherFieldsResolveInsideTheFieldsScope(t *testing.T) {
+	errs := mustValidate(t, []validate.Field{
+		{Path: "slots.1.to", Label: "To", Scope: "slots.1", Rules: []validation.Rule{validate.AfterOrEqual("from")}},
+	}, map[string]any{"slots": []any{
+		map[string]any{"from": "2026-01-01", "to": "2026-01-01"},
+		map[string]any{"from": "2026-02-01", "to": "2026-01-15"},
+	}})
+
+	assertMessages(t, errs, "slots.1.to", "The To field must be a date after or equal to from.")
+}
+
+func TestARulesOtherErrorIsReturned(t *testing.T) {
+	broken := errors.New("database is down")
+	_, err := validate.Validate(context.Background(), []validate.Field{
+		{Path: "email", Label: "Email", Rules: []validation.Rule{failing{broken}}},
+	}, map[string]any{"email": "a@b.c"})
+
+	if !errors.Is(err, broken) {
+		t.Fatalf("Validate returned %v, want the rule's error", err)
+	}
+}
+
+type failing struct{ err error }
+
+func (f failing) Validate(context.Context, validation.Field) error { return f.err }
 
 func mustValidate(t *testing.T, fields []validate.Field, state map[string]any) validation.Errors {
 	t.Helper()

@@ -29,7 +29,7 @@ func TestAdminsSeeThePostsTable(t *testing.T) {
 	list := admin(t, client).List("posts").AssertCanSeeRecords(posts[0], posts[1], posts[2]).AssertCount(3)
 
 	nav := list.Response().Prop[[]map[string]any]("tungsten.navigation")
-	if len(nav) != 2 || nav[1]["label"] != "Content" {
+	if len(nav) != 3 || nav[1]["label"] != "Content" || nav[2]["label"] != "Examples" {
 		t.Errorf("the navigation is %v", nav)
 	}
 }
@@ -71,7 +71,7 @@ func TestCreatingAPost(t *testing.T) {
 	client := tests.New(t)
 
 	form := admin(t, client).Create("posts").
-		Fill(tungstentest.State{"title": "Hello", "body": "World", "status": "published", "featured": true}).
+		Fill(tungstentest.State{"title": "Hello", "body": "World", "status": "published", "published_at": "2026-12-01T09:30:00Z", "featured": true}).
 		Submit().
 		AssertHasNoErrors().
 		AssertNotified("Created")
@@ -79,7 +79,49 @@ func TestCreatingAPost(t *testing.T) {
 	if page := form.PageProps(); page.Kind != "resource.edit" {
 		t.Errorf("after creating, the page is %q, want the edit page", page.Kind)
 	}
-	client.AssertDatabaseHas("posts", db.Values{"title": "Hello", "status": "published", "featured": true})
+	client.AssertDatabaseHas("posts", db.Values{"title": "Hello", "slug": "hello", "status": "published", "featured": true})
+}
+
+func TestTheSlugFollowsTheTitleWithOneRequestPerBlur(t *testing.T) {
+	client := tests.New(t)
+
+	form := admin(t, client).Create("posts").
+		Set("title", "My First Post").
+		AssertFormState(tungstentest.State{"slug": "my-first-post"})
+	if form.EvalCount() != 1 {
+		t.Errorf("leaving the title sent %d requests, want 1", form.EvalCount())
+	}
+	if live := form.Field("title").Live; live == nil || live.On != "blur" {
+		t.Errorf("the title's live trigger is %+v, want on blur", live)
+	}
+}
+
+func TestThePublishDateIsAskedForOnlyForPublishedPosts(t *testing.T) {
+	client := tests.New(t)
+
+	admin(t, client).Create("posts").
+		AssertFieldHidden("published_at").
+		Fill(tungstentest.State{"title": "Draft", "slug": "draft", "published_at": "2026-12-01T09:30:00Z"}).
+		Submit().
+		AssertHasNoErrors()
+	client.AssertDatabaseHas("posts", db.Values{"slug": "draft", "published_at": nil})
+
+	admin(t, client).Create("posts").
+		Fill(tungstentest.State{"title": "Live", "slug": "live", "status": "published"}).
+		AssertFieldVisible("published_at").
+		AssertFieldRequired("published_at").
+		Submit().
+		AssertErrorMessage("published_at", "The Published at field is required.")
+}
+
+func TestTwoPostsCannotShareASlug(t *testing.T) {
+	client := tests.New(t)
+	client.Create(factories.Post, func(p *models.Post) { p.Slug = "taken" })
+
+	admin(t, client).Create("posts").
+		Fill(tungstentest.State{"title": "Other", "slug": "taken"}).
+		Submit().
+		AssertHasErrors("slug")
 }
 
 func TestEditingAPost(t *testing.T) {

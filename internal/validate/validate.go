@@ -6,24 +6,39 @@
 // Instead the state goes into a static wrapper with one map field, and a
 // single dispatching rule under rule.Each looks up each key's real rules.
 // This is the ADR-008 fallback; the spike that chose it is recorded there.
+//
+// The wrapper's map is keyed by concrete state paths, such as "items.0.name",
+// so fields inside repeater items are validated where they sit and their
+// errors come back under the paths the browser uses.
 package validate
 
 import (
 	"context"
 	"errors"
 	"maps"
+	"strconv"
 	"strings"
 
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 )
 
-// Field is one value to validate: its state path, the label used in
-// messages, and its rules.
+// Field is one value to validate: its concrete state path, the label used
+// in messages, and its rules.
 type Field struct {
+	// Path is the field's concrete state path, such as "items.0.name".
 	Path  string
 	Label string
-	Rules []validation.Rule
+	// Required puts rule.Required before Rules.
+	Required bool
+	Rules    []validation.Rule
+	// Messages replace the default message of a rule, by the rule's name
+	// such as "required". Placeholders such as :attribute still expand.
+	Messages map[string]string
+	// Scope is the concrete path of the repeater item the field sits in,
+	// such as "items.0". Rules that read another field resolve its path
+	// inside the scope.
+	Scope string
 }
 
 // Validate checks state against fields and returns the failures keyed by
@@ -32,20 +47,23 @@ type Field struct {
 // other than a validation failure, such as a database error.
 func Validate(ctx context.Context, fields []Field, state map[string]any) (validation.Errors, error) {
 	byPath := make(map[string]Field, len(fields))
+	labels := make(map[string]string, len(fields))
 	for _, f := range fields {
 		byPath[f.Path] = f
+		labels[f.Path] = f.Label
 	}
 
 	// Every declared path is sent, so rule.Each visits fields the client
-	// left out and Required sees them as blank...
+	// left out and Required sees them as blank.
 	data := make(map[string]any, len(fields))
 	for _, f := range fields {
-		data[f.Path] = state[f.Path]
+		data[f.Path], _ = Lookup(state, f.Path)
 	}
 
 	target := &wrapper{Data: maps.Clone(data)}
 	rules := validation.For(target, rule.Field(&target.Data, rule.Each(dispatch{fields: byPath})))
 
+	ctx = context.WithValue(ctx, formKey{}, &form{state: state, labels: labels})
 	errs, err := validation.Validator{Rules: rules}.Validate(ctx, validation.Input{
 		Target: target,
 		Data:   map[string]any{wrapperKey: data},
@@ -76,7 +94,14 @@ func (d dispatch) Validate(ctx context.Context, field validation.Field) error {
 		return nil
 	}
 
-	for _, r := range f.Rules {
+	rules := f.Rules
+	if f.Required {
+		rules = append([]validation.Rule{rule.Required}, rules...)
+	}
+	if fm, ok := ctx.Value(formKey{}).(*form); ok {
+		ctx = context.WithValue(ctx, formKey{}, &form{state: fm.state, labels: fm.labels, scope: f.Scope})
+	}
+	for _, r := range rules {
 		if field.Empty() && !isImplicit(r) {
 			continue
 		}
@@ -89,23 +114,27 @@ func (d dispatch) Validate(ctx context.Context, field validation.Field) error {
 			return err
 		}
 
-		return labelled(failure, f.Label)
+		return labelled(failure, f)
 	}
 
 	return nil
 }
 
 // labelled sets the failure's :attribute placeholders to the field's label,
-// which the engine would otherwise fill with the wrapper path ("data.title").
-func labelled(failure *validation.Failure, label string) *validation.Failure {
+// which the engine would otherwise fill with the wrapper path ("data.title"),
+// and applies the field's own message for the rule.
+func labelled(failure *validation.Failure, f Field) *validation.Failure {
 	out := *failure
 	out.Replace = maps.Clone(failure.Replace)
 	if out.Replace == nil {
 		out.Replace = map[string]string{}
 	}
-	out.Replace["attribute"] = label
-	out.Replace["Attribute"] = upperFirst(label)
-	out.Replace["ATTRIBUTE"] = strings.ToUpper(label)
+	out.Replace["attribute"] = f.Label
+	out.Replace["Attribute"] = upperFirst(f.Label)
+	out.Replace["ATTRIBUTE"] = strings.ToUpper(f.Label)
+	if message, ok := f.Messages[failure.Rule]; ok {
+		out.Message = message
+	}
 
 	return &out
 }
@@ -132,6 +161,31 @@ func reorder(errs validation.Errors, fields []Field) validation.Errors {
 	}
 
 	return out
+}
+
+// Lookup returns the value at a dotted path of nested objects and lists.
+func Lookup(state map[string]any, path string) (any, bool) {
+	var cur any = state
+	for part := range strings.SplitSeq(path, ".") {
+		switch node := cur.(type) {
+		case map[string]any:
+			v, ok := node[part]
+			if !ok {
+				return nil, false
+			}
+			cur = v
+		case []any:
+			i, err := strconv.Atoi(part)
+			if err != nil || i < 0 || i >= len(node) {
+				return nil, false
+			}
+			cur = node[i]
+		default:
+			return nil, false
+		}
+	}
+
+	return cur, true
 }
 
 func upperFirst(s string) string {

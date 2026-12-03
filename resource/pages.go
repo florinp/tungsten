@@ -14,7 +14,6 @@ import (
 
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/icon"
-	"github.com/florinp/tungsten/internal/validate"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/theme"
@@ -50,6 +49,12 @@ type Any interface {
 	// RunAction runs an action posted to the panel's action endpoint, after
 	// the panel has verified the page signature.
 	RunAction(r *web.Request, run wire.ActionRun) *web.Response
+	// Eval answers a live change posted to the panel's eval endpoint, after
+	// the panel has verified the page signature.
+	Eval(r *web.Request, ev wire.EvalRequest) *web.Response
+	// ValidateStep validates a wizard step posted to the panel's
+	// validate-step endpoint, after the panel has verified the signature.
+	ValidateStep(r *web.Request, st wire.StepRequest) *web.Response
 }
 
 // Register adds the resource's routes to rt.
@@ -144,12 +149,12 @@ func (r *Resource[T]) create(req *web.Request) *web.Response {
 
 	form := r.form()
 	sc := schema.Context{Context: req, Operation: schema.Create, State: schema.State{}}
-	state := schema.State{}
-	for _, f := range form.Fields() {
-		info := f.FieldInfo(sc)
-		state[info.Name] = info.Default
-	}
+	state := defaults(form, sc)
 	sc.State = state
+	body, err := r.formNode(form, sc, r.indexURL(), "post", "Create")
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	route := r.routeName("create")
 	page := wire.Page{
@@ -160,7 +165,7 @@ func (r *Resource[T]) create(req *web.Request) *web.Response {
 			{Label: "Create"},
 		},
 		Actions:   []wire.Node{},
-		Body:      []wire.Node{r.formNode(form, sc, r.indexURL(), "post", "Create")},
+		Body:      []wire.Node{body},
 		Route:     route,
 		Operation: string(schema.Create),
 		Signature: r.host.Sign(req, route, "", schema.Create),
@@ -180,13 +185,13 @@ func (r *Resource[T]) store(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	sc := schema.Context{Context: req, Operation: schema.Create, State: state}
-	infos := r.fieldInfos(sc)
-	if res := r.validate(req, infos, state); res != nil {
+	sub, res := r.submit(sc, nil)
+	if res != nil {
 		return res
 	}
 
 	var rec T
-	if res := r.apply(&rec, infos, state); res != nil {
+	if res := r.apply(&rec, sub); res != nil {
 		return res
 	}
 	err = db.Transaction(req, func(ctx context.Context) error {
@@ -214,11 +219,15 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 
 	form := r.form()
 	sc := schema.Context{Context: req, Operation: schema.Edit, Record: &rec}
-	state, err := r.recordState(rec, r.fieldInfos(sc))
+	state, err := r.recordState(rec, form, sc)
 	if err != nil {
 		return web.Fail(err)
 	}
 	sc.State = state
+	body, err := r.formNode(form, sc, r.recordURL(key), "put", "Save changes")
+	if err != nil {
+		return web.Fail(err)
+	}
 
 	route := r.routeName("edit")
 	title := r.recordTitle(rec, state)
@@ -231,7 +240,7 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 			{Label: "Edit"},
 		},
 		Actions:   []wire.Node{},
-		Body:      []wire.Node{r.formNode(form, sc, r.recordURL(key), "put", "Save changes")},
+		Body:      []wire.Node{body},
 		Route:     route,
 		RecordKey: key,
 		Operation: string(schema.Edit),
@@ -257,17 +266,17 @@ func (r *Resource[T]) update(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	sc := schema.Context{Context: req, Operation: schema.Edit, State: state, Record: &rec}
-	infos := r.fieldInfos(sc)
-	if res := r.validate(req, infos, state); res != nil {
+	sub, res := r.submit(sc, &rec)
+	if res != nil {
 		return res
 	}
 
 	updated := rec
-	if res := r.apply(&updated, infos, state); res != nil {
+	if res := r.apply(&updated, sub); res != nil {
 		return res
 	}
 	err = db.Transaction(req, func(ctx context.Context) error {
-		return r.source.Update(ctx, &rec, r.changed(rec, updated, infos))
+		return r.source.Update(ctx, &rec, r.changed(rec, updated, sub))
 	})
 	if err != nil {
 		return web.Fail(err)
@@ -345,47 +354,6 @@ func (e env[T]) CanDelete(ctx context.Context, rec *T) error {
 	c.Context = ctx
 
 	return e.r.can(c, Delete, rec)
-}
-
-func (r *Resource[T]) formNode(form *schema.Schema, sc schema.Context, actionURL, method, submit string) wire.Node {
-	return wire.Node{
-		ID:   form.ID(),
-		Type: "form",
-		Props: wire.FormProps{
-			Action:      actionURL,
-			Method:      method,
-			SubmitLabel: submit,
-			CancelURL:   r.indexURL(),
-		},
-		Children: form.Nodes(sc),
-	}
-}
-
-func (r *Resource[T]) fieldInfos(sc schema.Context) []schema.FieldInfo {
-	fields := r.form().Fields()
-	infos := make([]schema.FieldInfo, len(fields))
-	for i, f := range fields {
-		infos[i] = f.FieldInfo(sc)
-	}
-
-	return infos
-}
-
-// validate returns a failed response listing every invalid field, or nil.
-func (r *Resource[T]) validate(ctx context.Context, infos []schema.FieldInfo, state map[string]any) *web.Response {
-	fields := make([]validate.Field, len(infos))
-	for i, info := range infos {
-		fields[i] = validate.Field{Path: info.Name, Label: info.Label, Rules: info.Rules}
-	}
-	errs, err := validate.Validate(ctx, fields, state)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if len(errs) > 0 {
-		return web.InvalidErrors(errs)
-	}
-
-	return nil
 }
 
 func (r *Resource[T]) recordTitle(rec T, state schema.State) string {
