@@ -1,0 +1,241 @@
+# 90: Roadmap
+
+Each milestone is a **vertical slice**: Go API, wire types, `@tungsten-admin/core`, registry UI, `tungstentest` helpers, docs, and the sample app `examples/blog` all advance together. Nothing is "done" until the sample app shows it in a browser and an `tungstentest` test covers it.
+
+Sizes: **S** ≈ 1 week, **M** ≈ 2 to 3 weeks, **L** ≈ 4 to 6 weeks, **XL** ≈ 6 to 10 weeks, for one experienced developer.
+
+```mermaid
+flowchart LR
+  M1[M1 Walking skeleton] --> M2[M2 Schemas & forms breadth]
+  M1 --> M3[M3 Tables breadth]
+  M2 --> M4[M4 Actions & modals]
+  M3 --> M4
+  M1 --> M5[M5 Auth, nav, theming, i18n, multi-panel]
+  M2 --> M6[M6 Relationships & uploads]
+  M3 --> M6
+  M4 --> M7[M7 Dashboard & widgets, infolists]
+  M5 --> M8[M8 Extensibility & generators → v1.0-rc]
+  M6 --> M8
+  M7 --> M8
+  M8 --> M9[M9 DB notifications, import/export]
+  M8 --> M10[M10 Tenancy]
+  M8 --> M11[M11 MFA, registration, verification]
+  M9 --> M12[M12 Rich editors, builder, query filter, global search]
+```
+
+**v1.0 = M1 to M8.** M9 to M12 are post-1.0 minor releases.
+
+---
+
+## M1: Walking skeleton (size L)
+
+**Goal:** prove the whole architecture end to end with the smallest feature set the brief asks for, and retire the four riskiest assumptions.
+
+### Scope
+
+- **Sample app** `examples/blog`: a fresh Laravel for Go starter app with a `Post` model, a migration and a factory.
+- **One panel** `panel.New[models.User]("admin")` at `/admin`. Its access gate is a plain `IsAdmin` check. No login page yet: the sample app's own `login` route is used through `panel.UseAppLogin("login")`, and tests use `ActingAs`.
+- **Shell:** shadcn `Sidebar` layout (`SidebarProvider`, `Sidebar`, `SidebarInset`, header with `SidebarTrigger` and `Breadcrumb`) with navigation generated from the registered resource.
+- **One resource** `PostResource`:
+  - **List page:** `table.Table[Post]` with `t.Text` columns, server-side **pagination** (length-aware, per-page select) and **sorting** (allowlisted, URL state, partial reload of `data.tables.main`). shadcn `Table`, `Pagination`, `Select` and `Button`.
+  - **Create and edit pages:** a form with **four field types**, `form.TextInput`, `form.Textarea`, `form.Select` (static options) and `form.Toggle`, in one `layout.Section`. Uses React Hook Form, the shadcn `Field` family, server validation with errors shown per field, and a "Saved" flash toast through Sonner.
+  - **Delete action** on each row: `t.DeleteAction()` with `RequiresConfirmation()`, rendered as an `AlertDialog`, submitted through `/-/actions/run`, re-authorized, with a flash toast on success.
+- **Protocol:**
+  - the `wire` package with `wire.Page`, `wire.Node` and table props;
+  - `tsgen` producing `wire.gen.ts`;
+  - `tungsten.protocol = 1`;
+  - HMAC page signature.
+- **Frontend distribution:**
+  - `@tungsten-admin/core` built and installed locally through a workspace or `file:` link;
+  - registry items built to static JSON and served from `localhost`;
+  - a first working `laravel tungsten:install`: `shadcn init` if needed, `registry add`, `npm install`, a sync bin running `addRegistryItems`, and the lock file.
+- **`tungstentest` basics:** `Panel`, `ActingAs`, `List(...).AssertCanSeeRecords`, `SortBy`, `Create(...).Fill().Submit().AssertHasErrors`, `Edit`, `CallRecordAction("delete")`.
+
+### Spikes (each ends in a short write-up appended to the relevant ADR)
+
+1. **Validation bridge** (ADR-008). Does `validation.For` accept our `FieldRules` over a `reflect.StructOf` target, producing nested paths and presence checks? If not, switch to the map-wrapper fallback behind `internal/validate`.
+2. **Registry install into a Go host** (ADR-003). Check `~/resources/js/pages/tungsten/Page.tsx` and `@components/tungsten/...` targets, the `@/` import rewriting, and that `addRegistryItems` never prompts.
+3. **Per-base variant** (ADR-003). Build the `AlertDialog` and `DropdownMenu` triggers for both `base` and `radix`, and check `{style}` URL substitution.
+4. **Shell persistence.** Navigating between list and edit keeps sidebar state, and `preserveState` with partial reloads behaves as ADR-001 assumes.
+
+### Acceptance criteria
+
+1. `go test ./...` passes in the framework and in `examples/blog`. The `tungstentest` suite covers list, sort, paginate, create with validation errors, create success, edit, and delete.
+2. In a browser:
+   - `/admin/posts` shows the shadcn sidebar layout with "Posts" in the navigation.
+   - Clicking a sortable header reorders rows and updates the URL.
+   - Paging works.
+   - Reload keeps the state.
+3. Create with an empty title shows "The Title field is required." under the field, with no full-page flash of other content. A valid create redirects to edit with a "Created" toast.
+4. Delete opens an `AlertDialog`. Cancel does nothing. Confirm removes the row, shows a toast, and the table refreshes through a partial reload.
+5. A user whose `Access` fails gets 403 on every panel URL, including `/-/actions/run`. A forged action ID or a tampered signature gets 403.
+6. `laravel tungsten:install` on a fresh starter app, with no `components.json`, completes without a prompt, and `npm run types:check` passes.
+7. The developer wrote **no React** in `examples/blog`.
+8. Spike write-ups are merged into ADR-003 and ADR-008.
+
+**Dependencies:** none. **Exit risk:** if spike 1 fails, M1 still ships, using the fallback.
+
+---
+
+## M2: Schemas and forms breadth (size L)
+
+### Scope
+
+- All layouts: `Section` (collapsible, aside), `Grid`, `Fieldset`, `Tabs`, `Group`, `Wizard` on pages.
+- Columns and spans.
+- `cond.Condition` (`VisibleWhen`, `RequiredWhen`, `DisabledWhen`, `OnOperation`), with the shared Go/TS fixture suite.
+- `/-/eval` with `Live`, `AfterStateUpdated`, `DependsOn` and `OptionsFrom`.
+- v1 fields without relationships: `Checkbox`, `Radio`, `CheckboxList`, `ToggleButtons`, `DateTimePicker`, `DatePicker`, `TimePicker`, `TagsInput`, `KeyValue`, `ColorPicker`, `Hidden`, `Text` (placeholder), `TextInput` masks and prefix/suffix, simple `Repeater`, and `Custom` (by key through `tungsten.tsx`).
+- The full validation rule mapping (ADR-008).
+- Unsaved-changes guard.
+
+### Acceptance criteria
+
+- The sample app's "kitchen sink" resource uses every v1 field and layout.
+- The condition fixture suite passes in Go and in Vitest.
+- `Live` slug generation needs exactly one request per blur.
+- Payload for the 40-field form is under 60 KB gzipped.
+- A custom React field registered in `tungsten.tsx` receives `FieldProps` and gets errors and dirty tracking.
+
+**Dependencies:** M1. **Size:** L.
+
+## M3: Tables breadth (size M)
+
+### Scope
+
+- Column types: `Badge`, `Icon`, `Image`, `Boolean`, `Color`, `DateTime` (with `Since`).
+- Descriptions, URLs, wrapping, alignment, colour callbacks.
+- Global and per-column search.
+- Filters: `SelectFilter`, `TernaryFilter`, date range, custom form filters.
+- Filter indicators.
+- Column visibility toggle.
+- Simple pagination.
+- Empty state.
+- `PersistInSession`, tabs and scopes.
+- Table polling.
+- Header actions.
+- Bulk selection, including "select all matching", and `DeleteBulkAction`.
+
+### Acceptance criteria
+
+- The sample app's list pages cover every column and filter type.
+- Changing the URL reproduces the view.
+- Sorting on a non-allowlisted column returns 400.
+- Bulk delete over "all matching" respects scope and authorization.
+- `tungstentest` gains `Filter`, `Search`, `AssertColumnVisible` and `CallBulkAction`.
+
+**Dependencies:** M1. **Size:** M. Can run in parallel with M2.
+
+## M4: Actions and modals (size L)
+
+### Scope
+
+- The complete action lifecycle of ADR-007:
+  - `mount` endpoint, modal forms with error bags, slide-overs;
+  - nested stack with `Parent` data, `CancelParents`, `Halt` and `Cancel`;
+  - success and failure notifications, redirects, rate limiting, deep links (`DeepLinkable`);
+  - page header actions and schema-component actions.
+- Built-ins: `CreateAction` (modal create for simple resources), `EditAction` (modal variant), `ViewAction`, `DeleteAction`, `DeleteBulkAction`, `ForceDelete` and `Restore` placeholders behind `SoftDeletes` (later).
+- Wizard steps in action modals with `validate-step`.
+
+### Acceptance criteria
+
+- A nested action (Edit → Preview) can read its parent's data.
+- Validation errors in a modal never mark fields of the page form behind it.
+- Hidden actions posted directly return 403.
+- `tungstentest` gains `MountAction`, `SetActionData`, `CallAction` and `AssertActionHidden`.
+
+**Dependencies:** M2, M3. **Size:** L.
+
+## M5: Auth, navigation, theming, i18n, multiple panels (size L)
+
+### Scope
+
+- Panel login, logout, password reset and profile pages (ADR-010), with throttling.
+- `panel.Authenticate[U]` with intended redirects.
+- `Before` super-admin hook and `StrictAuthorization`.
+- Navigation: groups, sort, icons, badges (deferred), user menu, custom navigation items, collapsible groups.
+- Theming per ADR-009: palettes, OKLCH generation, semantic tokens, dark-mode switch, no-flash head script, fonts.
+- `lang` catalogue, locale middleware and switcher, translated validation messages, RTL `dir`.
+- Two panels in one app (`/admin` and `/app`).
+- Admin error pages through `Registrar.Errors`.
+
+### Acceptance criteria
+
+- The sample app runs two panels with different themes and users.
+- Password reset works end to end with the mail fake.
+- A German catalogue fixture translates framework strings and validation messages.
+- Dark mode persists without a flash on reload.
+
+**Dependencies:** M1. **Size:** L.
+
+## M6: Relationships and uploads (size L)
+
+### Scope
+
+- `Select` relationships, searchable through `/-/options`, multiple and many-to-many (`Sync`).
+- `CheckboxList` relationship.
+- `Repeater` relationship through `RelationshipOf[C]`.
+- Relationship columns and entries (`author.name`), eager loading, `t.Count` with `model:"count"`.
+- Relation managers on edit and view pages (deferred tables), with attach/detach and associate/dissociate actions.
+- Staged `FileUpload` (ADR-015): endpoint, tokens, move-on-save, cleanup schedule, image preview, reorder.
+
+### Acceptance criteria
+
+- A `Post` with `Tags` (many-to-many), `Comments` (has-many repeater and relation manager) and an `Author` (searchable belongs-to) round-trips correctly.
+- Uploads survive a failed validation.
+- Orphaned temporary files are removed by the scheduled task in tests (time travel).
+
+**Dependencies:** M2, M3. **Size:** L.
+
+## M7: Infolists, dashboard and widgets (size M)
+
+### Scope
+
+- View pages with infolists: every v1 entry type, the same layouts as forms.
+- Dashboard page with a grid.
+- `widget.Stats` (with sparkline), `widget.Chart` (line, bar, pie and doughnut through shadcn `chart`/Recharts), `widget.Table` and `widget.Custom`.
+- Deferred widget loading and polling.
+- Resource-page widgets (header and footer).
+
+### Acceptance criteria
+
+- The sample dashboard shows stats, two charts and a latest-posts table widget.
+- Widgets load after first paint (deferred).
+- Polling updates a stat without a full reload.
+
+**Dependencies:** M4 (actions inside widgets and infolists). **Size:** M.
+
+## M8: Extensibility, generators, upgrade tooling → v1.0-rc (size L)
+
+### Scope
+
+- `plugin.Plugin` and `panel.Registrar`.
+- Render hooks in every shell slot.
+- Custom pages with `AdminLayout` and `tungsten.Render`.
+- Custom data sources (`data.Slice` and an HTTP-backed example).
+- `make:tungsten-resource` from a model (go/ast plus `schema.Columns`), `make:tungsten-page`, `make:tungsten-widget`, `make:tungsten-panel` and `make:tungsten-user`.
+- `tungsten:upgrade` with the lock file, diff export and agent prompt.
+- `tungsten:doctor`: version, protocol, missing registry items, missing semantic tokens, custom keys.
+- The registry published per version, with all `{style}` × base variants and the CI fixture matrix (three bases).
+- The documentation site.
+
+### Acceptance criteria
+
+- An example plugin, shipping Go, registry items and a migration, installs into the sample app with two commands.
+- `make:tungsten-resource Post` generates a resource that compiles and passes a generated smoke test.
+- Upgrading the sample app from M7's version replaces pristine files and writes diffs for modified ones.
+- CI is green on all three base fixtures.
+
+**Dependencies:** M5, M6, M7. **Size:** L. **Release:** v1.0.0 after a release-candidate period.
+
+---
+
+## After v1
+
+| Milestone | Scope | Acceptance (summary) | Depends on | Size |
+|---|---|---|---|---|
+| **M9 Database notifications, import and export** | ADR-014 channel, table, bell (`Sheet`), live props or polling; queued bulk actions; `action.Export[T]` (CSV) and `action.Import[T]` with column mapping and failed-row CSV | An export of 100k rows completes via batches and notifies the user; an import reports failed rows | M8 | L |
+| **M10 Tenancy** | `tenancy.New[U, Tn]`: route and domain modes, scoped sources, startup scoping check, tenant switcher, tenant-aware URLs, tenant registration and profile pages | A cross-tenant key in any endpoint returns 404; startup fails for an unscoped resource | M8 | L |
+| **M11 MFA, registration, email verification** | TOTP, email codes, recovery codes (ADR-010 Part 3); registration page; verification through `auth.RequireVerifiedEmail` | Login with MFA required forces setup; recovery codes are single-use | M8 | M |
+| **M12 Rich editors, builder, query builder filter, global search** | Tiptap rich editor and markdown and code editors (opt-in registry items), `Builder` field, `QueryBuilder` filter, global search (`Command` in `Dialog`, `/-/search`), table grouping, summaries and reorder | Each feature behind an opt-in registry item; the bundle for apps that don't use them is unchanged | M9 | XL |

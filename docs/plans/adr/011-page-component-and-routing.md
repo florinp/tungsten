@@ -1,0 +1,72 @@
+# ADR-011: One Inertia page component and the panel's URL scheme
+
+- **Status:** Accepted (planning)
+- **Related:** ADR-001, ADR-003, `subsystems/panels.md`, `subsystems/resources-and-pages.md`
+
+## Context
+
+The host app's Inertia setup is fixed by Laravel for Go and the starter kit:
+
+- The app's root view mounts the Inertia app, and `resources/js/app.tsx` resolves page names to `resources/js/pages/<Name>.tsx` through `@inertiajs/vite`, which offers a single pages directory option. Anything else needs a custom `resolve` (research/inertia-client.md §2).
+- `AssertInertia` in tests fails if `resources/js/pages/<component>.tsx` is missing while that directory exists (src: webtest/inertia.go).
+- The app installs exactly one `inertia.Middleware` with one asset `Version`, and a version mismatch answers 409 before any handler runs (src: inertia/inertia.go `Handle`).
+- Packages add routes with `app.Web(func(r *routing.Router, cfg *config.Config))`, which runs inside the app's web stack with sessions, CSRF and Inertia. Groups take `Prefix`, `Name`, `Domain` and `Middleware` (https://laravel.com/go/docs/packages#routes; https://laravel.com/go/docs/routing#route-groups).
+
+Two questions: which Inertia component names does the panel render, and what URLs does it own?
+
+## Options
+
+### A. One generic component, `tungsten/Page`, for every panel page (chosen)
+
+Every panel response is `inertia.Render(r, "tungsten/Page", props)`. The `page.kind` and `page.body` props (ADR-001) decide what renders.
+
+- **For:** one file to install, and React keeps the shell mounted across admin visits because the component type never changes. `AssertInertia(t, "tungsten/Page")` works.
+- **Against:** Inertia devtools and logs show the same component name everywhere, which is mitigated by `page.kind` and the route name in props. A developer's custom page also renders through `tungsten/Page`, unless they choose option B per page.
+
+### B. One component per page kind (`admin/List`, `admin/Edit`, `admin/Dashboard`, …)
+
+- **For:** readable component names, and code splitting per kind.
+- **Against:** about eight files to install and upgrade, the shell remounts between kinds unless each uses a persistent layout, and the dispatch logic is duplicated.
+
+### C. A custom resolver in the host that maps `admin::*` into `node_modules`
+
+- **Against:** it requires editing the host's `app.tsx` resolver, `AssertInertia` cannot see the files, and it relies on globs into `node_modules` (UNVERIFIED).
+
+## Decision
+
+**A.** Custom pages written by the developer in React (the escape hatch) are ordinary Inertia pages in `resources/js/pages/...`. They wrap themselves in the panel shell with `<AdminLayout>` from the registry, and the Go side renders them with `tungsten.Render(r, "billing/Overview", props)`. That helper adds the shared `tungsten.*` props and the navigation, so the sidebar matches.
+
+### URL scheme
+
+A panel registered as `panel.New[U]("admin").Path("/admin")` owns these routes, all named under `<panelID>.`:
+
+| URL | Route name | Page kind |
+|---|---|---|
+| `GET /admin` | `admin.dashboard` | `dashboard` |
+| `GET /admin/login`, `POST /admin/login`, `POST /admin/logout` | `admin.login`, `admin.login.store`, `admin.logout` | `auth.login` |
+| `GET /admin/password/forgot`, `POST …`, `GET /admin/password/reset/{token}`, `POST …` | `admin.password.*` | `auth.password-request`, `auth.password-reset` |
+| `GET /admin/profile`, `PUT /admin/profile` | `admin.profile`, `admin.profile.update` | `auth.profile` |
+| `GET /admin/{resource}` | `admin.{resource}.index` | `resource.list` |
+| `GET /admin/{resource}/create`, `POST /admin/{resource}` | `admin.{resource}.create`, `admin.{resource}.store` | `resource.create` |
+| `GET /admin/{resource}/{key}` | `admin.{resource}.view` | `resource.view` (only when the resource has an infolist) |
+| `GET /admin/{resource}/{key}/edit`, `PUT /admin/{resource}/{key}` | `admin.{resource}.edit`, `admin.{resource}.update` | `resource.edit` |
+| `DELETE /admin/{resource}/{key}` | `admin.{resource}.destroy` | (redirect) |
+| `GET /admin/pages/{slug}` | `admin.pages.{slug}` | `custom` |
+| `POST /admin/-/eval` | `admin.internal.eval` | JSON (ADR-002) |
+| `GET /admin/-/options` | `admin.internal.options` | JSON |
+| `POST /admin/-/actions/mount`, `/-/actions/validate-step` | `admin.internal.actions.*` | JSON (ADR-007) |
+| `POST /admin/-/actions/run` | `admin.internal.actions.run` | Inertia visit (ADR-007) |
+| `POST /admin/-/uploads`, `DELETE /admin/-/uploads/{id}` | `admin.internal.uploads.*` | JSON (ADR-015) |
+| `GET /admin/-/search` | `admin.internal.search` | JSON (global search, later) |
+
+- `{resource}` is a fixed slug per resource. Routes are registered per resource with literal paths, not as a parameter, so route names and `urls.Route` work and unknown slugs give the router's normal 404.
+- `-` is reserved as a resource slug, and startup rejects a resource named `-`.
+- Tenancy (ADR-010) inserts `/{tenant}` after the panel path. Domain-based panels use `routing.Domain`.
+- Every route goes through the app's web stack plus `panel.Authenticate[U]` (except the auth pages), the tenant middleware when configured, and the panel's own `Middleware(...)`.
+- Internal JSON endpoints get the rate limit middleware (`rate`; 120 requests a minute per user by default).
+
+## Consequences
+
+- One installed page file, and the shell persists across navigation.
+- Route names are predictable, so developers can link from app code with `urls.Route(ctx, "admin.posts.edit", "key", id)` (https://laravel.com/go/docs/urls).
+- **Cost:** `page.kind` dispatch is ours to keep coherent, and custom pages must import `AdminLayout` themselves.

@@ -1,0 +1,140 @@
+# ADR-008: Validation
+
+- **Status:** Accepted (planning). The main mechanism needs a spike in Milestone 1.
+- **Related:** ADR-002 (hidden fields are skipped), ADR-004 (error display), ADR-006 (applying state), ADR-012 (messages)
+
+## Context
+
+Field rules are declared on the Go builders, for example `form.TextInput("title").Required().MaxLength(255)`. They have to become Laravel for Go validation, and the errors have to reach the React forms in a defined shape.
+
+What Laravel for Go provides (research/laravel-go.md Part B §6; src: validation/*.go):
+
+- **Rule sets are keyed by Go field pointers of a struct.** You write `validation.For(&form, rule.Field(&form.Title, rule.Required, rule.Max(255)))`. `validation.Rules` has no exported constructor, and `Validator.Validate` panics unless `Input.Target` is a pointer to a struct. Laravel for Go has no notion of runtime rule maps (https://laravel.com/go/docs/validation#defining-the-input).
+- **But two seams are open:**
+  1. `validation.FieldRules` is an interface: `FieldSpec() (ptr any, rules []Rule, label, invalid string)`. `For` resolves `ptr` by address and type against the target's fields, which it indexes by walking the struct with `reflect` (src: validation/for.go `For`, `indexFields`, `fieldKey{addr, typ}`).
+  2. `validation.Rule` is an interface (`Validate(ctx, Field) error`), and `rule.*` values implement it.
+- `validation.Validator{Rules}.Validate(ctx, validation.Input{Target, Data, Files})` validates bound data against a target. `Data` drives presence checks, so `Required` sees keys that are missing from the input (src: validation/validation.go `Input`).
+- A probe confirmed that a map-wrapper workaround (a `Data map[string]any` field plus a dispatching rule under `rule.Each`) works, with limits: errors carry a `data.` prefix, only keys that were sent are checked, there is one message per field, and pointer-based cross-field rules are unavailable (research/laravel-go.md Part B §6, "Workaround").
+- **Rules available:**
+  - presence: `Required`, `Filled`, `Present`, `Prohibited`
+  - text: `Min`, `Max`, `In`, `Email`, `URL`, `Regex`, …
+  - numbers and dates: `Between`, `After`, `Before`, …
+  - files: `File`, `Image`, `Mimes`, size in KB
+  - database: `model.Unique[T]().Ignore(rec)`, `model.Exists[T]()`
+  - conditional: `rule.When(cond, ...)`
+  - lists: `rule.Each`
+
+  (https://laravel.com/go/docs/validation#rules)
+- **Error delivery** is stable and public. Build `validation.Errors` with `Add(path, msg)` and return `web.InvalidErrors(errs)`, or return `&web.InputError{Fields, Bag}`. A browser or Inertia request is then redirected back with the errors flashed, and JSON requests get a 422 (https://laravel.com/go/docs/validation#adding-errors-after-validation, #validation-responses).
+- Messages are English only, from an unexported table (research/laravel-go.md Part B §11).
+
+## Options
+
+### A. A synthesized struct target per schema, run through the framework's own validator (chosen)
+
+1. From the schema, build a struct type with `reflect.StructOf`. The type has one field per data-bearing component, with a `json` tag equal to the state key, and nests per repeater, builder and layout-with-relationship. The type is cached by schema shape.
+2. Allocate a value of that type with `reflect.New` and decode the submitted state into it with `encoding/json`. Decode errors become per-path `Invalid` entries.
+3. Build a `validation.FieldRules` for each field with our own implementation. Its `FieldSpec()` returns `ptr = fieldValue.Addr().Interface()` and the field's translated `[]validation.Rule`.
+4. Run `validation.Validator{Rules: validation.For(target, specs...)}.Validate(ctx, validation.Input{Target: target, Data: state, Files: files})`.
+
+- **For:** full use of the framework's engine:
+  - presence semantics against `Data`
+  - `rule.Each` for repeaters, and nested struct paths that produce `items.0.name` keys natively
+  - pointer cross-field rules (`Same`, `GT`, `After` against another field's pointer)
+  - file rules against `Files`
+  - database rules
+  - default messages and labels, and error ordering
+
+  Error keys equal state paths with no prefix.
+- **Against:**
+  - It depends on `For` accepting a third-party `FieldRules` and on `indexFields` handling `StructOf` types. Both are plausible from the source (they use `reflect` and the `FieldRules` interface) but UNVERIFIED, so this is the M1 spike.
+  - Reflection is needed, and is justified in ADR-005.
+
+### B. The map-wrapper dispatcher (the probed workaround)
+
+- **For:** already shown to work against v0.1.1.
+- **Against:** a `data.` prefix to strip, `Required` on unsent keys handled separately, one message per field, and no pointer cross-field rules.
+
+### C. Our own rule engine, using Laravel for Go only for error delivery
+
+- **For:** no dependency on validation internals.
+- **Against:**
+  - It re-implements about 80 rules and their messages, because the message renderer is unexported.
+  - It would diverge from the behaviour developers know from Laravel for Go.
+  - Database rules would have to be duplicated.
+
+### D. Generated form structs (`go generate` per resource)
+
+- **For:** plain, idiomatic validation code.
+- **Against:**
+  - The schema is built at runtime and can depend on the request (ADR-005), so generated structs can't represent conditional fields.
+  - It adds a code-generation step to every resource change.
+
+## Decision
+
+**Option A**, with **Option B as the documented fallback** if the M1 spike fails. Both sit behind one internal interface, so the fallback changes nothing outside the `validate` package:
+
+```go
+// internal/validate
+type Validator interface {
+	Validate(c schema.Context, s *schema.Schema, state schema.State, files map[string][]validation.File) (validation.Errors, error)
+}
+```
+
+### Mapping field rules to Laravel for Go rules
+
+| Go builder method | Laravel for Go rule | Client hint (ADR-004) |
+|---|---|---|
+| `Required()` | `rule.Required` | `required` |
+| `RequiredWhen(c)` | `rule.When(cond.Eval(c, state), rule.Required)` | evaluated in the browser |
+| `MinLength(n)` / `MaxLength(n)` | `rule.Min(n)` / `rule.Max(n)` on strings | `minLength` / `maxLength` |
+| `Numeric()`, `Integer()`, `MinValue(x)`, `MaxValue(x)` | `rule.Numeric`, `rule.Integer`, `rule.Min`, `rule.Max` | `min` / `max` |
+| `Email()`, `URL()`, `Regex(re)` | `rule.Email`, `rule.URL`, `rule.Regex(re)` | `pattern` for `Regex` only |
+| `In(values...)` / `Options(...)` on selects | `rule.In(optionKeys...)`, added automatically unless `AllowCustomValues()` | none |
+| `Unique()` | `model.Unique[T](column).Ignore(record)` on edit (https://laravel.com/go/docs/validation#ignoring-a-row), scoped by tenant (ADR-010) | none |
+| `Exists()` and relationship selects | `model.Exists[R]()` or `rule.Exists(table, key)`, scoped by the relation's query and tenant | none |
+| `Confirmed()` | `rule.Confirmed` against the synthesized `<name>_confirmation` field | none |
+| `After("start_at")` | `rule.After(&target.StartAt)`, a pointer resolved inside the synthesized struct | none |
+| File upload `Image()`, `MaxSize(kb)`, `AcceptedTypes(...)` | `rule.Image`, `rule.Max(kb)`, `rule.Mimes(...)` | `accept` attribute |
+| Repeater `MinItems(n)` / `MaxItems(n)` | `rule.Min(n)` / `rule.Max(n)` on the slice | none |
+| `Rules(r ...validation.Rule)` | passed through verbatim; any Laravel for Go rule or custom rule works | none |
+
+`Required()` also marks the field required in the wire node, which shows the asterisk and sets `aria-required`.
+
+### Which fields are validated
+
+The server evaluates every field's visibility (`VisibleWhen` with the submitted state, and `VisibleUsing` with the request) before validation, with the same semantics as the browser (ADR-002). **Hidden fields, disabled fields and fields marked `Dehydrated(false)` are dropped from both validation and the saved state.** That matches Filament's rule that hidden fields are skipped (research/filament.md, "Lifecycles worth copying" 1), and it stops a crafted request from writing a field the user cannot see.
+
+### Labels and messages
+
+- Each field's label, translated for the request locale (ADR-012), is passed as `label` in `FieldSpec`. Default messages therefore read "The Published at field is required.", not "The published_at field…".
+- Per-field overrides: `.ValidationMessage("required", "…")` wraps the rule with `rule.Message(r, text)` (https://laravel.com/go/docs/validation#custom-messages-and-labels).
+- For non-English locales, the framework ships message templates per rule name in its translation catalogue and wraps each built-in rule so that a failure's `Message` is the translated template. The engine still fills the `:attribute`, `:max`, … placeholders, because they come from `Failure.Replace` (src: validation/validation.go `Failure`).
+
+### The error shape that reaches React
+
+| Request | Transport | Shape |
+|---|---|---|
+| Page form submit (Inertia visit) | redirect back; the next page's `errors` prop | `{ "title": "The Title field is required.", "items.0.name": "…" }`. With the app's `AllErrors`, each value is `string[]`. |
+| Action modal submit (Inertia visit with `errorBag`) | same, nested under the bag | `{ "action:table.main.record.publish": { "published_at": "…" } }` |
+| `/-/eval`, `/-/actions/validate-step` (JSON) | `422` | `{ "message": "…", "errors": { "path": ["…"] } }`, the Laravel for Go JSON shape (https://laravel.com/go/docs/validation#validation-responses), which Inertia's `useHttp` parses (research/inertia-client.md §5, UNVERIFIED exact parser) |
+| Errors on paths with no visible field | same transports | rendered in a form-level alert (ADR-004) |
+
+TypeScript type, in `@tungsten-admin/core`:
+
+```ts
+export type FieldErrors = Record<string, string | string[]>;
+export type PageErrors = FieldErrors & { [bag: `action:${string}`]: FieldErrors };
+```
+
+### Handler-side errors
+
+Resource hooks and action handlers can return `form.Invalid("slug", "Already taken")` (a thin wrapper over `web.Invalid`), or a `validation.Errors` they built themselves. These flow through the same channel and land on the right field (https://laravel.com/go/docs/validation#adding-errors-after-validation).
+
+## Consequences
+
+- Developers get Laravel for Go's rules and messages unchanged, including custom rules and database rules, and every error key equals the state path React Hook Form uses.
+- **Cost:** reliance on two internals-adjacent behaviours of `validation.For` (third-party `FieldRules` and `StructOf` targets). This is mitigated by the spike, a regression test that runs against each Laravel for Go release in CI, and the fallback behind an interface.
+- **Cost:** a cached synthesized type per schema shape. Schemas with request-dependent field sets produce a few variants per resource, which is fine for an admin's traffic.
+- **Cost:** translated messages require wrapping every built-in rule. That is mechanical code generated from one table.
+- **Open:** whether Laravel for Go would accept upstream a public `validation.RulesFromPaths(map[string][]Rule)` constructor, which would remove the reflection. Logged in `91-risks-and-open-questions.md`.

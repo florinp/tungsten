@@ -1,0 +1,83 @@
+# ADR-016: Testing helpers
+
+- **Status:** Accepted (planning)
+- **Related:** `subsystems/testing-helpers.md`
+
+## Context
+
+Filament's testing helpers run Livewire components in-process and give a fluent API (research/filament.md §18):
+
+- `livewire(ListPosts::class)->assertCanSeeTableRecords($posts)`
+- `->fillForm([...])->call('create')->assertHasNoFormErrors()`
+- `->callAction(DeleteAction::class)`
+- `->assertActionHidden(...)`
+
+Laravel for Go provides `laraveltest` (research/laravel-go.md Part C, "Testing"):
+
+- an in-process app with a real database
+- `ActingAs[U]`
+- request builders with Inertia headers
+- the assertions `AssertInertia(component)`, `AssertProp`, `ReloadOnly`, `AssertRedirectBackWithErrors(fields...)` and similar
+- fakes for mail, queue, notifications and storage
+
+## Options
+
+### A. A thin `tungstentest` layer over `laraveltest` that speaks the wire protocol (chosen)
+
+### B. Document raw `laraveltest` usage only
+
+- **Against:** every test would hand-build action IDs, signatures and table query strings, which couples tests to protocol internals.
+
+### C. Browser end-to-end tests only (Playwright)
+
+- **For:** real coverage.
+- **Against:** slow, and a Node dependency for Go developers. Kept for the framework's own CI (ADR-003 fixtures), not as the developer-facing API.
+
+## Decision
+
+**A.** The `tungstentest` package. It never renders React; it asserts on the props the React side would receive.
+
+```go
+func TestPostsAdmin(t *testing.T) {
+	client := laraveltest.New(t, bootstrap.Options(), laraveltest.RefreshDatabase)
+	user := client.Create(factories.User, factories.Admin)        // (c *Client) Create[M] (src: laraveltest/factory.go:27)
+	admin := tungstentest.Panel(client, "admin").ActingAs(&user)    // wraps (c *Client) ActingAs[U] (src: laraveltest/auth.go:22)
+
+	posts := client.CreateMany(3, factories.Post)
+
+	admin.List("posts").
+		AssertCanSeeRecords(posts...).
+		Search("hello").AssertCanNotSeeRecords(posts[1]).
+		SortBy("-published_at").AssertRecordOrder(posts[2], posts[0])
+
+	admin.Create("posts").
+		Fill(tungstentest.State{"title": "", "status": "draft"}).
+		Submit().
+		AssertHasErrors("title")
+
+	admin.Edit("posts", posts[0].ID).
+		AssertFormState(tungstentest.State{"title": posts[0].Title}).
+		AssertFieldHidden("published_at").
+		Fill(tungstentest.State{"status": "published"}).
+		AssertFieldVisible("published_at").            // conditions evaluated by the Go twin of the client evaluator (ADR-002)
+		Fill(tungstentest.State{"published_at": "2026-12-01T10:00"}).
+		Submit().
+		AssertHasNoErrors().
+		AssertNotified("Saved")
+
+	admin.List("posts").
+		CallRecordAction("delete", posts[0].ID).          // runs the action endpoint; confirmation is implicit
+		AssertNotified("Deleted")
+	client.AssertModelMissing(&posts[0])                         // (src: laraveltest/factory.go:86)
+}
+```
+
+- **Mechanism:** each helper performs real HTTP requests through `laraveltest` with Inertia headers. `List` is a GET with the table query. `Submit` is a PUT or POST plus following the redirect. `CallRecordAction` POSTs `/-/actions/run` with the action ID, the record key and the signature taken from the page props. `Fill` stores state locally, and when a field is `Live` it calls `/-/eval` exactly as the browser would.
+- **Assertions read `page`, `data.*`, `errors` and `flash` from the Inertia JSON.** Visibility assertions use `cond.Eval` (ADR-002), so they check the same semantics the browser uses.
+- **Contract test.** A fixture suite in `tungstentest/testdata` is run by both `cond.Eval` (Go) and `evaluate` (TypeScript, Vitest). This keeps `tungstentest`'s view of visibility honest.
+
+## Consequences
+
+- Admin features are testable in Go at handler speed, with no browser.
+- **Cost:** `tungstentest` must track protocol changes. It lives in the same module and version, which bounds the drift.
+- **Limit:** pure client behaviour, such as focus, modal stacking and custom React components, is not covered. Developers who need it use Playwright against the sample-app pattern.
