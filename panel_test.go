@@ -250,7 +250,6 @@ func TestAUserFailingTheAccessGateIsForbiddenEverywhere(t *testing.T) {
 		{"POST", "/admin/posts"},
 		{"GET", "/admin/posts/" + key + "/edit"},
 		{"PUT", "/admin/posts/" + key},
-		{"DELETE", "/admin/posts/" + key},
 		{"POST", "/admin/-/actions/run"},
 	} {
 		var res *webtest.Response
@@ -261,8 +260,6 @@ func TestAUserFailingTheAccessGateIsForbiddenEverywhere(t *testing.T) {
 			res = member.PostJSON(req.path, map[string]any{"title": "x"})
 		case "PUT":
 			res = member.PutJSON(req.path, map[string]any{"title": "x"})
-		case "DELETE":
-			res = member.Delete(req.path)
 		}
 		if res.Status != http.StatusForbidden {
 			t.Errorf("%s %s answered %d, want 403", req.method, req.path, res.Status)

@@ -25,16 +25,14 @@
     "test": "vitest run",
     "prepack": "npm run build"
   },
+  "dependencies": {
+    "@shadcn/registry": "0.3.0",
+    "shadcn": "4.24.0"
+  },
   "peerDependencies": {
     "@inertiajs/react": ">=3.8.0",
     "react": ">=19.0.0",
-    "react-hook-form": "^7.60.0",
-    "shadcn": ">=4.24.0"
-  },
-  "peerDependenciesMeta": {
-    "shadcn": {
-      "optional": true
-    }
+    "react-hook-form": "^7.60.0"
   },
   "devDependencies": {
     "@inertiajs/react": "^3.11.0",

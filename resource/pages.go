@@ -61,7 +61,6 @@ func (r *Resource[T]) Register(h Host, rt *routing.Router) {
 	rs.Post("/", r.store).Name("store")
 	rs.Get("/{key}/edit", r.edit).Name("edit")
 	rs.Put("/{key}", r.update).Name("update")
-	rs.Delete("/{key}", r.destroy).Name("destroy")
 }
 
 // CanViewAny reports whether the signed-in user may see the list page.
@@ -277,28 +276,6 @@ func (r *Resource[T]) update(req *web.Request) *web.Response {
 	notify.Flash(req, notify.Success("Saved"))
 
 	return web.Redirect(r.editURL(key))
-}
-
-func (r *Resource[T]) destroy(req *web.Request) *web.Response {
-	c := Context{Context: req, Panel: r.host.ID(), Page: EditPage}
-	rec, err := r.source.Find(req, req.PathValue("key"))
-	if err != nil {
-		return web.Fail(err)
-	}
-	if err := r.can(c, Delete, &rec); err != nil {
-		return web.Fail(err)
-	}
-
-	err = db.Transaction(req, func(ctx context.Context) error {
-		return r.source.Delete(ctx, &rec)
-	})
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	notify.Flash(req, notify.Success("Deleted"))
-
-	return web.Redirect(r.indexURL())
 }
 
 // RunAction runs a record action from the list page's table. The panel has

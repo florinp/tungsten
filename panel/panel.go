@@ -209,16 +209,21 @@ func (m authenticate[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	if auth.User[U](r) != nil {
 		return next(r)
 	}
-	if m.p.loginRoute == "login" {
-		// auth's own error remembers the intended URL for RedirectIntended.
-		return web.Fail(auth.ErrUnauthenticated)
-	}
 	if r.ExpectsJSON() {
 		return web.Fail(auth.ErrUnauthenticated)
+	}
+	// Save the URL, as auth.ErrUnauthenticated does for a route named
+	// "login", so auth.RedirectIntended returns the user here after any
+	// login route.
+	if r.Method == http.MethodGet && r.HasSession() {
+		r.Session().Put(intendedKey, r.FullURL())
 	}
 
 	return web.RedirectRoute(m.p.loginRoute)
 }
+
+// intendedKey is the session key auth.RedirectIntended reads.
+const intendedKey = "url.intended"
 
 // gate refuses users the panel's Access function denies, with 403 on every
 // panel URL.
