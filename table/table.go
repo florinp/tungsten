@@ -173,6 +173,17 @@ func (t *Table[T]) BulkActions(as ...*action.BulkAction[T]) *Table[T] {
 	return t
 }
 
+// ReadOnly drops the table's header and bulk actions, and the record
+// actions that change records, keeping those that only show one, such as
+// View. Relation managers are read-only on view pages.
+func (t *Table[T]) ReadOnly() {
+	t.headerActions = nil
+	t.bulkActions = nil
+	t.recordActions = slices.DeleteFunc(t.recordActions, func(a *action.RecordAction[T]) bool {
+		return !action.ViewOnly(a)
+	})
+}
+
 // ID returns the table's ID.
 func (t *Table[T]) ID() string { return t.id }
 

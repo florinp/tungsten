@@ -85,3 +85,7 @@ func TestPostsAdmin(t *testing.T) {
 ## Milestone 5 result (2026-12-03): auth and shell helpers
 
 `PanelTester` gained `LoginPage`, `Login(identifier, password)`, `Logout`, `PasswordRequest`, `PasswordReset(token, email)`, `PasswordResetLink(link)`, `Profile`, `WithLocale`, `SwitchLocale`, `Visit`, `Shared`, `Badges`, `AssertNavigationHas`, `AssertNavigationMissing` and `AssertNavigationGroup`. The auth pages are schema forms, so they reuse `FormTester`; it now tolerates landing on a page without a form after a submit, and `FormTester.Errors()` exposes the field errors. `AssertRedirectedTo` accepts an absolute `Location`, which intended redirects use.
+
+## Milestone 7 result (2026-12-03): view and widget helpers
+
+`PanelTester.View(slug, key)` returns a `ViewTester`. Its assertions compare an entry's formatted text: `AssertEntry`, `AssertEntryVisible`, `AssertEntryHidden`, `AssertEntryColor` and `AssertRepeatableCount`. Paths such as `comments.1.body` reach into repeatable items. `AssertRecordStateHidden` checks that no `data.record` is sent. The tester also has `Relation`, `MountAction`, the action visibility assertions and `Widgets`. `ActionTester.AssertEntry` checks a View modal. `PanelTester.Dashboard()` and the `Widgets()` method on the list, form and view testers return a `WidgetsTester`. `AssertWidgetDeferred` checks the `widget:<id>` group. `LoadWidgets` loads every widget group with `LoadDeferredGroups`. `ReloadWidget(id)` does the partial reload a poll sends. The stat, chart and table assertions read the loaded props with `Prop[T]`.

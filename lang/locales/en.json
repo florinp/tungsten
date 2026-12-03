@@ -8,6 +8,8 @@
   "resources.edit.submit": "Save changes",
   "resources.breadcrumbs.create": "Create",
   "resources.breadcrumbs.edit": "Edit",
+  "resources.view.title": "View :title",
+  "resources.breadcrumbs.view": "View",
   "resources.field-invalid": "The :attribute field is invalid.",
   "actions.create.label": "New :label",
   "actions.create.heading": "Create :label",
@@ -388,5 +390,10 @@
   "forms.file-upload.move-down": "Move :name down",
   "forms.file-upload.open": "Open :name",
   "forms.file-upload.download": "Download :name",
-  "resources.relations": "Related records"
+  "resources.relations": "Related records",
+  "entries.copy": "Copy",
+  "entries.copied": "Copied",
+  "entries.more": "+:count more",
+  "widgets.error": "This widget couldn't be loaded.",
+  "widgets.empty": "No data yet."
 }

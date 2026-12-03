@@ -21,6 +21,7 @@ import (
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/table"
 	"github.com/florinp/tungsten/theme"
+	"github.com/florinp/tungsten/widget"
 
 	"app/models"
 )
@@ -154,6 +155,7 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 				SuccessNotification(notify.Success("Drafts published")),
 		).
 		RecordActions(
+			t.ViewAction(),
 			// Edits in a slide-over; its Preview reads the unsaved text.
 			t.EditAction().SlideOver().Modal(action.TwoXL).ConfirmClose().ModalFooterActions(preview()),
 			changeStatus(t),
@@ -214,6 +216,37 @@ func changeStatus(t *table.Table[models.Post]) *action.RecordAction[models.Post]
 		}).
 		SuccessNotification(notify.Success("Status changed"))
 }
+
+// HeaderWidgets shows post counts above the list. The edit and view pages
+// have none.
+func (PostResource) HeaderWidgets(page resource.PageKind) []widget.Widget {
+	if page != resource.ListPage {
+		return nil
+	}
+
+	return []widget.Widget{
+		widget.Stats("post_stats").Columns(3).Stats(func(c widget.Context) ([]widget.Stat, error) {
+			var stats []widget.Stat
+			for _, tab := range []struct {
+				label  lang.Text
+				status models.PostStatus
+			}{{"Drafts", models.PostDraft}, {"Published", models.PostPublished}} {
+				n, err := model.Query[models.Post]().WhereEq("status", tab.status).Count(c)
+				if err != nil {
+					return nil, err
+				}
+				stats = append(stats, widget.Stat{Label: tab.label, Value: strconv.Itoa(n)})
+			}
+			featured, err := model.Query[models.Post]().WhereEq("featured", true).Count(c)
+			if err != nil {
+				return nil, err
+			}
+			return append(stats, widget.Stat{Label: "Featured", Value: strconv.Itoa(featured), Icon: icon.Star}), nil
+		}),
+	}
+}
+
+func (PostResource) FooterWidgets(resource.PageKind) []widget.Widget { return nil }
 
 // Can keeps featured posts from being deleted: they are on the home page.
 func (PostResource) Can(_ resource.Context, a resource.Ability, p *models.Post) error {

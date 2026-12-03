@@ -96,6 +96,19 @@ func DiskNamed(ctx context.Context, name string) *storage.Disk {
 	return storage.From(ctx).Disk(name)
 }
 
+// URL returns the public URL of a saved file on disk, or a temporary one
+// for a private disk, or "".
+func URL(ctx context.Context, disk *storage.Disk, p string) string {
+	if url, err := disk.URL(ctx, p); err == nil {
+		return url
+	}
+	if url, err := disk.TemporaryURL(ctx, p, time.Hour); err == nil {
+		return url
+	}
+
+	return ""
+}
+
 // Store stages f for the field named field, and returns the token
 // and what it binds.
 func (s *Stage) Store(ctx context.Context, field string, f *web.Upload) (string, Claims, error) {

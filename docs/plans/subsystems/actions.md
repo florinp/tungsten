@@ -330,7 +330,7 @@ Modal forms, slide-overs, the nested stack, wizards in modals, page header actio
 - **Built-ins.**
   - `CreateAction` links to the create page, or opens a modal on a simple resource.
   - `EditAction` links, or opens a modal with `Modal()` or `SlideOver()` (always on a simple resource). It saves through the resource's form, rules and ability.
-  - `ViewAction` opens the resource form, disabled, in a view-only modal. **M7 must replace this with the infolist.**
+  - `ViewAction` opens the resource form, disabled, in a view-only modal. **M7 must replace this with the infolist.** (Done in M7: it links to the view page, or shows the infolist in a modal, and keeps the disabled form only for a resource without an infolist; `subsystems/infolists.md`, "As built (M7)".)
   - `DeleteAction` confirms. On the record's edit page it then goes to the list.
   - `ForceDeleteAction` and `RestoreAction` are placeholders.
 - **Header actions.** A resource may implement `WithHeaderActions[T]`. The defaults are Create on the list page and Delete on the edit page (there is no view page yet).

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/internal/format"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
@@ -91,7 +92,7 @@ func (c *IconColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wir
 	// locale, so a map with "Yes" works in every language.
 	key := text(context.Background(), value)
 	if c.boolean {
-		if truthy(value) {
+		if format.Truthy(value) {
 			cell = wire.Cell{Text: lang.T(ctx, "tables.yes"), Icon: string(icon.CircleCheck), Color: string(theme.Success)}
 			key = lang.T(context.Background(), "tables.yes")
 		} else {
@@ -113,17 +114,4 @@ func (c *IconColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wir
 	}
 
 	return c.c.finish(rec, cell)
-}
-
-func truthy(value any) bool {
-	switch v := value.(type) {
-	case bool:
-		return v
-	case float64:
-		return v != 0
-	case string:
-		return v != "" && v != "0" && v != "false"
-	}
-
-	return false
 }

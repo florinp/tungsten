@@ -43,6 +43,10 @@ type Context struct {
 	// in, such as "items.2", or "" outside repeaters. Read the item's own
 	// values with c.State.String(c.Scope + ".name").
 	Scope string
+	// Static schemas, such as infolists, render once from a record, with no
+	// form state in the browser: their conditions are settled on the
+	// server, and a hidden component is left out.
+	Static bool
 }
 
 // RecordOf returns the record of c as *T, or false on create or when the
@@ -91,6 +95,19 @@ type Field interface {
 type Repeating interface {
 	Field
 	ItemComponents() []Component
+}
+
+// Itemized is a component that renders a template of components once per
+// item of a list in the state, without owning the list as a field does,
+// such as a repeatable infolist entry. Its template components' paths are
+// relative to their item.
+type Itemized interface {
+	Component
+	// ItemsPath is the state path of the list, relative to the
+	// component's own item.
+	ItemsPath() string
+	// ItemTemplate returns the components rendered for each item.
+	ItemTemplate() []Component
 }
 
 // FieldInfo describes a field's value.
@@ -266,12 +283,18 @@ func Render(c Context, at Location, component Component) (wire.Node, bool, error
 		return wire.Node{ID: component.ID(at), Type: "placeholder", Hidden: true}, true, nil
 	}
 
+	if c.Static && !common.visibleTo(c) {
+		return wire.Node{}, false, nil
+	}
+
 	node, err := component.Node(c, at)
 	if err != nil {
 		return wire.Node{}, false, err
 	}
-	node.Visible = common.visibleCondition()
-	node.Disabled = common.disabledCondition(c)
+	if !c.Static {
+		node.Visible = common.visibleCondition()
+		node.Disabled = common.disabledCondition(c)
+	}
 	if common.spanSet {
 		span := common.span
 		node.Span = &span
@@ -307,6 +330,8 @@ func walkTemplate(at Location, components []Component, visit func(Component, Loc
 		case Repeating:
 			name := x.FieldInfo(Context{Context: context.Background()}).Name
 			walkTemplate(at.Item(x.ID(at), at.Path(name)), x.ItemComponents(), visit)
+		case Itemized:
+			walkTemplate(at.Item(x.ID(at), at.Path(x.ItemsPath())), x.ItemTemplate(), visit)
 		case Container:
 			walkTemplate(at.Inside(x.ID(at)), x.Components(), visit)
 		}

@@ -2,18 +2,15 @@ package table
 
 import (
 	"context"
-	"fmt"
-	"strconv"
 	"strings"
-	"time"
 	"unicode/utf8"
 
 	"go.laravel.com/date"
 
 	"github.com/florinp/tungsten/data"
+	"github.com/florinp/tungsten/internal/format"
 
 	"github.com/florinp/tungsten/icon"
-	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
 )
@@ -187,74 +184,9 @@ func (c *TextColumn[T]) timeCell(ctx context.Context, value any) wire.Cell {
 	return wire.Cell{Text: formatted}
 }
 
-// parseTime reads a time from its JSON form: an RFC 3339 timestamp or a
-// date such as "2026-12-03".
-func parseTime(value any) (time.Time, bool) {
-	s, ok := value.(string)
-	if !ok || s == "" {
-		return time.Time{}, false
-	}
-	for _, layout := range []string{time.RFC3339Nano, time.DateOnly, time.DateTime} {
-		if t, err := time.Parse(layout, s); err == nil {
-			return t, true
-		}
-	}
-
-	return time.Time{}, false
-}
-
-// since describes how long before now at is, such as "3 days ago", or how
-// long after, such as "in 2 hours", in the locale of ctx.
-func since(ctx context.Context, at, now time.Time) string {
-	d := now.Sub(at)
-	future := d < 0
-	if future {
-		d = -d
-	}
-	var n int
-	var unit string
-	switch {
-	case d < time.Minute:
-		return lang.T(ctx, "tables.since.now")
-	case d < time.Hour:
-		n, unit = int(d/time.Minute), "minutes"
-	case d < 24*time.Hour:
-		n, unit = int(d/time.Hour), "hours"
-	case d < 30*24*time.Hour:
-		n, unit = int(d/(24*time.Hour)), "days"
-	case d < 365*24*time.Hour:
-		n, unit = int(d/(30*24*time.Hour)), "months"
-	default:
-		n, unit = int(d/(365*24*time.Hour)), "years"
-	}
-	span := lang.Choice(ctx, "tables.since."+unit, n)
-	if future {
-		return lang.T(ctx, "tables.since.future", lang.Args{"time": span})
-	}
-
-	return lang.T(ctx, "tables.since.past", lang.Args{"time": span})
-}
-
-func text(ctx context.Context, value any) string {
-	switch v := value.(type) {
-	case nil:
-		return ""
-	case string:
-		return v
-	case bool:
-		if v {
-			return lang.T(ctx, "tables.yes")
-		}
-		return lang.T(ctx, "tables.no")
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	case []any:
-		parts := make([]string, len(v))
-		for i, item := range v {
-			parts[i] = text(ctx, item)
-		}
-		return strings.Join(parts, ", ")
-	}
-
-	return fmt.Sprint(value)
-}
+// The table formats values as infolist entries do.
+var (
+	text      = format.Text
+	since     = format.Since
+	parseTime = format.ParseTime
+)

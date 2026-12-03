@@ -4,6 +4,7 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"io/fs"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 
 	"github.com/florinp/tungsten"
 	"github.com/florinp/tungsten/action"
+	"github.com/florinp/tungsten/entry"
 	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/lang"
@@ -29,6 +31,8 @@ import (
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/table"
+	"github.com/florinp/tungsten/theme"
+	"github.com/florinp/tungsten/widget"
 )
 
 //go:embed views
@@ -74,7 +78,8 @@ func Panel() *panel.Panel[User] {
 			}
 			return nil
 		}).
-		Resources(resource.New[Post](PostResource{}), resource.New[Event](EventResource{}), resource.New[Category](CategoryResource{}), resource.New[Article](ArticleResource{}))
+		Resources(resource.New[Post](PostResource{}), resource.New[Event](EventResource{}), resource.New[Category](CategoryResource{}), resource.New[Article](ArticleResource{})).
+		Dashboard(Widgets()...)
 }
 
 // PostResource is the posts resource.
@@ -456,8 +461,51 @@ func (ArticleResource) Table(t *table.Table[Article]) *table.Table[Article] {
 			t.Text("categories.name").Label("Categories"),
 			t.Count("comments").Sortable(),
 		).
-		RecordActions(t.EditAction())
+		RecordActions(t.ViewAction(), t.EditAction())
 }
+
+// Infolist shows an article on its view page, with its relationships
+// loaded for the entries that read them.
+func (ArticleResource) Infolist(s *schema.Schema) *schema.Schema {
+	return s.Components(
+		layout.Section("Article").Columns(2).Schema(
+			entry.Text("title").Copyable(),
+			entry.Text("author.name").Label("Author").Placeholder("Nobody"),
+			entry.Badge("categories.name").Label("Categories").Color(theme.Info),
+			entry.Text("comments_count").Label("Comments"),
+			entry.Image("cover").Disk(""),
+			// Settled on the server: only secret articles show it.
+			entry.Text("secret").StateFrom(func(schema.Context) (any, error) { return "classified", nil }).
+				VisibleWhen(form.Field("title").Eq("secret")),
+		),
+		entry.Repeatable("comments").Schema(entry.Text("body")),
+		layout.Actions(
+			action.New("ping").Handle(func(c action.Context) error {
+				c.Notify(notify.Success("Pong"))
+				return nil
+			}),
+		),
+	)
+}
+
+// HeaderWidgets shows the article's comment count above its view page.
+func (ArticleResource) HeaderWidgets(page resource.PageKind) []widget.Widget {
+	if page != resource.ViewPage {
+		return nil
+	}
+	return []widget.Widget{
+		widget.Stats("article_stats").Stats(func(c widget.Context) ([]widget.Stat, error) {
+			a, _ := widget.RecordOf[Article](c)
+			n, err := model.Query[Comment]().Where("article_id", "=", a.ID).Count(c)
+			if err != nil {
+				return nil, err
+			}
+			return []widget.Stat{{Label: "Comments", Value: fmt.Sprint(n)}}, nil
+		}),
+	}
+}
+
+func (ArticleResource) FooterWidgets(resource.PageKind) []widget.Widget { return nil }
 
 func (ArticleResource) Relations() []resource.Relation {
 	return []resource.Relation{
@@ -466,7 +514,8 @@ func (ArticleResource) Relations() []resource.Relation {
 	}
 }
 
-// CommentsRelation manages an article's comments. Deleting is refused.
+// CommentsRelation manages an article's comments. Deleting is refused. Its
+// infolist adds View to the default row actions.
 type CommentsRelation struct{}
 
 func (CommentsRelation) Form(s *schema.Schema) *schema.Schema {
@@ -475,6 +524,10 @@ func (CommentsRelation) Form(s *schema.Schema) *schema.Schema {
 
 func (CommentsRelation) Table(t *table.Table[Comment]) *table.Table[Comment] {
 	return t.Columns(t.Text("body").Searchable())
+}
+
+func (CommentsRelation) Infolist(s *schema.Schema) *schema.Schema {
+	return s.Components(entry.Text("body"), entry.Text("position").Numeric(0))
 }
 
 func (CommentsRelation) ConfigureRelation(c *resource.RelationConfig) { c.RecordTitle = "body" }

@@ -183,3 +183,10 @@ The whole lifecycle runs on two endpoints: `POST /-/actions/mount` (JSON) and `P
 - **Not built:** `Replace`, action arguments, "create another", and the `BeforeFill`, `AfterFill`, `Before` and `After` hooks (`FillUsing` and `Handle` cover the blog).
 
 **U11 (nested dialogs in Base UI): holds.** Each layer renders the next one inside its popup's React tree. Base UI then marks the parent `data-nested-dialog-open` and the child `data-nested`, and Escape closes only the top layer. This was checked in the browser with a Preview dialog inside the post Edit sheet, and an `AlertDialog` (ConfirmClose) inside the same sheet. A nested layer renders outside the parent's `<form>`, so a React submit event from the child cannot reach the parent form. The radix variant uses the same files (no base-specific API), but it was not opened in a browser. React Aria was not tested, since no React Aria base exists yet.
+
+## Milestone 7 result (2026-12-03)
+
+- **`ViewAction`** links to the view page when the resource has one. Otherwise it opens a view-only modal that shows the infolist; a resource without an infolist falls back to the disabled form. The modal's mount returns the infolist nodes with `data: {}`. The action's `PageEnv` gained `Infolist()` and `HasViewPage()`, and `Env` gained `ViewURL(rec)`.
+- **Actions in infolists** (`layout.Actions(...)` inside `Infolist`) are schema-component actions on the view page. They are resolved by walking the infolist against the record, as form actions are against the form.
+- **Read-only relation managers.** On a view page a relation manager's table keeps only its view-only row actions. Header and bulk actions are dropped. The action route re-resolves actions from that read-only table, so actions the page doesn't show can't be run from it.
+- **Widgets have no actions yet.** A table widget with actions fails the startup check. Widget actions are later.

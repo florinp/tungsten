@@ -349,6 +349,56 @@
       ]
     },
     {
+      "name": "entries",
+      "type": "registry:component",
+      "title": "Tungsten infolist entries",
+      "description": "The entries of infolists on view pages and in view modals: text, badges, icons, images, colours, key-value tables and repeatable items.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "card",
+        "table",
+        "tooltip",
+        "@tungsten/lib"
+      ],
+      "files": [
+        {
+          "path": "src/entries/entries.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/entries/entries.tsx"
+        }
+      ]
+    },
+    {
+      "name": "widgets",
+      "type": "registry:component",
+      "title": "Tungsten widgets",
+      "description": "Dashboard and resource page widgets: stats with sparklines, charts drawn with shadcn chart and Recharts (loaded lazily), and table widgets.",
+      "registryDependencies": [
+        "alert",
+        "card",
+        "chart",
+        "skeleton",
+        "@tungsten/lib",
+        "@tungsten/table"
+      ],
+      "files": [
+        {
+          "path": "src/widgets/widgets.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/widgets/widgets.tsx"
+        },
+        {
+          "path": "src/widgets/chart-view.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/widgets/chart-view.tsx"
+        }
+      ]
+    },
+    {
       "name": "shell",
       "type": "registry:component",
       "title": "Tungsten shell",
@@ -403,6 +453,8 @@
         "@tungsten/fields",
         "@tungsten/file-upload",
         "@tungsten/layouts",
+        "@tungsten/entries",
+        "@tungsten/widgets",
         "@tungsten/lib",
         "@tungsten/actions",
         "@tungsten/theme"

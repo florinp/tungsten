@@ -100,7 +100,9 @@ func (m *managed[T, R]) Name() string { return m.name }
 // manager is a relation manager of T's records, whatever it holds.
 type manager[T any] interface {
 	Relation
-	resourceFor(owner *Resource[T], rec *T) (relationResource, error)
+	// resourceFor binds the manager to rec. A read-only manager, on a view
+	// page, has no actions that change records.
+	resourceFor(owner *Resource[T], rec *T, readOnly bool) (relationResource, error)
 }
 
 // relationResource is a relation manager bound to one owner record: a
@@ -125,11 +127,13 @@ type relationLink[R any] struct {
 	create func(ctx context.Context, rec *R) error
 	// defaults adds the relationship's default actions to the table.
 	defaults func(t *table.Table[R])
+	// readOnly drops the actions that change records, on view pages.
+	readOnly bool
 }
 
 var errRelationHidden = errors.New("resource: the user may not see the relation manager")
 
-func (m *managed[T, R]) resourceFor(owner *Resource[T], rec *T) (relationResource, error) {
+func (m *managed[T, R]) resourceFor(owner *Resource[T], rec *T, readOnly bool) (relationResource, error) {
 	rel, ok := owner.source.Fields().Relation(m.name)
 	if !ok {
 		return nil, fmt.Errorf("relation manager %q: %s has no relationship %q", m.name, owner.source.Fields().Type(), m.name)
@@ -193,6 +197,7 @@ func (m *managed[T, R]) resourceFor(owner *Resource[T], rec *T) (relationResourc
 			return model.CreateRelated(ctx, rec, m.name, created)
 		},
 		defaults: ra.add,
+		readOnly: readOnly,
 	}
 
 	return inner, nil
@@ -228,9 +233,9 @@ func (r *Resource[T]) relationTab(req *web.Request) (wire.RelationTab, inertia.P
 	return wire.RelationTab{Name: r.relation.name, Label: string(r.relation.label), Table: node}, props, nil
 }
 
-// relationTabs renders the relation managers of rec's edit page that the
-// user may see.
-func (r *Resource[T]) relationTabs(req *web.Request, rec *T) ([]wire.RelationTab, inertia.Props, error) {
+// relationTabs renders the relation managers of rec's edit or view page
+// that the user may see; on the view page they are read-only.
+func (r *Resource[T]) relationTabs(req *web.Request, rec *T, readOnly bool) ([]wire.RelationTab, inertia.Props, error) {
 	props := inertia.Props{}
 	w, ok := r.def.(WithRelations)
 	if !ok {
@@ -242,7 +247,7 @@ func (r *Resource[T]) relationTabs(req *web.Request, rec *T) ([]wire.RelationTab
 		if !ok {
 			continue
 		}
-		rr, err := m.resourceFor(r, rec)
+		rr, err := m.resourceFor(r, rec, readOnly)
 		if err != nil {
 			return nil, nil, err
 		}
@@ -280,7 +285,7 @@ func (r *Resource[T]) checkRelations() error {
 			errs = append(errs, fmt.Errorf("two relation managers are named %q", rel.Name()))
 		}
 		names[rel.Name()] = true
-		rr, err := m.resourceFor(r, new(T))
+		rr, err := m.resourceFor(r, new(T), false)
 		if err != nil {
 			errs = append(errs, err)
 			continue
@@ -318,10 +323,10 @@ func (r *Resource[T]) relationFor(req *web.Request, ref wire.PageRef, call *wire
 	if err != nil {
 		return nil, nil, web.Fail(err), true
 	}
-	if p.kind != EditPage {
+	if p.kind != EditPage && p.kind != ViewPage {
 		return nil, nil, web.Fail(errUnknownAction), true
 	}
-	rr, err = m.resourceFor(r, p.rec)
+	rr, err = m.resourceFor(r, p.rec, p.kind == ViewPage)
 	if err != nil {
 		return nil, nil, web.Fail(err), true
 	}
@@ -339,8 +344,14 @@ type relationActions[T, R any] struct {
 	title string
 }
 
+// add adds the default actions the table doesn't declare. View comes first
+// in the rows when the relation manager has an infolist.
 func (ra *relationActions[T, R]) add(t *table.Table[R]) {
 	record, header, bulk := t.DeclaredActions()
+	var view []*action.RecordAction[R]
+	if _, ok := ra.inner.def.(WithInfolist); ok {
+		view = append(view, t.ViewAction())
+	}
 	nullable := false
 	if fk, ok := ra.related().FieldByColumn(ra.rel.ForeignKey()); ok {
 		nullable = fk.Nullable()
@@ -355,7 +366,7 @@ func (ra *relationActions[T, R]) add(t *table.Table[R]) {
 			t.HeaderActions(actions...)
 		}
 		if !record {
-			actions := []*action.RecordAction[R]{t.EditAction()}
+			actions := append(view, t.EditAction())
 			if nullable {
 				actions = append(actions, ra.dissociate(t))
 			}
@@ -373,7 +384,7 @@ func (ra *relationActions[T, R]) add(t *table.Table[R]) {
 			t.HeaderActions(t.CreateAction(), ra.attach(t))
 		}
 		if !record {
-			t.RecordActions(t.EditAction(), ra.detach(t))
+			t.RecordActions(append(view, t.EditAction(), ra.detach(t))...)
 		}
 		if !bulk {
 			t.BulkActions(ra.detachBulk(t))

@@ -10,6 +10,8 @@
   "resources.edit.submit": "Änderungen speichern",
   "resources.breadcrumbs.create": "Erstellen",
   "resources.breadcrumbs.edit": "Bearbeiten",
+  "resources.view.title": ":title ansehen",
+  "resources.breadcrumbs.view": "Ansehen",
   "actions.create.label": "Neu: :label",
   "actions.create.heading": ":label erstellen",
   "actions.create.submit": "Erstellen",
@@ -123,5 +125,10 @@
   "forms.file-upload.move-down": ":name nach unten",
   "forms.file-upload.open": ":name öffnen",
   "forms.file-upload.download": ":name herunterladen",
-  "resources.relations": "Verknüpfte Einträge"
+  "resources.relations": "Verknüpfte Einträge",
+  "entries.copy": "Kopieren",
+  "entries.copied": "Kopiert",
+  "entries.more": "+:count weitere",
+  "widgets.error": "Dieses Widget konnte nicht geladen werden.",
+  "widgets.empty": "Noch keine Daten."
 }

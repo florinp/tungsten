@@ -2,8 +2,8 @@ package table
 
 import (
 	"context"
-	"strings"
 
+	"github.com/florinp/tungsten/internal/format"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
@@ -212,25 +212,5 @@ func (c *columnCommon[T]) finish(rec T, cell wire.Cell) wire.Cell {
 // relationship that holds many records, such as "tags.name", gives the
 // list of their values.
 func (c *columnCommon[T]) value(raw map[string]any) any {
-	return pluck(raw, strings.Split(c.name, "."))
-}
-
-func pluck(v any, parts []string) any {
-	if len(parts) == 0 {
-		return v
-	}
-	switch x := v.(type) {
-	case map[string]any:
-		return pluck(x[parts[0]], parts[1:])
-	case []any:
-		out := make([]any, 0, len(x))
-		for _, item := range x {
-			if value := pluck(item, parts); value != nil {
-				out = append(out, value)
-			}
-		}
-		return out
-	}
-
-	return nil
+	return format.Pluck(raw, c.name)
 }

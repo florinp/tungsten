@@ -114,6 +114,9 @@ func (r *Resource[T]) Register(h Host, rt *routing.Router) {
 	rs.Post("/", r.store).Name("store")
 	rs.Get("/{key}/edit", r.edit).Name("edit")
 	rs.Put("/{key}", r.update).Name("update")
+	if r.hasViewPage() {
+		rs.Get("/{key}", r.view).Name("view")
+	}
 }
 
 // CanViewAny reports whether the signed-in user may see the list page.
@@ -136,6 +139,16 @@ func (r *Resource[T]) recordURL(key string) string {
 }
 
 func (r *Resource[T]) editURL(key string) string { return r.recordURL(key) + "/edit" }
+
+// viewURL returns the URL of the record's view page, or "" when the
+// resource has none.
+func (r *Resource[T]) viewURL(key string) string {
+	if !r.hasViewPage() {
+		return ""
+	}
+
+	return r.recordURL(key)
+}
 
 func (r *Resource[T]) index(req *web.Request) *web.Response {
 	c := Context{Context: req, Panel: r.host.ID(), Page: ListPage}
@@ -170,6 +183,9 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 		"data.tables." + t.ID(): func(ctx context.Context) (wire.TableData, error) {
 			return r.tableData(req, ctx, t, q, state, env)
 		},
+	}
+	if err := r.renderWidgets(req, p, &page, props); err != nil {
+		return web.Fail(err)
 	}
 	if t.HasTabBadges() {
 		props["data.tabs."+t.ID()] = inertia.Defer(func(ctx context.Context) (map[string]int, error) {
@@ -323,12 +339,64 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 		Operation: string(schema.Edit),
 		Signature: r.host.Sign(req, route, key, schema.Edit),
 	}
-	relations, props, err := r.relationTabs(req, &rec)
+	relations, props, err := r.relationTabs(req, &rec, false)
 	if err != nil {
 		return web.Fail(err)
 	}
 	page.Relations = relations
+	if err := r.renderWidgets(req, pageCtx[T]{kind: EditPage, c: c, rec: &rec}, &page, props); err != nil {
+		return web.Fail(err)
+	}
 	props["data.record"] = state
+
+	return Render(req, page, props)
+}
+
+// view renders the record's view page: its infolist, with the relation
+// managers under it, read-only.
+func (r *Resource[T]) view(req *web.Request) *web.Response {
+	c := Context{Context: req, Operation: schema.View, Panel: r.host.ID(), Page: ViewPage}
+	key := req.PathValue("key")
+	rec, err := r.source.Find(req, key)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := r.can(c, View, &rec); err != nil {
+		return web.Fail(err)
+	}
+
+	infolist := r.infolist()
+	nodes, err := r.infolistNodes(req, &rec, infolist)
+	if err != nil {
+		return web.Fail(err)
+	}
+
+	route := r.routeName("view")
+	title := r.recordTitle(rec, nil)
+	p := pageCtx[T]{kind: ViewPage, c: c, rec: &rec}
+	page := wire.Page{
+		Kind:  string(ViewPage),
+		Title: string(lang.Key("resources.view.title", lang.Args{"title": title})),
+		Breadcrumbs: []wire.Crumb{
+			{Label: string(r.config.PluralLabel), URL: r.indexURL()},
+			{Label: title},
+			{Label: string(lang.Key("resources.breadcrumbs.view"))},
+		},
+		Actions:   r.headerNodes(p),
+		Body:      []wire.Node{{ID: infolist.ID(), Type: "infolist", Children: nodes}},
+		Route:     route,
+		RecordKey: key,
+		Operation: string(schema.View),
+		Signature: r.host.Sign(req, route, key, schema.View),
+	}
+	relations, props, err := r.relationTabs(req, &rec, true)
+	if err != nil {
+		return web.Fail(err)
+	}
+	page.Relations = relations
+	if err := r.renderWidgets(req, p, &page, props); err != nil {
+		return web.Fail(err)
+	}
 
 	return Render(req, page, props)
 }

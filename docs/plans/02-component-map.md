@@ -188,7 +188,7 @@ Every field file renders inside the shared field wrapper (first row of section 1
 |---|---|---|---|---|---|---|---|
 | `StatsOverviewWidget` / `Stat` (value, description, icon, colour) | `widget.Stats(widget.Stat(label, value).Description(...).Icon(...).Color(...))` | `widget.stats` | `widgets/stats.tsx` | Card, Badge | — | composed recipe | v1 |
 | `Stat::chart([...])` (sparkline) | `.Chart(values...)` | `widget.stats` | `widgets/stats.tsx` | Chart | `recharts` (via shadcn `chart`) | none | v1 |
-| `ChartWidget` bar, line, pie, doughnut, radar, scatter | `widget.Chart(widget.Bar / Line / Pie / Doughnut / Radar / Scatter)` | `widget.chart` | `widgets/chart.tsx` (in `@tungsten/panel`) | Chart (container, tooltip and legend parts; names UNVERIFIED), Card | `recharts` | none | v1 |
+| `ChartWidget` bar, line, pie, doughnut, radar, scatter | `widget.Chart(widget.Bar / Line / Pie / Doughnut / Radar / Scatter)` | `widget.chart` | `widgets/chart-view.tsx`, lazy (in `@tungsten/widgets`) | Chart (`ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`; verified in M7), Card | `recharts` (`LineChart`, `BarChart`, `AreaChart`, `PieChart`, `RadarChart`, `ScatterChart`) | none | v1 |
 | `ChartWidget` polar area, bubble | `widget.PolarArea`, `widget.Bubble` | `widget.chart` | `widgets/chart.tsx` | Chart | `recharts`. Polar area has no direct Recharts equivalent; bubble via Scatter + ZAxis (both UNVERIFIED) | framework-built | later |
 | Chart filter select / dashboard filters | `widget.Chart(...).Filters(...)`, `panel.DashboardFilters(...)` | `widget.chart` | `widgets/chart.tsx` | Select, Popover | — | none | later |
 | `TableWidget` | `widget.Table(t)` | `widget.table` | `widgets/table.tsx` | Card + the table files | — | none | v1 |
@@ -234,7 +234,7 @@ Every library outside stock shadcn items and their declared dependencies. Licenc
 | `@inertiajs/react` 3.x | Router, `http`, deferred props, polling (ADR-001) | host app (starter kit) | MIT (UNVERIFIED) | v1 |
 | `sonner` (+ `next-themes`) | Toasts | dependency of the shadcn `sonner` item (research/shadcn.md §5) | MIT (UNVERIFIED) | v1 |
 | `react-day-picker`, `date-fns` | Date picker, date-range filter | dependency of the shadcn `calendar` item on base and radix (research/shadcn.md §5) | MIT (UNVERIFIED) | v1 |
-| `recharts` (3.8.0 pinned by shadcn) | Charts and sparklines | dependency of the shadcn `chart` item (research/shadcn.md §5) | MIT (UNVERIFIED) | v1 |
+| `recharts` (3.8.0 pinned by shadcn) | Charts and sparklines | dependency of the shadcn `chart` item (research/shadcn.md §5) | MIT (checked in its package.json, M7) | v1 |
 | `cmdk` | Global search | dependency of the shadcn `command` item | MIT (UNVERIFIED) | later |
 | `input-otp` | MFA codes | dependency of the shadcn `input-otp` item | MIT (UNVERIFIED) | later |
 | `@dnd-kit/core`, `@dnd-kit/sortable` | Drag reordering of repeater and builder items, files, multi-select chips and table rows | our registry items; the shadcn `dashboard-01` block also uses `@dnd-kit` (research/shadcn.md §5, "Blocks") | MIT (UNVERIFIED) | v1 (repeater, optional) |

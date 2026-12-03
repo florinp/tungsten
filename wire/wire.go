@@ -94,7 +94,8 @@ type Span struct {
 // the data.* props.
 type Page struct {
 	// Kind is the page kind: "resource.list", "resource.create",
-	// "resource.edit", "dashboard", "error", or an auth page:
+	// "resource.edit", "resource.view", "dashboard", "error", or an auth
+	// page:
 	// "auth.login", "auth.password-request", "auth.password-reset" or
 	// "auth.profile". Auth pages other than the profile render without the
 	// panel's sidebar.
@@ -108,14 +109,19 @@ type Page struct {
 	Body    []Node `json:"body"`
 	// Route is the name of the route the page was rendered for.
 	Route string `json:"route"`
-	// RecordKey is the key of the page's record on edit pages.
+	// RecordKey is the key of the page's record on edit and view pages.
 	RecordKey string `json:"recordKey,omitzero"`
-	// Operation is the schema operation: "create" or "edit".
+	// Operation is the schema operation: "create", "edit" or "view".
 	Operation string `json:"operation,omitzero"`
 	// Signature binds endpoint calls made from this page to it.
 	Signature string `json:"signature"`
-	// Relations are the relation managers shown under the form.
+	// Relations are the relation managers shown under the form or the
+	// infolist.
 	Relations []RelationTab `json:"relations,omitzero"`
+	// Header and Footer hold the widgets shown above and below the body of
+	// a resource page: each is a "widgets" node, or empty.
+	Header []Node `json:"header,omitzero"`
+	Footer []Node `json:"footer,omitzero"`
 }
 
 // RelationTab is a relation manager on a record page: a table of the
@@ -1111,4 +1117,226 @@ type Selection struct {
 	// as "tab=drafts&search=go". The server parses it with the table's
 	// allowlist, as it parses the list page's URL.
 	Query string `json:"query,omitzero"`
+}
+
+// EntryProps are the props every infolist entry shares. An entry shows a
+// value of the record, formatted on the server.
+type EntryProps struct {
+	// Name is the entry's state path, such as "author.name", relative to
+	// its repeatable entry's item.
+	Name        string `json:"name"`
+	Label       string `json:"label"`
+	HiddenLabel bool   `json:"hiddenLabel,omitzero"`
+	// InlineLabel puts the label beside the value instead of above it.
+	InlineLabel bool   `json:"inlineLabel,omitzero"`
+	HelperText  string `json:"helperText,omitzero"`
+	Tooltip     string `json:"tooltip,omitzero"`
+	// Copyable adds a button that copies the value's Copy text.
+	Copyable bool `json:"copyable,omitzero"`
+	// Placeholder is shown when the value is blank.
+	Placeholder string `json:"placeholder"`
+	// NewTab opens the value's URL in a new browser tab.
+	NewTab bool `json:"newTab,omitzero"`
+}
+
+// EntryValue is an entry's formatted value.
+type EntryValue struct {
+	Text string `json:"text,omitzero"`
+	// Items holds the values of a list, such as the names of a post's
+	// tags, when the entry shows one.
+	Items []EntryValue `json:"items,omitzero"`
+	// Color is a theme colour name, such as "success".
+	Color string `json:"color,omitzero"`
+	Icon  string `json:"icon,omitzero"`
+	URL   string `json:"url,omitzero"`
+	// Tooltip is shown when the pointer rests on the value, such as the
+	// exact time of a relative one.
+	Tooltip string `json:"tooltip,omitzero"`
+	// Copy is the text a copyable entry copies.
+	Copy string `json:"copy,omitzero"`
+}
+
+// TextEntryProps are the props of an "entry.text" node.
+type TextEntryProps struct {
+	EntryProps `json:",inline"`
+	Value      EntryValue `json:"value"`
+	// Badge shows the value, or each item, as a coloured badge.
+	Badge bool `json:"badge,omitzero"`
+	// Bulleted shows a list as bullet points instead of one line.
+	Bulleted bool `json:"bulleted,omitzero"`
+}
+
+// IconEntryProps are the props of an "entry.icon" node, also used by
+// boolean entries. The value's text names it for screen readers.
+type IconEntryProps struct {
+	EntryProps `json:",inline"`
+	Value      EntryValue `json:"value"`
+	// Size is "sm", "md" or "lg".
+	Size string `json:"size"`
+}
+
+// ImageEntryProps are the props of an "entry.image" node.
+type ImageEntryProps struct {
+	EntryProps `json:",inline"`
+	Images     []EntryImage `json:"images"`
+	Circular   bool         `json:"circular,omitzero"`
+	// Stacked overlaps the images, as a row of avatars.
+	Stacked bool `json:"stacked,omitzero"`
+	// Size is the images' height in pixels.
+	Size int `json:"size"`
+	// More is how many images Limit left out.
+	More int `json:"more,omitzero"`
+}
+
+// EntryImage is one image of an image entry.
+type EntryImage struct {
+	Src string `json:"src"`
+	Alt string `json:"alt,omitzero"`
+}
+
+// ColorEntryProps are the props of an "entry.color" node. The value's text
+// is a CSS colour.
+type ColorEntryProps struct {
+	EntryProps `json:",inline"`
+	Value      EntryValue `json:"value"`
+}
+
+// KeyValueEntryProps are the props of an "entry.key-value" node.
+type KeyValueEntryProps struct {
+	EntryProps `json:",inline"`
+	KeyLabel   string        `json:"keyLabel"`
+	ValueLabel string        `json:"valueLabel"`
+	Rows       []KeyValueRow `json:"rows"`
+}
+
+// KeyValueRow is one row of a key-value entry.
+type KeyValueRow struct {
+	Key   string `json:"key"`
+	Value string `json:"value"`
+}
+
+// RepeatableEntryProps are the props of an "entry.repeatable" node: a list
+// in the record, such as a post's comments, with the entries of its
+// template rendered once per item.
+type RepeatableEntryProps struct {
+	EntryProps `json:",inline"`
+	// Items holds each item's rendered entries.
+	Items [][]Node `json:"items"`
+	// Columns is the grid of the items.
+	Columns Grid `json:"columns"`
+	// Contained puts each item in a card.
+	Contained bool `json:"contained"`
+}
+
+// CustomEntryProps are the props of a custom entry: a "custom" node whose
+// component is registered in the app's tungsten.tsx.
+type CustomEntryProps struct {
+	EntryProps `json:",inline"`
+	// State is the entry's raw value from the record.
+	State any `json:"state"`
+	// Config is what the Go side passed with Props.
+	Config any `json:"config,omitzero"`
+}
+
+// WidgetsProps are the props of a "widgets" node: a grid of widgets, on a
+// dashboard or above or below a resource page. Its children are the
+// widgets, placed by their spans.
+type WidgetsProps struct {
+	Columns Grid `json:"columns"`
+}
+
+// WidgetProps are the props every widget shares. A widget's data is in the
+// data.widgets.<WidgetID> prop, except a table widget's, which is in
+// data.tables.<WidgetID>.
+type WidgetProps struct {
+	WidgetID    string `json:"widgetId"`
+	Heading     string `json:"heading,omitzero"`
+	Description string `json:"description,omitzero"`
+	// PollMS reloads the widget's data every PollMS milliseconds; 0 never.
+	PollMS int `json:"pollMs,omitzero"`
+	// Lazy means the data loads after the page, in the deferred group
+	// "widget:<WidgetID>".
+	Lazy bool `json:"lazy"`
+}
+
+// StatsWidgetProps are the props of a "widget.stats" node. Its data is a
+// StatsData.
+type StatsWidgetProps struct {
+	WidgetProps `json:",inline"`
+	// Columns is the number of stat cards per row on wide screens.
+	Columns int `json:"columns"`
+}
+
+// StatsData is a stats widget's data.
+type StatsData struct {
+	Stats []Stat `json:"stats"`
+}
+
+// Stat is one stat card.
+type Stat struct {
+	Label string `json:"label"`
+	// Value is formatted on the server, such as "1,204".
+	Value           string `json:"value"`
+	Description     string `json:"description,omitzero"`
+	DescriptionIcon string `json:"descriptionIcon,omitzero"`
+	Icon            string `json:"icon,omitzero"`
+	// Color is a theme colour name, such as "success". It colours the
+	// description and the sparkline.
+	Color string `json:"color,omitzero"`
+	// Chart holds the points of a sparkline.
+	Chart []float64 `json:"chart,omitzero"`
+	// URL makes the card a link.
+	URL string `json:"url,omitzero"`
+}
+
+// ChartWidgetProps are the props of a "widget.chart" node. Its data is a
+// ChartData.
+type ChartWidgetProps struct {
+	WidgetProps `json:",inline"`
+	// ChartType is "line", "bar", "area", "pie", "doughnut", "radar" or
+	// "scatter".
+	ChartType string `json:"chartType"`
+	// MaxHeight is the chart's height in pixels.
+	MaxHeight int `json:"maxHeight"`
+}
+
+// ChartData is a chart widget's data.
+type ChartData struct {
+	// Labels name the points along the x axis, or the slices of a pie.
+	Labels   []string       `json:"labels"`
+	Datasets []ChartDataset `json:"datasets"`
+}
+
+// ChartDataset is one series of a chart.
+type ChartDataset struct {
+	// Key names the series in the chart's rows and its colour variable.
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	// Data holds one value per label.
+	Data []float64 `json:"data,omitzero"`
+	// Points holds a scatter chart's points.
+	Points []ChartPoint `json:"points,omitzero"`
+	// Color is a theme colour name; by default series take the theme's
+	// chart colours in turn.
+	Color string `json:"color,omitzero"`
+}
+
+// ChartPoint is one point of a scatter chart.
+type ChartPoint struct {
+	X float64 `json:"x"`
+	Y float64 `json:"y"`
+}
+
+// TableWidgetProps are the props of a "widget.table" node. Its child is
+// the table node, whose rows are in data.tables.<WidgetID>.
+type TableWidgetProps struct {
+	WidgetProps `json:",inline"`
+}
+
+// CustomWidgetProps are the props of a custom widget: a "custom" node
+// whose component is registered in the app's tungsten.tsx. Its data is
+// whatever the Go side's Data returns.
+type CustomWidgetProps struct {
+	WidgetProps `json:",inline"`
+	Config      any `json:"config,omitzero"`
 }

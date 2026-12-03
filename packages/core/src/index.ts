@@ -92,3 +92,5 @@ export {
   type OptionsSearchState,
 } from './endpoints.js';
 export { useFileUpload, type FileUploadHandle, type PendingUpload } from './file-upload.js';
+export { chartConfig, chartRows, isRound, seriesColor, sliceKey, sparkline, type ChartRow, type ChartSeries } from './chart.js';
+export { useWidget, widgetDataProp } from './widgets.js';

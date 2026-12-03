@@ -250,3 +250,8 @@ Mirrors Filament's lifecycle (research/filament.md, "Lifecycles worth copying" 1
 ## Milestone 4 result (2026-12-03)
 
 `layout.Actions(as ...*action.Action)` is built, with `Alignment(layout.Start|Center|End|Between)`. It renders a `layout.actions` node whose children are action nodes with IDs `<layoutId>.<name>`, such as `form.actions.1.retitle`. `FullWidth()` and section header actions are not built yet. An action's `VisibleUsing` sees the record as `c.Record` (nil on create).
+
+## Milestone 7 result (2026-12-03)
+
+- `schema.Context.Static` renders a schema that the browser never edits: infolists on view pages and in View modals. Conditions such as `VisibleWhen` are settled on the server against the record. Hidden components are left out, and no `visible` or `disabled` condition is sent.
+- `schema.Itemized` (`ItemsPath()`, `ItemTemplate()`) lets the walker reach the item template of a component that renders one copy per item, such as `entry.Repeatable`. Checks and relation loading use it, as they use a repeater's template.

@@ -17,6 +17,7 @@ import { TextInputField } from '@/components/tungsten/fields/text-input';
 import { TextareaField } from '@/components/tungsten/fields/textarea';
 import { ToggleField } from '@/components/tungsten/fields/toggle';
 import { ToggleButtonsField } from '@/components/tungsten/fields/toggle-buttons';
+import { ColorEntry, IconEntry, ImageEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry as TextEntryNode } from '@/components/tungsten/entries/entries';
 import { SchemaForm } from '@/components/tungsten/form';
 import { LinkNode } from '@/components/tungsten/link';
 import { FieldsetLayout } from '@/components/tungsten/layouts/fieldset';
@@ -28,6 +29,7 @@ import { StepLayout, WizardLayout } from '@/components/tungsten/layouts/wizard';
 import { BadgeCell, ColorCell, IconCell, ImageCell, TextCell } from '@/components/tungsten/table/cells';
 import { DateRangeFilter, FormFilter, SelectFilter, TernaryFilter } from '@/components/tungsten/table/filters';
 import { DataTable } from '@/components/tungsten/table/table';
+import { ChartWidget, StatsWidget, TableWidget, WidgetsGrid } from '@/components/tungsten/widgets/widgets';
 
 /** renderers maps each node type the server sends to the component that draws it. */
 export const renderers: Record<string, AnyComponent> = {
@@ -35,6 +37,17 @@ export const renderers: Record<string, AnyComponent> = {
   link: LinkNode,
   error: ErrorPage,
   table: DataTable,
+  infolist: Infolist,
+  widgets: WidgetsGrid,
+  'widget.stats': StatsWidget,
+  'widget.chart': ChartWidget,
+  'widget.table': TableWidget,
+  'entry.text': TextEntryNode,
+  'entry.icon': IconEntry,
+  'entry.image': ImageEntry,
+  'entry.color': ColorEntry,
+  'entry.key-value': KeyValueEntry,
+  'entry.repeatable': RepeatableEntry,
   'layout.section': Section,
   'layout.grid': GridLayout,
   'layout.group': GroupLayout,

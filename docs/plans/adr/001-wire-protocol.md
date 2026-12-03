@@ -132,3 +132,9 @@ The page structure (`page`) is not wrapped in `Once`. It depends on the record a
 - **C (JSON Schema forms):** cannot express tables, actions, layouts and conditions in one model.
 - **Hand-written TypeScript types:** drift is certain in a project where Go and TypeScript change in the same commit.
 - **Protobuf or JSON Schema as the shared IDL:** a third language for contributors to learn, and the Go structs would become generated code, which hurts the Go API docs that developers read.
+
+## Milestone 7 result (2026-12-03)
+
+- **One deferred group per widget.** Each widget's data is `data.widgets.<id>`, sent as `inertia.Defer(fn, "widget:<id>").Rescue()`. The groups load in parallel after first paint. A failing widget lands in `rescuedProps`, which `<Deferred rescue>` turns into that widget's error state while the others render. A widget with `Lazy(false)` is a plain lazy prop and comes with the page.
+- **Polling is a partial reload of one prop.** `usePoll(pollMs, {only: ['data.widgets.<id>']})` runs only that widget's prop function. Table widgets reuse the table's own poll and `data.tables.<id>`.
+- **View pages send display values, not the record.** Entries carry formatted values in their props. There is no `data.record` on a view page, so fields the infolist doesn't show never reach the browser. Custom entries get their raw state in their props.

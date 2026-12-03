@@ -85,6 +85,7 @@ func TestCategoriesAreManagedInModals(t *testing.T) {
 		AssertNotified("Saved")
 	client.AssertDatabaseHas("categories", db.Values{"id": existing.ID, "description": "Gophers"})
 
-	list.MountAction("view", existing).AssertActionData(tungstentest.State{"name": "Go"})
+	// The View modal shows the category's infolist.
+	list.MountAction("view", existing).AssertEntry("name", "Go").AssertEntry("slug", "go")
 	panel.Client().Get("/admin/categories/create").AssertNotFound()
 }

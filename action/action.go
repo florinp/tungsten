@@ -128,6 +128,10 @@ type PageEnv interface {
 	CanCreate(ctx context.Context) error
 	// Form returns the resource's form.
 	Form() *schema.Schema
+	// Infolist returns the resource's infolist, or nil when it has none.
+	Infolist() *schema.Schema
+	// HasViewPage reports whether records have view pages.
+	HasViewPage() bool
 	// Defaults returns the create form's starting state.
 	Defaults(ctx context.Context) (schema.State, error)
 	// Create saves a new record from a validated create form state.
@@ -140,6 +144,8 @@ type PageEnv interface {
 type Env[T any] interface {
 	PageEnv
 	EditURL(rec T) string
+	// ViewURL returns the URL of rec's view page, or "" when there is none.
+	ViewURL(rec T) string
 	// State returns rec's edit form state.
 	State(ctx context.Context, rec T) (schema.State, error)
 	// Update saves a validated edit form state to rec.
@@ -168,13 +174,13 @@ const (
 
 // opensModal reports whether an action shows a modal form: built-ins
 // that link to a page do so only for simple resources or when Modal was
-// called.
+// called. View links to the view page when there is one.
 func (s *settings) opensModal(env PageEnv) bool {
 	switch s.builtin {
 	case create, edit:
 		return s.modal || env != nil && env.Simple()
 	case view:
-		return true
+		return s.modal || env == nil || env.Simple() || !env.HasViewPage()
 	case remove, forceDelete, restore:
 		return false
 	}
@@ -197,15 +203,21 @@ func (s *settings) operation() schema.Operation {
 }
 
 // ModalSchema returns the schema of a's modal form, and the operation it
-// is filled for, or false when a has no modal form. Built-in create, edit
-// and view use the resource's form.
+// is filled for, or false when a has no modal form. Built-in create and
+// edit use the resource's form; view uses its infolist, or when it has
+// none, its form with every field disabled.
 func ModalSchema(a Any, env PageEnv) (*schema.Schema, schema.Operation, bool) {
 	s := a.common()
 	if !s.opensModal(env) {
 		return nil, "", false
 	}
 	switch s.builtin {
-	case create, edit, view:
+	case view:
+		if infolist := env.Infolist(); infolist != nil {
+			return infolist, s.operation(), true
+		}
+		return env.Form(), s.operation(), true
+	case create, edit:
 		return env.Form(), s.operation(), true
 	}
 
@@ -374,7 +386,7 @@ func (a *RecordAction[T]) Check() error {
 }
 
 func (a *RecordAction[T]) links(env Env[T]) bool {
-	return a.builtin == edit && !a.opensModal(env) || a.url != nil
+	return (a.builtin == edit || a.builtin == view) && !a.opensModal(env) || a.url != nil
 }
 
 // Node renders the action's button with ID id. Per-record state, such as
@@ -433,6 +445,8 @@ func (a *RecordAction[T]) Row(ctx context.Context, env Env[T], rec T) (wire.RowA
 	switch {
 	case a.url != nil:
 		row.URL = a.url(rec)
+	case a.links(env) && a.builtin == view:
+		row.URL = env.ViewURL(rec)
 	case a.links(env):
 		row.URL = env.EditURL(rec)
 	}

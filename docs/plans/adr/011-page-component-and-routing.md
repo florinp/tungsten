@@ -76,3 +76,9 @@ A panel registered as `panel.New[U]("admin").Path("/admin")` owns these routes, 
 - New internal routes, in the throttled live group: `POST /{panel}/-/options` (`<panel>.internal.options`), `POST /{panel}/-/uploads` (`<panel>.internal.uploads.store`) and `DELETE /{panel}/-/uploads/{token}` (`<panel>.internal.uploads.destroy`). The options endpoint is a `POST` with a JSON body, not a `GET`, because it carries the form state the server needs to check the field is visible.
 - `wire.Page` gained `relations`: the edit page's relation manager tabs, each `{name, label, table}`. Their rows are deferred props in the group `relations`, at `data.tables.<name>` (not `data.tables.relation.<name>`); the name `main` is reserved. A relation table's URL parameters carry the prefix `<name>_`, such as `comments_search`, from `TableProps.paramPrefix`, so several tables share one URL.
 - Relation manager actions have the IDs `table.<name>.header.<action>`, `table.<name>.record.<action>` and `table.<name>.bulk.<action>`. They are posted with the edit page's reference. The server authorizes `Update` on the owner's edit page first, then runs the action on the relation's own resource.
+
+## Milestone 7 result (2026-12-03)
+
+- The view route `GET /{panel}/{slug}/{key}` (`<panel>.<slug>.view`) is registered only for a resource with an infolist that is neither simple nor a relation. It is a page of kind `resource.view`, and its signed reference uses operation `view`, so actions posted from it are checked against the view page (and the View ability), not the edit page.
+- The dashboard (`<panel>.dashboard`) renders the panel's widgets as the page body.
+- `wire.Page` gained `header` and `footer`: the resource-page widget grids, rendered above the body and below the relation tabs.

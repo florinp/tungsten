@@ -57,5 +57,6 @@ func Panel() *panel.Panel[models.User] {
 			resource.New[models.Post](PostResource{}),
 			resource.New[models.Category](CategoryResource{}),
 			resource.New[models.KitchenSink](KitchenSinkResource{}),
-		)
+		).
+		Dashboard(Widgets()...)
 }

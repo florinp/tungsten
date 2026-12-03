@@ -104,7 +104,8 @@ export interface Span {
 export interface Page {
   /**
    * Kind is the page kind: "resource.list", "resource.create",
-   * "resource.edit", "dashboard", "error", or an auth page:
+   * "resource.edit", "resource.view", "dashboard", "error", or an auth
+   * page:
    * "auth.login", "auth.password-request", "auth.password-reset" or
    * "auth.profile". Auth pages other than the profile render without the
    * panel's sidebar.
@@ -119,14 +120,23 @@ export interface Page {
   body: Node[];
   /** Route is the name of the route the page was rendered for. */
   route: string;
-  /** RecordKey is the key of the page's record on edit pages. */
+  /** RecordKey is the key of the page's record on edit and view pages. */
   recordKey?: string;
-  /** Operation is the schema operation: "create" or "edit". */
+  /** Operation is the schema operation: "create", "edit" or "view". */
   operation?: string;
   /** Signature binds endpoint calls made from this page to it. */
   signature: string;
-  /** Relations are the relation managers shown under the form. */
+  /**
+   * Relations are the relation managers shown under the form or the
+   * infolist.
+   */
   relations?: RelationTab[];
+  /**
+   * Header and Footer hold the widgets shown above and below the body of
+   * a resource page: each is a "widgets" node, or empty.
+   */
+  header?: Node[];
+  footer?: Node[];
 }
 
 /**
@@ -1217,6 +1227,253 @@ export interface Selection {
    * allowlist, as it parses the list page's URL.
    */
   query?: string;
+}
+
+/**
+ * EntryProps are the props every infolist entry shares. An entry shows a
+ * value of the record, formatted on the server.
+ */
+export interface EntryProps {
+  /**
+   * Name is the entry's state path, such as "author.name", relative to
+   * its repeatable entry's item.
+   */
+  name: string;
+  label: string;
+  hiddenLabel?: boolean;
+  /** InlineLabel puts the label beside the value instead of above it. */
+  inlineLabel?: boolean;
+  helperText?: string;
+  tooltip?: string;
+  /** Copyable adds a button that copies the value's Copy text. */
+  copyable?: boolean;
+  /** Placeholder is shown when the value is blank. */
+  placeholder: string;
+  /** NewTab opens the value's URL in a new browser tab. */
+  newTab?: boolean;
+}
+
+/** EntryValue is an entry's formatted value. */
+export interface EntryValue {
+  text?: string;
+  /**
+   * Items holds the values of a list, such as the names of a post's
+   * tags, when the entry shows one.
+   */
+  items?: EntryValue[];
+  /** Color is a theme colour name, such as "success". */
+  color?: string;
+  icon?: string;
+  url?: string;
+  /**
+   * Tooltip is shown when the pointer rests on the value, such as the
+   * exact time of a relative one.
+   */
+  tooltip?: string;
+  /** Copy is the text a copyable entry copies. */
+  copy?: string;
+}
+
+/** TextEntryProps are the props of an "entry.text" node. */
+export interface TextEntryProps extends EntryProps {
+  value: EntryValue;
+  /** Badge shows the value, or each item, as a coloured badge. */
+  badge?: boolean;
+  /** Bulleted shows a list as bullet points instead of one line. */
+  bulleted?: boolean;
+}
+
+/**
+ * IconEntryProps are the props of an "entry.icon" node, also used by
+ * boolean entries. The value's text names it for screen readers.
+ */
+export interface IconEntryProps extends EntryProps {
+  value: EntryValue;
+  /** Size is "sm", "md" or "lg". */
+  size: string;
+}
+
+/** ImageEntryProps are the props of an "entry.image" node. */
+export interface ImageEntryProps extends EntryProps {
+  images: EntryImage[];
+  circular?: boolean;
+  /** Stacked overlaps the images, as a row of avatars. */
+  stacked?: boolean;
+  /** Size is the images' height in pixels. */
+  size: number;
+  /** More is how many images Limit left out. */
+  more?: number;
+}
+
+/** EntryImage is one image of an image entry. */
+export interface EntryImage {
+  src: string;
+  alt?: string;
+}
+
+/**
+ * ColorEntryProps are the props of an "entry.color" node. The value's text
+ * is a CSS colour.
+ */
+export interface ColorEntryProps extends EntryProps {
+  value: EntryValue;
+}
+
+/** KeyValueEntryProps are the props of an "entry.key-value" node. */
+export interface KeyValueEntryProps extends EntryProps {
+  keyLabel: string;
+  valueLabel: string;
+  rows: KeyValueRow[];
+}
+
+/** KeyValueRow is one row of a key-value entry. */
+export interface KeyValueRow {
+  key: string;
+  value: string;
+}
+
+/**
+ * RepeatableEntryProps are the props of an "entry.repeatable" node: a list
+ * in the record, such as a post's comments, with the entries of its
+ * template rendered once per item.
+ */
+export interface RepeatableEntryProps extends EntryProps {
+  /** Items holds each item's rendered entries. */
+  items: Node[][];
+  /** Columns is the grid of the items. */
+  columns: Grid;
+  /** Contained puts each item in a card. */
+  contained: boolean;
+}
+
+/**
+ * CustomEntryProps are the props of a custom entry: a "custom" node whose
+ * component is registered in the app's tungsten.tsx.
+ */
+export interface CustomEntryProps extends EntryProps {
+  /** State is the entry's raw value from the record. */
+  state: unknown;
+  /** Config is what the Go side passed with Props. */
+  config?: unknown;
+}
+
+/**
+ * WidgetsProps are the props of a "widgets" node: a grid of widgets, on a
+ * dashboard or above or below a resource page. Its children are the
+ * widgets, placed by their spans.
+ */
+export interface WidgetsProps {
+  columns: Grid;
+}
+
+/**
+ * WidgetProps are the props every widget shares. A widget's data is in the
+ * data.widgets.<WidgetID> prop, except a table widget's, which is in
+ * data.tables.<WidgetID>.
+ */
+export interface WidgetProps {
+  widgetId: string;
+  heading?: string;
+  description?: string;
+  /** PollMS reloads the widget's data every PollMS milliseconds; 0 never. */
+  pollMs?: number;
+  /**
+   * Lazy means the data loads after the page, in the deferred group
+   * "widget:<WidgetID>".
+   */
+  lazy: boolean;
+}
+
+/**
+ * StatsWidgetProps are the props of a "widget.stats" node. Its data is a
+ * StatsData.
+ */
+export interface StatsWidgetProps extends WidgetProps {
+  /** Columns is the number of stat cards per row on wide screens. */
+  columns: number;
+}
+
+/** StatsData is a stats widget's data. */
+export interface StatsData {
+  stats: Stat[];
+}
+
+/** Stat is one stat card. */
+export interface Stat {
+  label: string;
+  /** Value is formatted on the server, such as "1,204". */
+  value: string;
+  description?: string;
+  descriptionIcon?: string;
+  icon?: string;
+  /**
+   * Color is a theme colour name, such as "success". It colours the
+   * description and the sparkline.
+   */
+  color?: string;
+  /** Chart holds the points of a sparkline. */
+  chart?: number[];
+  /** URL makes the card a link. */
+  url?: string;
+}
+
+/**
+ * ChartWidgetProps are the props of a "widget.chart" node. Its data is a
+ * ChartData.
+ */
+export interface ChartWidgetProps extends WidgetProps {
+  /**
+   * ChartType is "line", "bar", "area", "pie", "doughnut", "radar" or
+   * "scatter".
+   */
+  chartType: string;
+  /** MaxHeight is the chart's height in pixels. */
+  maxHeight: number;
+}
+
+/** ChartData is a chart widget's data. */
+export interface ChartData {
+  /** Labels name the points along the x axis, or the slices of a pie. */
+  labels: string[];
+  datasets: ChartDataset[];
+}
+
+/** ChartDataset is one series of a chart. */
+export interface ChartDataset {
+  /** Key names the series in the chart's rows and its colour variable. */
+  key: string;
+  label: string;
+  /** Data holds one value per label. */
+  data?: number[];
+  /** Points holds a scatter chart's points. */
+  points?: ChartPoint[];
+  /**
+   * Color is a theme colour name; by default series take the theme's
+   * chart colours in turn.
+   */
+  color?: string;
+}
+
+/** ChartPoint is one point of a scatter chart. */
+export interface ChartPoint {
+  x: number;
+  y: number;
+}
+
+/**
+ * TableWidgetProps are the props of a "widget.table" node. Its child is
+ * the table node, whose rows are in data.tables.<WidgetID>.
+ */
+export interface TableWidgetProps extends WidgetProps {
+}
+
+/**
+ * CustomWidgetProps are the props of a custom widget: a "custom" node
+ * whose component is registered in the app's tungsten.tsx. Its data is
+ * whatever the Go side's Data returns.
+ */
+export interface CustomWidgetProps extends WidgetProps {
+  config?: unknown;
 }
 
 /** Op is a condition's operator. */

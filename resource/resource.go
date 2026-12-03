@@ -48,9 +48,10 @@ type Scoper[T any] interface {
 }
 
 // WithHeaderActions sets the actions in each page's header, replacing the
-// defaults: Create on the list page, Delete on the edit page and none on
-// the create page. Record actions are allowed on the edit page only, where
-// they act on the page's record. Their IDs are "page.<name>".
+// defaults: Create on the list page, none on the create page, Delete on the
+// edit page (with View first when there is a view page), and Edit on the
+// view page. Record actions are allowed on the edit and view pages only,
+// where they act on the page's record. Their IDs are "page.<name>".
 type WithHeaderActions[T any] interface {
 	HeaderActions(page PageKind, a *action.Factory[T]) []action.Any
 }
@@ -74,6 +75,7 @@ const (
 	ListPage   PageKind = "resource.list"
 	CreatePage PageKind = "resource.create"
 	EditPage   PageKind = "resource.edit"
+	ViewPage   PageKind = "resource.view"
 )
 
 // Context is what resource callbacks receive. It embeds the request's
@@ -193,14 +195,14 @@ func (r *Resource[T]) Check() error {
 	if err := r.table().Check(fields); err != nil {
 		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
 	}
-	for _, kind := range []PageKind{ListPage, CreatePage, EditPage} {
+	for _, kind := range []PageKind{ListPage, CreatePage, EditPage, ViewPage} {
 		names := map[string]bool{}
 		for _, a := range r.headerActions(kind) {
 			switch a.(type) {
 			case *action.Action:
 			case *action.RecordAction[T]:
-				if kind != EditPage {
-					errs = append(errs, fmt.Errorf("resource %s: header action %q of the %s page acts on a record, which only the edit page has", r.config.Slug, a.Name(), kind))
+				if kind != EditPage && kind != ViewPage {
+					errs = append(errs, fmt.Errorf("resource %s: header action %q of the %s page acts on a record, which only the edit and view pages have", r.config.Slug, a.Name(), kind))
 				}
 			default:
 				errs = append(errs, fmt.Errorf("resource %s: header action %q of the %s page must be an *action.Action or an *action.RecordAction[%s]", r.config.Slug, a.Name(), kind, fields.Type()))
@@ -215,6 +217,12 @@ func (r *Resource[T]) Check() error {
 		}
 	}
 	if err := r.checkRelations(); err != nil {
+		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
+	}
+	if err := r.checkInfolist(); err != nil {
+		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
+	}
+	if err := r.checkWidgets(); err != nil {
 		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
 	}
 	form.Walk(schema.Context{Context: context.Background(), State: schema.State{}}, func(p schema.Placed) {
@@ -244,6 +252,9 @@ func (r *Resource[T]) table() *table.Table[T] {
 	if r.relation != nil {
 		t := r.def.Table(table.New[T](r.relation.name))
 		r.relation.defaults(t)
+		if r.relation.readOnly {
+			t.ReadOnly()
+		}
 		return t
 	}
 
@@ -263,7 +274,12 @@ func (r *Resource[T]) headerActions(kind PageKind) []action.Any {
 	case ListPage:
 		return []action.Any{f.CreateAction()}
 	case EditPage:
+		if r.hasViewPage() {
+			return []action.Any{f.ViewAction(), f.DeleteAction()}
+		}
 		return []action.Any{f.DeleteAction()}
+	case ViewPage:
+		return []action.Any{f.EditAction()}
 	}
 
 	return nil

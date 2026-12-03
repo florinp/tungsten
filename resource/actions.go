@@ -65,6 +65,16 @@ func (r *Resource[T]) pageFor(req *web.Request, ref wire.PageRef) (pageCtx[T], e
 			return pageCtx[T]{}, err
 		}
 		return pageCtx[T]{kind: EditPage, c: c, rec: &rec}, r.can(c, Update, &rec)
+	case r.routeName("view"):
+		c := Context{Context: req, Operation: schema.View, Panel: r.host.ID(), Page: ViewPage}
+		if !r.hasViewPage() {
+			return pageCtx[T]{}, errUnknownAction
+		}
+		rec, err := r.source.Find(req, ref.PageKey)
+		if err != nil {
+			return pageCtx[T]{}, err
+		}
+		return pageCtx[T]{kind: ViewPage, c: c, rec: &rec}, r.can(c, View, &rec)
 	}
 
 	return pageCtx[T]{}, errUnknownAction
@@ -222,13 +232,21 @@ func (r *Resource[T]) rootAction(req *web.Request, s *stack[T], id string, call 
 	return r.formAction(s.page, id)
 }
 
-// formAction finds an action in a layout.Actions of the page's form. The
-// form is walked with the record's saved state, or the create form's
-// defaults, so an action in a hidden component is not found.
+// formAction finds an action in a layout.Actions of the page's form, or of
+// the view page's infolist. The form is walked with the record's saved
+// state, or the create form's defaults, so an action in a hidden component
+// is not found.
 func (r *Resource[T]) formAction(p pageCtx[T], id string) (action.Any, error) {
 	form := r.form()
 	sc := schema.Context{Context: p.c, Operation: p.c.Operation, Record: recordAny(p.rec), State: schema.State{}}
-	if p.rec != nil {
+	if p.kind == ViewPage {
+		form = r.infolist()
+		state, err := r.viewState(p.c, *p.rec, form)
+		if err != nil {
+			return nil, err
+		}
+		sc.State = state
+	} else if p.rec != nil {
 		state, err := r.recordState(*p.rec, form, sc)
 		if err != nil {
 			return nil, err
@@ -321,6 +339,24 @@ func (r *Resource[T]) MountAction(req *web.Request, m wire.MountRequest) *web.Re
 		return web.Fail(errUnknownAction)
 	}
 
+	if sc.Operation == schema.View && s.rec != nil {
+		if infolist := r.infolist(); infolist != nil {
+			// The infolist's entries carry their values, so no state is
+			// sent with them.
+			nodes, err := r.infolistNodes(top.c, s.rec, infolist)
+			if err != nil {
+				return web.Fail(err)
+			}
+			return web.JSON(lang.Localize(req, wire.MountResult{
+				Schema:    infolist.ID(),
+				Operation: string(schema.View),
+				Form:      nodes,
+				Data:      map[string]any{},
+				Footer:    r.footerNodes(s, top),
+			}))
+		}
+	}
+
 	state, err := r.fill(s, *top, defaults(form, sc))
 	if err != nil {
 		return web.Fail(err)
@@ -335,8 +371,8 @@ func (r *Resource[T]) MountAction(req *web.Request, m wire.MountRequest) *web.Re
 		return web.Fail(err)
 	}
 	if sc.Operation == schema.View {
-		// Until infolists exist (M7), a record is viewed in its form, with
-		// every field disabled.
+		// A resource without an infolist is viewed in its form, with every
+		// field disabled.
 		for i := range nodes {
 			nodes[i].Disabled = &cond.Condition{Op: cond.OpAnd}
 		}
@@ -538,6 +574,12 @@ func (e env[T]) ListURL() string { return e.r.indexURL() }
 func (e env[T]) CreateURL() string { return e.r.createURL() }
 
 func (e env[T]) EditURL(rec T) string { return e.r.editURL(e.r.source.Key(rec)) }
+
+func (e env[T]) ViewURL(rec T) string { return e.r.viewURL(e.r.source.Key(rec)) }
+
+func (e env[T]) HasViewPage() bool { return e.r.hasViewPage() }
+
+func (e env[T]) Infolist() *schema.Schema { return e.r.infolist() }
 
 func (e env[T]) OnRecordPage() bool { return e.p.rec != nil }
 

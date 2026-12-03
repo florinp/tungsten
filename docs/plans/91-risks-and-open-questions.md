@@ -22,7 +22,7 @@ There are four parts:
 | R9 | **No multi-guard** forces admins and customers into one user type (ADR-010). | Certain | Low/Medium | Document the role-column pattern. Revisit if Laravel for Go adds guards. | M5: documented in auth-and-mfa.md and shown by the blog's `is_admin` column |
 | R10 | **Reverb-dependent features** (live props, live notifications) are unavailable in many deployments. Broadcasting defaults to `discard` (https://laravel.com/go/docs/broadcasting#configuration). | Certain | Low | Polling fallbacks everywhere (`usePoll`), with live props as an upgrade. | M7, M9 |
 | R11 | **Generic methods on generic types** (Go 1.27) are newer language surface. Tooling such as gopls, linters or `go/types`-based generators may lag. | Low | Medium | Laravel for Go already uses them (src: model/load.go:76), so the toolchain floor is the same. Use them only where a second type is needed (ADR-005). `tsgen` uses `go/types` from the same toolchain. | M1 |
-| R12 | **The single Inertia page means one large page module.** Code-splitting heavy fields depends on registry items using `React.lazy`. | Low | Low | Opt-in heavy items (rich editor, code editor, charts) import their libraries lazily. Measure in M7. | M7 |
+| R12 | **The single Inertia page means one large page module.** Code-splitting heavy fields depends on registry items using `React.lazy`. | Low | Low | Opt-in heavy items (rich editor, code editor, charts) import their libraries lazily. Measure in M7. | M7: charts load Recharts through `React.lazy`. In the blog's build, the page chunk is 186.8 kB gzipped, and the 120.4 kB gzipped chart chunk loads only where a chart renders (307.4 kB gzipped with an eager import; widgets.md) |
 
 ## 2. UNVERIFIED assumptions
 
@@ -55,8 +55,8 @@ Each row names the document that relies on it and the milestone or spike that se
 | U23 | `model.Exists` builder signature, and whether `model.Unique`/`model.Exists` rules accept extra `Where` constraints for tenant scoping (S18). | tenancy.md, ADR-008 | M10 |
 | U24 | `laraveltest` JSON posts with `X-Inertia: true` behave like browser Inertia visits (redirects, error bags) (S23). | testing-helpers.md, ADR-016 | M1 |
 | U25 | Base UI Combobox supports creatable values (chips) for TagsInput (S3). | forms.md, 02 | M2 |
-| U26 | Recharts coverage of polar area and bubble charts (S4). | 02, widgets.md | M7 |
-| U27 | Exact prop names of shadcn parts used by the registry (`Field` horizontal orientation, `Chart` container, tooltip and legend part names, Code Block highlighting engine). | 02 | M1 to M7, per component |
+| U26 | Recharts coverage of polar area and bubble charts (S4). | 02, widgets.md | M7: line, bar, area, pie, doughnut (`Pie` `innerRadius`), radar and scatter are built on Recharts 3.8.0. Polar area and bubble stay later (widgets.md, "As built (M7)") |
+| U27 | Exact prop names of shadcn parts used by the registry (`Field` horizontal orientation, `Chart` container, tooltip and legend part names, Code Block highlighting engine). | 02 | M1 to M7, per component. M7: `chart` verified (`ChartContainer`, `ChartTooltip`, `ChartTooltipContent`, `ChartLegend`, `ChartLegendContent`, `ChartStyle`, `ChartConfig`; widgets.md, "As built (M7)") |
 | U28 | Licences and 2026 maintenance state of every extra library (`react-hook-form`, `react-imask`, `react-colorful`, `react-dropzone`, `@dnd-kit/*`, Tiptap extensions, CodeMirror, `react-markdown`, QR renderer, `goldmark`, `bluemonday`, `pquerna/otp`) (S24). | 02 §libraries | before each library ships |
 | U29 | The npm scope `@tungsten-admin`, the GitHub repository `florinp/tungsten` and the registry domain are free. | §3, ADR-003, ADR-013 | before M8 |
 

@@ -11,6 +11,8 @@ export interface AdminPageProps {
     tables?: Record<string, TableData>;
     /** Record counts of tabs, by table and tab ID; deferred. */
     tabs?: Record<string, Record<string, number>>;
+    /** Widget data, by widget ID; deferred, one group per widget. */
+    widgets?: Record<string, unknown>;
   };
 }
 

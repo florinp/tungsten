@@ -4,6 +4,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"encoding/json/v2"
 	"errors"
@@ -30,6 +31,7 @@ import (
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/theme"
+	"github.com/florinp/tungsten/widget"
 	"github.com/florinp/tungsten/wire"
 )
 
@@ -67,6 +69,8 @@ type Panel[U any] struct {
 	debug        bool
 
 	resources  []resource.Any
+	widgets    []widget.Widget
+	dashCols   int
 	groups     []*NavGroup
 	items      []*NavItem
 	userMenu   []*MenuItem
@@ -230,6 +234,21 @@ func (p *Panel[U]) Resources(rs ...resource.Any) *Panel[U] {
 	return p
 }
 
+// Dashboard sets the widgets on the dashboard page (subsystems/widgets.md).
+func (p *Panel[U]) Dashboard(ws ...widget.Widget) *Panel[U] {
+	p.widgets = ws
+
+	return p
+}
+
+// DashboardColumns sets the dashboard grid's columns on medium screens and
+// wider; the default is 2.
+func (p *Panel[U]) DashboardColumns(n int) *Panel[U] {
+	p.dashCols = n
+
+	return p
+}
+
 // Middleware adds middleware that runs on the panel's pages after
 // authentication and the access gate.
 func (p *Panel[U]) Middleware(mw ...web.Middleware) *Panel[U] {
@@ -297,6 +316,9 @@ func (p *Panel[U]) Check() error {
 				}
 			}
 		}
+	}
+	if err := widget.Check(p.widgets...); err != nil {
+		errs = append(errs, fmt.Errorf("panel %s: dashboard: %w", p.id, err))
 	}
 	for _, g := range p.groups {
 		if g.label == "" {
@@ -402,18 +424,29 @@ func (p *Panel[U]) GlobalRoutes(route *routing.Router) {
 // which Laravel for Go builds from the app's "password.reset" route.
 func (p *Panel[U]) SendsResetLinks() bool { return p.reset != nil }
 
+// dashboard renders the dashboard: the widgets' grid, with each widget's
+// data in a deferred prop of its own.
 func (p *Panel[U]) dashboard(r *web.Request) *web.Response {
 	route := p.id + ".dashboard"
+	body := []wire.Node{}
+	grid := widget.Grid{Columns: cmp.Or(p.dashCols, 2), Widgets: p.widgets}
+	node, props, ok, err := widget.Render(widget.Context{Context: r, Panel: p.id}, r.URL.Query(), grid)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if ok {
+		body = append(body, node)
+	}
 
 	return resource.Render(r, wire.Page{
 		Kind:        "dashboard",
 		Title:       string(lang.Key("panel.dashboard")),
 		Breadcrumbs: []wire.Crumb{{Label: string(lang.Key("panel.dashboard"))}},
 		Actions:     []wire.Node{},
-		Body:        []wire.Node{},
+		Body:        body,
 		Route:       route,
 		Signature:   p.sign(r, route, "", ""),
-	}, nil)
+	}, props)
 }
 
 // runAction handles POST /{panel}/-/actions/run: it checks that the page
@@ -561,6 +594,8 @@ func (p *Panel[U]) verified(r *web.Request, ref wire.PageRef) (resource.Any, boo
 		op = schema.Create
 	case strings.HasSuffix(ref.Route, ".edit"):
 		op = schema.Edit
+	case strings.HasSuffix(ref.Route, ".view"):
+		op = schema.View
 	}
 	if !p.signer.Verify(p.page(r, ref.Route, ref.PageKey, op), ref.Signature) {
 		return nil, false

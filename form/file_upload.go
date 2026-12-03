@@ -6,10 +6,8 @@ import (
 	"path"
 	"slices"
 	"strings"
-	"time"
 
 	"go.laravel.com/db"
-	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -345,24 +343,11 @@ func (f *FileUploadField) FormatState(c schema.Context, value any) (any, error) 
 		files[i] = map[string]any{
 			"path": p,
 			"name": path.Base(p),
-			"url":  fileURL(c, disk, p),
+			"url":  upload.URL(c, disk, p),
 		}
 	}
 
 	return files, nil
-}
-
-// fileURL returns the public URL of a saved file, or a temporary one for
-// a private disk, or "".
-func fileURL(ctx context.Context, disk *storage.Disk, p string) string {
-	if url, err := disk.URL(ctx, p); err == nil {
-		return url
-	}
-	if url, err := disk.TemporaryURL(ctx, p, time.Hour); err == nil {
-		return url
-	}
-
-	return ""
 }
 
 // DehydrateState saves the paths of the files in the state. Staged files

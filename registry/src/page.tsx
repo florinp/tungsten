@@ -75,8 +75,10 @@ export function AdminPage() {
           ))}
         </div>
       </div>
+      {page.header && <RenderNodes nodes={page.header} />}
       <RenderNodes nodes={page.body} />
       {page.relations && <Relations relations={page.relations} />}
+      {page.footer && <RenderNodes nodes={page.footer} />}
     </>
   );
 }
