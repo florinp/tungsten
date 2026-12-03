@@ -61,6 +61,34 @@ var Migrations = []db.Migration{
 			table.Timestamps()
 		})
 	}},
+	{Name: "0005_create_articles_tables", Run: func(ctx context.Context) error {
+		err := schema.Create(ctx, "articles", func(table *schema.Blueprint) {
+			table.ID()
+			table.String("title")
+			table.ForeignID("author_id").Nullable()
+			table.ForeignID("post_id").Nullable()
+			table.String("cover").Nullable()
+			table.JSON("gallery").Default("[]")
+			table.Timestamps()
+		})
+		if err == nil {
+			err = schema.Create(ctx, "comments", func(table *schema.Blueprint) {
+				table.ID()
+				table.ForeignID("article_id").Nullable()
+				table.Text("body")
+				table.Integer("position").Default(0)
+				table.Timestamps()
+			})
+		}
+		if err == nil {
+			err = schema.Create(ctx, "article_category", func(table *schema.Blueprint) {
+				table.ForeignID("article_id")
+				table.ForeignID("category_id")
+				table.Primary("article_id", "category_id")
+			})
+		}
+		return err
+	}},
 }
 
 // Users makes users; Admin makes them admins.
@@ -88,4 +116,14 @@ var Categories = factory.New(func(fake *factory.Faker) Category {
 	name := fake.Unique().Word()
 
 	return Category{Name: name, Slug: name}
+})
+
+// Articles makes articles without relations.
+var Articles = factory.New(func(fake *factory.Faker) Article {
+	return Article{Title: fake.Sentence(), Gallery: db.NewJSON([]string{})}
+})
+
+// Comments makes comments.
+var Comments = factory.New(func(fake *factory.Faker) Comment {
+	return Comment{Body: fake.Sentence()}
 })

@@ -124,6 +124,8 @@ type Resource[T any] struct {
 	source *data.Models[T]
 	host   Host
 	err    error
+	// relation is set on a relation manager's resource.
+	relation *relationLink[T]
 }
 
 // New wraps def as a resource. Configuration mistakes are reported when the
@@ -173,9 +175,12 @@ func (r *Resource[T]) Check() error {
 	fields := r.source.Fields()
 	form := r.form()
 	sc := schema.Context{Context: context.Background()}
+	if err := r.bindRelations(form); err != nil {
+		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
+	}
 	for _, f := range form.Fields() {
 		info := f.FieldInfo(sc)
-		if info.Virtual {
+		if rf, ok := f.(schema.Related); info.Virtual || ok && rf.Related() {
 			continue
 		}
 		if _, ok := fields.Field(info.Name); !ok {
@@ -209,6 +214,9 @@ func (r *Resource[T]) Check() error {
 			}
 		}
 	}
+	if err := r.checkRelations(); err != nil {
+		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
+	}
 	form.Walk(schema.Context{Context: context.Background(), State: schema.State{}}, func(p schema.Placed) {
 		if h, ok := p.Component.(action.Holder); ok {
 			for _, a := range h.HeldActions() {
@@ -225,15 +233,28 @@ func (r *Resource[T]) Check() error {
 // form builds the resource's form. Definitions are built per request, so
 // their callbacks can close over anything.
 func (r *Resource[T]) form() *schema.Schema {
-	return r.def.Form(schema.New("form"))
+	form := r.def.Form(schema.New("form"))
+	// Check reports binding mistakes at startup.
+	_ = r.bindRelations(form)
+
+	return form
 }
 
 func (r *Resource[T]) table() *table.Table[T] {
+	if r.relation != nil {
+		t := r.def.Table(table.New[T](r.relation.name))
+		r.relation.defaults(t)
+		return t
+	}
+
 	return r.def.Table(table.New[T]("main"))
 }
 
 // headerActions returns the actions in the header of a page of kind.
 func (r *Resource[T]) headerActions(kind PageKind) []action.Any {
+	if r.relation != nil {
+		return nil
+	}
 	f := &action.Factory[T]{}
 	if h, ok := r.def.(WithHeaderActions[T]); ok {
 		return h.HeaderActions(kind, f)

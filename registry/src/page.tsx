@@ -4,6 +4,7 @@ import { useMemo, type ReactNode } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { ActionButton } from '@/components/tungsten/actions/action-button';
 import { ActionModals } from '@/components/tungsten/actions/modals';
+import { Relations } from '@/components/tungsten/relations';
 import { renderers } from '@/components/tungsten/renderers';
 import { Brand, Shell } from '@/components/tungsten/shell';
 
@@ -75,6 +76,7 @@ export function AdminPage() {
         </div>
       </div>
       <RenderNodes nodes={page.body} />
+      {page.relations && <Relations relations={page.relations} />}
     </>
   );
 }

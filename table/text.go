@@ -10,6 +10,8 @@ import (
 
 	"go.laravel.com/date"
 
+	"github.com/florinp/tungsten/data"
+
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/theme"
@@ -22,6 +24,24 @@ func (t *Table[T]) Text(name string) *TextColumn[T] {
 	c.ColumnBase = newColumnBase[T](c, name)
 
 	return c
+}
+
+// Count returns a column showing the number of records in the
+// relationship named relation, such as "comments". The record type needs a
+// field that model:"count" fills, such as
+// CommentsCount *int `json:"comments_count,omitzero" model:"count"`; the
+// column is named after that field's JSON name. It is sortable by the
+// count with Sortable.
+func (t *Table[T]) Count(relation string) *TextColumn[T] {
+	c := t.Text(relation + "_count")
+	c.c.count = relation
+	if fields, err := data.NewFieldMap[T](); err == nil {
+		if r, ok := fields.Relation(relation); ok && r.Count != "" {
+			c.c.name = r.Count
+		}
+	}
+
+	return c.Alignment(AlignEnd)
 }
 
 // Badge returns a column showing the field name as a badge, coloured by

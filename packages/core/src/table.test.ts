@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  prefixedQuery,
   matchingQuery,
   nextSort,
   noSelection,
@@ -91,6 +92,18 @@ describe('tableQuery', () => {
       'search_cols[body]=a%20b%26c&filters[status][]=draft&filters[status][]=published&filters[featured]=0&filters[created_at][from]=2026-01-01&filters[words][min]=3',
     );
     expect(new URLSearchParams(query).get('search_cols[body]')).toBe('a b&c');
+  });
+});
+
+describe('prefixedQuery', () => {
+  it('replaces only the parameters under the prefix', () => {
+    expect(prefixedQuery('?tab=x&comments_page=3&comments_search=old&tags_sort=name', 'comments_', 'search=new&sort=-body')).toBe(
+      'tab=x&tags_sort=name&comments_search=new&comments_sort=-body',
+    );
+  });
+
+  it('keeps brackets readable', () => {
+    expect(prefixedQuery('', 'tags_', 'filters[kind][]=a')).toBe('tags_filters[kind][]=a');
   });
 });
 

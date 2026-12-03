@@ -7,6 +7,7 @@ export {
   nextSort,
   noSelection,
   pageSelection,
+  prefixedQuery,
   selectAllMatching,
   selectedCount,
   selectPage,
@@ -78,3 +79,16 @@ export {
 } from './appearance.js';
 export { PanelTheme, type PanelThemeProps } from './panel-theme.js';
 export { badgeFor, navGroupKey, pageLayout, SIDEBAR_KEY, useNavGroupOpen, useSidebarOpen } from './navigation.js';
+export { send, type Progress, type SendOptions } from './http.js';
+export {
+  fieldEndpoints,
+  OptionsSearch,
+  uploadBody,
+  UploadError,
+  useFieldEndpoints,
+  useOptionsSearch,
+  type EndpointContext,
+  type FieldEndpoints,
+  type OptionsSearchState,
+} from './endpoints.js';
+export { useFileUpload, type FileUploadHandle, type PendingUpload } from './file-upload.js';

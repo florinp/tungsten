@@ -192,3 +192,12 @@ The request limit for the upload endpoint is set with `.Limits(web.Limits{Upload
 3. **Should dates be stored as `time.Time` in the server's timezone or in UTC?** Recommended: UTC on the wire and in storage. Display in `Timezone()`, or the panel's `Timezone`, defaulting to the app config.
 4. **Is ColorPicker worth a dependency?** Recommended: yes, `react-colorful` (about 3 KB), only in the opt-in `field-color-picker` registry item, which is not part of `@tungsten/panel` by default.
 5. **Repeater item IDs in validation errors (index vs a stable key)?** Recommended: index (ADR-004). The client sends items in order, so the indexes agree.
+
+## As built (M6)
+
+- `form.Select(name).Relationship(rel, titleField)`: for a `belongs_to`, the field is named after the foreign key column's JSON name (`author_id`); with `Multiple()`, a `belongs_to_many` named after the relation. `Searchable()` without `Preload()` searches on the server through `/-/options` (50 options and `hasMore`), and the page ships only the chosen options. A relationship select that isn't searchable ships up to 1000 options. `OptionsQuery(fn, keyColumn, titleColumn)` is the same without a relation.
+- `form.CheckboxList(name).Relationship(rel, titleField)` for a `belongs_to_many`.
+- `form.Repeater(name).RelationshipOf[C](rel)` for a `has_many`, with `OrderColumn(col)`. Items keep the related record's key under `id` (`RepeaterProps.itemKey`); a cloned item drops it.
+- `form.FileUpload(name)` with `Disk`, `Directory`, `Multiple`, `MinFiles`, `MaxFiles`, `Image`, `AcceptedTypes`, `MinSize`, `MaxSize` (kilobytes), `Reorderable`, `Downloadable`, `Openable`, `PreserveFilenames` and `DeleteReplaced` (ADR-015).
+- The searchable select is a `Popover` with a search box and a listbox, and a multiple select shows chips. It uses no Base UI `Combobox`, so the Radix variant needs no other file.
+- Core: `useFieldEndpoints`, `useOptionsSearch` (one request after 250 ms of typing, older requests aborted) and `useFileUpload`.

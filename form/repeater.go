@@ -27,6 +27,8 @@ type RepeaterField struct {
 	addLabel    lang.Text
 	itemLabel   string
 	columns     schema.Grid
+	items       relatedItems
+	orderColumn string
 }
 
 // Repeater returns a repeater bound to the state path name. Its
@@ -167,6 +169,7 @@ func (f *RepeaterField) Node(c schema.Context, at schema.Location) (wire.Node, e
 		Collapsible: f.collapsible,
 		AddLabel:    string(addLabel),
 		ItemLabel:   f.itemLabel,
+		ItemKey:     f.ItemKey(),
 		Columns:     f.columns,
 	})
 	node.Children = children

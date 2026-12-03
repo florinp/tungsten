@@ -107,6 +107,20 @@ export function encodeQuery(params: [string, string][]): string {
   return params.map(([k, v]) => `${encode(k)}=${encode(v)}`).join('&');
 }
 
+/**
+ * prefixedQuery puts a table's query into the page's current query string
+ * under prefix, as the tables of relation managers keep their state beside
+ * the page's own parameters (ADR-006): the parameters that start with
+ * prefix are replaced, and the others are kept.
+ */
+export function prefixedQuery(current: string, prefix: string, query: string): string {
+  const kept = new URLSearchParams(current);
+  const params: [string, string][] = [...kept.entries()].filter(([key]) => !key.startsWith(prefix));
+  for (const [key, value] of new URLSearchParams(query)) params.push([prefix + key, value]);
+
+  return encodeQuery(params);
+}
+
 /** matchingQuery is the query string of the records the state matches, whatever page or order. */
 export function matchingQuery(state: TableState, defaults: TableDefaults): string {
   return encodeQuery(stateParams({ ...state, page: 1, sort: '', perPage: defaults.perPage, columns: [] }, defaults));

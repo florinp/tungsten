@@ -42,10 +42,15 @@ type Query struct {
 	Scopes []string
 }
 
-// Sort orders by one column.
+// Sort orders by one column. Column is the record's own column, unless
+// Relation is set: then it is a column of the belongs_to related model
+// Relation names, or, with Count, the order is by the number of related
+// rows.
 type Sort struct {
-	Column string
-	Desc   bool
+	Column   string
+	Desc     bool
+	Relation string
+	Count    bool
 }
 
 // Page is one page of records.

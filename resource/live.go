@@ -15,6 +15,12 @@ import (
 // opening it would, and evaluates the form with the browser's state.
 // Nothing is saved.
 func (r *Resource[T]) Eval(req *web.Request, ev wire.EvalRequest) *web.Response {
+	if rr, _, res, ok := r.relationFor(req, ev.PageRef, ev.Mounted); ok {
+		if res != nil {
+			return res
+		}
+		return rr.Eval(req, ev)
+	}
 	form, sc, res := r.liveForm(req, ev.PageRef, ev.Mounted, ev.Schema, ev.State)
 	if res != nil {
 		return res
@@ -30,6 +36,12 @@ func (r *Resource[T]) Eval(req *web.Request, ev wire.EvalRequest) *web.Response 
 // ValidateStep validates the fields of one wizard step with the browser's
 // state: 204 when they are valid, 422 with their errors when not.
 func (r *Resource[T]) ValidateStep(req *web.Request, st wire.StepRequest) *web.Response {
+	if rr, _, res, ok := r.relationFor(req, st.PageRef, st.Mounted); ok {
+		if res != nil {
+			return res
+		}
+		return rr.ValidateStep(req, st)
+	}
 	form, sc, res := r.liveForm(req, st.PageRef, st.Mounted, st.Schema, st.State)
 	if res != nil {
 		return res

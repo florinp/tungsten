@@ -133,8 +133,18 @@ func Dehydrate(entries []Entry, state State) State {
 			list, _ := items.([]any)
 			value := make([]any, len(list))
 			if !simple(r) {
+				key := ""
+				if k, ok := r.(ItemKeeper); ok {
+					key = k.ItemKey()
+				}
 				for i := range value {
-					value[i] = map[string]any{}
+					item := map[string]any{}
+					if raw, ok := list[i].(map[string]any); ok && key != "" {
+						if id, ok := raw[key]; ok {
+							item[key] = id
+						}
+					}
+					value[i] = item
 				}
 			}
 			out.Set(e.Path, value)
@@ -146,6 +156,12 @@ func Dehydrate(entries []Entry, state State) State {
 	}
 
 	return out
+}
+
+// ItemKeeper is a repeater whose items keep one key that no item field
+// declares through Dehydrate: a relationship repeater's record keys.
+type ItemKeeper interface {
+	ItemKey() string
 }
 
 // simple reports whether a repeater's items are single values: its one item

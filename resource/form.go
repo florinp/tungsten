@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"slices"
 
+	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
@@ -34,27 +35,44 @@ type submission struct {
 	saved schema.State
 	// names lists the top-level fields in saved, in form order.
 	names []string
+	// fields are the form's top-level fields, by name.
+	fields map[string]schema.Field
+}
+
+// newSubmission returns the submission of saved, a validated and
+// dehydrated state of form.
+func newSubmission(form *schema.Schema, saved schema.State) submission {
+	sub := submission{saved: saved, fields: map[string]schema.Field{}}
+	sc := schema.Context{Context: context.Background()}
+	for _, f := range form.Fields() {
+		name := f.FieldInfo(sc).Name
+		sub.fields[name] = f
+		if _, ok := saved[name]; ok && !slices.Contains(sub.names, name) {
+			sub.names = append(sub.names, name)
+		}
+	}
+
+	return sub
+}
+
+// related reports whether the field named name is saved through a
+// relationship rather than into a column.
+func (s submission) related(name string) (schema.Related, bool) {
+	f, ok := s.fields[name].(schema.Related)
+
+	return f, ok && f.Related()
 }
 
 // submit validates the state in sc for the form, and returns what to save.
 // rec is the record being edited, or nil on create.
 func (r *Resource[T]) submit(sc schema.Context, rec *T) (submission, *web.Response) {
-	entries := r.form().Entries(sc)
+	form := r.form()
+	entries := form.Entries(sc)
 	if res := r.validate(sc, entries, rec); res != nil {
 		return submission{}, res
 	}
 
-	sub := submission{saved: schema.Dehydrate(entries, sc.State)}
-	for _, e := range entries {
-		if e.Scope != "" {
-			continue
-		}
-		if _, ok := sub.saved[e.Info.Name]; ok && !slices.Contains(sub.names, e.Info.Name) {
-			sub.names = append(sub.names, e.Info.Name)
-		}
-	}
-
-	return sub, nil
+	return newSubmission(form, schema.Dehydrate(entries, sc.State)), nil
 }
 
 // validate returns a failed response listing every invalid active field in
@@ -119,13 +137,15 @@ func defaults(form *schema.Schema, sc schema.Context) schema.State {
 }
 
 // recordState is the form state of rec: the value of each form field, read
-// through the record's JSON encoding so it matches what the browser sends.
+// through the record's JSON encoding so it matches what the browser sends,
+// or loaded through its relationship.
 func (r *Resource[T]) recordState(rec T, form *schema.Schema, sc schema.Context) (schema.State, error) {
 	raw, err := encode(rec)
 	if err != nil {
 		return nil, err
 	}
 
+	sc.Record = &rec
 	state := schema.State{}
 	for _, f := range form.Fields() {
 		info := f.FieldInfo(sc)
@@ -133,7 +153,19 @@ func (r *Resource[T]) recordState(rec T, form *schema.Schema, sc schema.Context)
 			state[info.Name] = info.Default
 			continue
 		}
-		state[info.Name] = raw[info.Name]
+		if rf, ok := f.(schema.Related); ok && rf.Related() {
+			if state[info.Name], err = rf.LoadState(sc); err != nil {
+				return nil, err
+			}
+			continue
+		}
+		value := raw[info.Name]
+		if fm, ok := f.(schema.Formatter); ok {
+			if value, err = fm.FormatState(sc, value); err != nil {
+				return nil, err
+			}
+		}
+		state[info.Name] = value
 	}
 
 	return state, nil
@@ -142,23 +174,15 @@ func (r *Resource[T]) recordState(rec T, form *schema.Schema, sc schema.Context)
 // submissionOf returns the submission of a validated, dehydrated state of
 // the resource's form, as an action's modal sends it.
 func (r *Resource[T]) submissionOf(state schema.State) submission {
-	sub := submission{saved: state}
-	sc := schema.Context{Context: context.Background()}
-	for _, f := range r.form().Fields() {
-		name := f.FieldInfo(sc).Name
-		if _, ok := state[name]; ok && !slices.Contains(sub.names, name) {
-			sub.names = append(sub.names, name)
-		}
-	}
-
-	return sub
+	return newSubmission(r.form(), state)
 }
 
 // apply writes each saved value into rec's struct field. Keys the form does
 // not declare are never written, so a crafted request cannot set other
-// columns. A value that doesn't fit its field is an *web.InputError, with
-// messages in the locale of ctx.
-func (r *Resource[T]) apply(ctx context.Context, rec *T, sub submission) error {
+// columns. A field that changes its value before it is saved, such as a
+// file upload, does so first, with sc. A value that doesn't fit its field
+// is an *web.InputError, with messages in the locale of sc.
+func (r *Resource[T]) apply(sc schema.Context, rec *T, sub submission) error {
 	target := reflect.ValueOf(rec).Elem()
 	var errs validation.Errors
 	for _, name := range sub.names {
@@ -166,9 +190,19 @@ func (r *Resource[T]) apply(ctx context.Context, rec *T, sub submission) error {
 		if !ok {
 			continue
 		}
-		decoded, err := decodeAs(sub.saved[name], field.Type)
+		if _, ok := sub.related(name); ok {
+			continue
+		}
+		value := sub.saved[name]
+		if d, ok := sub.fields[name].(schema.Dehydrator); ok {
+			var err error
+			if value, err = d.DehydrateState(sc, value); err != nil {
+				return err
+			}
+		}
+		decoded, err := decodeAs(value, field.Type)
 		if err != nil {
-			errs.Add(name, lang.T(ctx, "resources.field-invalid", lang.Args{"attribute": schema.Headline(name)}))
+			errs.Add(name, lang.T(sc, "resources.field-invalid", lang.Args{"attribute": schema.Headline(name)}))
 			continue
 		}
 		target.FieldByIndex(field.Index).Set(decoded)
@@ -178,6 +212,46 @@ func (r *Resource[T]) apply(ctx context.Context, rec *T, sub submission) error {
 	}
 
 	return nil
+}
+
+// save creates rec, or updates it when op is schema.Edit, with the
+// submission, then saves the fields that live in its relationships, all
+// in one transaction.
+func (r *Resource[T]) save(ctx context.Context, op schema.Operation, rec *T, sub submission) error {
+	return db.Transaction(ctx, func(ctx context.Context) error {
+		sc := schema.Context{Context: ctx, Operation: op}
+		if op == schema.Edit {
+			sc.Record = rec
+		}
+		updated := *rec
+		if err := r.apply(sc, &updated, sub); err != nil {
+			return err
+		}
+		var err error
+		if op == schema.Edit {
+			err = r.source.Update(ctx, rec, r.changed(*rec, updated, sub))
+		} else {
+			*rec = updated
+			if r.relation != nil {
+				err = r.relation.create(ctx, rec)
+			} else {
+				err = r.source.Create(ctx, rec)
+			}
+		}
+		if err != nil {
+			return err
+		}
+
+		sc.Record = rec
+		for _, name := range sub.names {
+			if f, ok := sub.related(name); ok {
+				if err := f.SaveState(sc, sub.saved[name]); err != nil {
+					return err
+				}
+			}
+		}
+		return nil
+	})
 }
 
 // changed returns the columns of the saved fields, with their values in

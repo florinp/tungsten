@@ -58,6 +58,7 @@ type Table[T any] struct {
 	perPageOptions []int
 	defaultPerPage int
 	pagination     wire.Pagination
+	paramPrefix    string
 	poll           time.Duration
 	persist        bool
 	empty          wire.TableEmptyState
@@ -178,6 +179,18 @@ func (t *Table[T]) ID() string { return t.id }
 // NodeID returns the ID of the table's node, such as "table.main".
 func (t *Table[T]) NodeID() string { return "table." + t.id }
 
+// SetParamPrefix prefixes the table's query-string parameters, such as
+// "comments_" for a relation manager's table, so it keeps its state apart
+// from the page's other tables. Parse reads the parameters without it:
+// pass it values from Unprefixed.
+func (t *Table[T]) SetParamPrefix(prefix string) { t.paramPrefix = prefix }
+
+// DeclaredActions reports whether the definition gave the table record,
+// header and bulk actions.
+func (t *Table[T]) DeclaredActions() (record, header, bulk bool) {
+	return len(t.recordActions) > 0, len(t.headerActions) > 0, len(t.bulkActions) > 0
+}
+
 // Persists reports whether the table keeps its state in the session.
 func (t *Table[T]) Persists() bool { return t.persist }
 
@@ -200,9 +213,24 @@ func (t *Table[T]) Check(fields *data.FieldMap) error {
 		seen[c.name] = true
 		_, isField := fields.Field(c.name)
 		switch {
-		case strings.Contains(c.name, ".") && (c.sortable || c.search != searchMode{}):
-			errs = append(errs, fmt.Errorf("table %q: column %q is a relation column, which can't be sorted or searched yet", t.id, c.name))
+		case c.count != "":
+			if c.search != (searchMode{}) {
+				errs = append(errs, fmt.Errorf("table %q: the count column %q can't be searched", t.id, c.name))
+			}
+			if r, ok := fields.Relation(c.count); !ok || r.Count == "" {
+				errs = append(errs, fmt.Errorf("table %q: Count(%q) needs a relationship %q on %s and a field for its count, such as %sCount *int `json:\"%s_count,omitzero\" model:\"count\"`", t.id, c.count, c.count, fields.Type(), fieldName(c.count), c.count))
+			}
 		case strings.Contains(c.name, "."):
+			col, err := fields.Resolve(c.name)
+			if err != nil {
+				errs = append(errs, fmt.Errorf("table %q: column %q: %w", t.id, c.name, err))
+				break
+			}
+			if c.sortable {
+				if _, err := sortRelation(col); err != nil {
+					errs = append(errs, fmt.Errorf("table %q: column %q can't be sortable: %w", t.id, c.name, err))
+				}
+			}
 		case !isField && !c.computed:
 			errs = append(errs, fmt.Errorf("table %q: %s has no field with JSON name %q; a computed column needs FormatUsing, IconUsing or ImageUsing", t.id, fields.Type(), c.name))
 		case !isField && (c.sortable || c.search != searchMode{}):
@@ -303,11 +331,12 @@ func (t *Table[T]) Parse(ctx context.Context, values url.Values, fields *data.Fi
 		if fromURL && (!ok || !col.common().sortable) {
 			return q, state, bad(ctx, "sort", lang.Args{"column": name})
 		}
-		field, ok := fields.Field(name)
-		if !ok {
+		order, err := sortOf(col, ok, name, fields)
+		if err != nil {
 			return q, state, bad(ctx, "sort", lang.Args{"column": name})
 		}
-		q.Sort = []data.Sort{{Column: field.Column, Desc: desc}}
+		order.Desc = desc
+		q.Sort = []data.Sort{order}
 		if fromURL {
 			state.Sort = sort
 		}
@@ -418,11 +447,12 @@ func (t *Table[T]) Apply(c Context, fields *data.FieldMap, q data.Query, b *mode
 		}
 	}
 	if terms := strings.Fields(q.Search); len(terms) > 0 {
-		var cols []string
+		var cols []data.Column
 		for _, col := range t.columns {
 			if c := col.common(); c.search.global {
-				field, _ := fields.Field(c.name)
-				cols = append(cols, field.Column)
+				if resolved, err := fields.Resolve(c.name); err == nil {
+					cols = append(cols, resolved)
+				}
 			}
 		}
 		// Every term must match some searchable column.
@@ -430,7 +460,11 @@ func (t *Table[T]) Apply(c Context, fields *data.FieldMap, q data.Query, b *mode
 			pattern := "%" + term + "%"
 			b = b.WhereGroup(func(g *model.Builder[T]) *model.Builder[T] {
 				for _, col := range cols {
-					g = g.OrWhereLike(col, pattern, false)
+					if path := col.RelationPath(); path != "" {
+						g = g.OrWhereRelation(path, col.Field.Column, "like", pattern)
+						continue
+					}
+					g = g.OrWhereLike(col.Field.Column, pattern, false)
 				}
 				return g
 			})
@@ -438,13 +472,99 @@ func (t *Table[T]) Apply(c Context, fields *data.FieldMap, q data.Query, b *mode
 	}
 	for _, col := range t.columns {
 		c := col.common()
-		if term, ok := q.Columns[c.name]; ok {
-			field, _ := fields.Field(c.name)
-			b = b.WhereLike(field.Column, "%"+term+"%", false)
+		term, ok := q.Columns[c.name]
+		if !ok {
+			continue
 		}
+		resolved, err := fields.Resolve(c.name)
+		if err != nil {
+			continue
+		}
+		if path := resolved.RelationPath(); path != "" {
+			b = b.WhereRelation(path, resolved.Field.Column, "like", "%"+term+"%")
+			continue
+		}
+		b = b.WhereLike(resolved.Field.Column, "%"+term+"%", false)
+	}
+
+	return t.EagerLoad(b)
+}
+
+// EagerLoad adds to b the relationships the table's columns read, so each
+// is loaded with one query for the whole page, and the counts its Count
+// columns show (ADR-006).
+func (t *Table[T]) EagerLoad(b *model.Builder[T]) *model.Builder[T] {
+	var with, counts []string
+	for _, col := range t.columns {
+		c := col.common()
+		switch {
+		case c.count != "":
+			if !slices.Contains(counts, c.count) {
+				counts = append(counts, c.count)
+			}
+		case strings.Contains(c.name, "."):
+			path := c.name[:strings.LastIndexByte(c.name, '.')]
+			if !slices.Contains(with, path) {
+				with = append(with, path)
+			}
+		}
+	}
+	if len(with) > 0 {
+		b = b.With(with...)
+	}
+	if len(counts) > 0 {
+		b = b.WithCount(counts...)
 	}
 
 	return b
+}
+
+// sortOf returns the order of the column named name: its own column, a
+// belongs_to related model's column, or a relationship's count.
+func sortOf[T any](col Column[T], declared bool, name string, fields *data.FieldMap) (data.Sort, error) {
+	if declared && col.common().count != "" {
+		return data.Sort{Relation: col.common().count, Count: true}, nil
+	}
+	resolved, err := fields.Resolve(name)
+	if err != nil {
+		return data.Sort{}, err
+	}
+	if len(resolved.Relations) == 0 {
+		return data.Sort{Column: resolved.Field.Column}, nil
+	}
+	r, err := sortRelation(resolved)
+	if err != nil {
+		return data.Sort{}, err
+	}
+
+	return data.Sort{Column: resolved.Field.Column, Relation: r.Name}, nil
+}
+
+// sortRelation returns the relationship a relation column sorts through:
+// one unscoped belongs_to relationship.
+func sortRelation(col data.Column) (*data.Relation, error) {
+	if len(col.Relations) != 1 {
+		return nil, fmt.Errorf("only a column of a belongs_to relationship, such as \"author.name\", can be sorted")
+	}
+	r := col.Relations[0]
+	if _, err := r.SortSubquery(col.Field.Column); err != nil {
+		return nil, err
+	}
+
+	return r, nil
+}
+
+// fieldName returns a relationship's field name, such as "Comments" for
+// "comments", for messages.
+func fieldName(relation string) string {
+	var b strings.Builder
+	for word := range strings.SplitSeq(relation, "_") {
+		if word != "" {
+			b.WriteString(strings.ToUpper(word[:1]) + word[1:])
+		}
+	}
+
+	return b.String()
 }
 
 // TabCounts counts the records of each tab that shows a count badge. Only
@@ -521,6 +641,7 @@ func (t *Table[T]) Node(c Context, env action.Env[T]) (wire.Node, error) {
 			Persist:        t.persist,
 			EmptyState:     t.empty,
 			Tabs:           tabs,
+			ParamPrefix:    t.paramPrefix,
 		},
 		Children: columns,
 		Slots: map[string][]wire.Node{

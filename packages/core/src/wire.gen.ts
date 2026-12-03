@@ -125,6 +125,19 @@ export interface Page {
   operation?: string;
   /** Signature binds endpoint calls made from this page to it. */
   signature: string;
+  /** Relations are the relation managers shown under the form. */
+  relations?: RelationTab[];
+}
+
+/**
+ * RelationTab is a relation manager on a record page: a table of the
+ * records of one of the record's relationships, shown in a tab under the
+ * form. Its rows are in the deferred data.tables.<TableID> prop.
+ */
+export interface RelationTab {
+  name: string;
+  label: string;
+  table: Node;
 }
 
 /** Crumb is one breadcrumb. The last crumb has no URL. */
@@ -497,6 +510,16 @@ export interface TextareaProps extends FieldProps {
 export interface SelectProps extends FieldProps {
   placeholder?: string;
   options: Option[];
+  /** Searchable lets the user type to filter the options. */
+  searchable?: boolean;
+  /** Multiple makes the value a list of option values. */
+  multiple?: boolean;
+  /**
+   * Remote means the options are searched on the server, through the
+   * panel's options endpoint; Options then holds only the chosen
+   * values' options, so their labels show.
+   */
+  remote?: boolean;
 }
 
 /**
@@ -629,6 +652,12 @@ export interface RepeaterProps extends FieldProps {
   addLabel: string;
   /** ItemLabel is the path, inside an item, of the value that titles it. */
   itemLabel?: string;
+  /**
+   * ItemKey is the key, inside an item, of the related record's key, for
+   * a repeater that saves to a relationship. A cloned item drops it, so it
+   * saves as a new record.
+   */
+  itemKey?: string;
   /** Columns is the grid of each item's fields. */
   columns: Grid;
 }
@@ -662,6 +691,12 @@ export interface TableProps {
   emptyState: TableEmptyState;
   /** Tabs are shown above the table; the first is the default. */
   tabs?: TableTab[];
+  /**
+   * ParamPrefix prefixes the table's query-string parameters, such as
+   * "comments_" for comments_page, so a relation manager's table keeps
+   * its state apart from the page's other tables.
+   */
+  paramPrefix?: string;
 }
 
 /** Pagination is how a table pages its records. */
@@ -960,6 +995,80 @@ export interface PageRef {
   route: string;
   pageKey: string;
   signature: string;
+}
+
+/**
+ * OptionsRequest is the body the browser posts to /{panel}/-/options to
+ * search a select's options on the server. The form's state is sent so
+ * the server sees whether the field is visible.
+ */
+export interface OptionsRequest extends PageRef {
+  schema: string;
+  /** Field is the field's node ID, such as "form.author_id". */
+  field: string;
+  search: string;
+  state: Record<string, unknown>;
+  /**
+   * Mounted names the action whose modal form the field is in, or is
+   * nil for the page's own form.
+   */
+  mounted?: ActionCall | null;
+}
+
+/**
+ * OptionsResult is the response to an OptionsRequest: at most 50 options,
+ * and whether more match.
+ */
+export interface OptionsResult {
+  options: Option[];
+  hasMore: boolean;
+}
+
+/**
+ * UploadRequest names the file upload field a file is staged for. The
+ * browser posts it as the "request" part of a multipart body to
+ * /{panel}/-/uploads, with the file as the "file" part (ADR-015).
+ */
+export interface UploadRequest extends PageRef {
+  schema: string;
+  field: string;
+  state: Record<string, unknown>;
+  mounted?: ActionCall | null;
+}
+
+/**
+ * UploadedFile is one file of a file upload field's state: a staged file,
+ * with the token the uploads endpoint gave it, or a saved one, with its
+ * path on the field's disk.
+ */
+export interface UploadedFile {
+  token?: string;
+  path?: string;
+  name: string;
+  size?: number;
+  mime?: string;
+  /** URL shows or downloads the file, when the disk serves one. */
+  url?: string;
+}
+
+/**
+ * FileUploadProps are the props of a "field.file-upload" node. Its value
+ * is a list of UploadedFile.
+ */
+export interface FileUploadProps extends FieldProps {
+  multiple?: boolean;
+  maxFiles?: number;
+  /**
+   * Accept lists the MIME types and extensions the file picker offers,
+   * such as "image/*".
+   */
+  accept?: string[];
+  /** MaxSize is the largest file allowed, in kilobytes. */
+  maxSize?: number;
+  image?: boolean;
+  reorderable?: boolean;
+  downloadable?: boolean;
+  openable?: boolean;
 }
 
 /**

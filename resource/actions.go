@@ -40,6 +40,11 @@ type pageCtx[T any] struct {
 
 // pageFor authorizes the page that ref names, as opening it would.
 func (r *Resource[T]) pageFor(req *web.Request, ref wire.PageRef) (pageCtx[T], error) {
+	if r.relation != nil {
+		// The owner's resource has authorized its edit page, and bound
+		// this relation manager to the page's record.
+		return pageCtx[T]{kind: ListPage, c: Context{Context: req, Panel: r.host.ID(), Page: ListPage}}, nil
+	}
 	switch ref.Route {
 	case r.routeName("index"):
 		c := Context{Context: req, Panel: r.host.ID(), Page: ListPage}
@@ -300,6 +305,12 @@ func (r *Resource[T]) modal(s *stack[T], f frame, state schema.State) (*schema.S
 // action named in m, filled on the server, with the footer actions the user
 // may see.
 func (r *Resource[T]) MountAction(req *web.Request, m wire.MountRequest) *web.Response {
+	if rr, _, res, ok := r.relationFor(req, m.PageRef, &m.ActionCall); ok {
+		if res != nil {
+			return res
+		}
+		return rr.MountAction(req, m)
+	}
 	s, err := r.resolve(req, m.PageRef, m.ActionCall, nil)
 	if err != nil {
 		return web.Fail(err)
@@ -388,6 +399,12 @@ func (r *Resource[T]) footerNodes(s *stack[T], top *frame) []wire.Node {
 // the stack again, applies the rate limit, validates the modal's state,
 // runs the action in a transaction, and redirects back with the outcome.
 func (r *Resource[T]) RunAction(req *web.Request, run wire.ActionRun) *web.Response {
+	if rr, _, res, ok := r.relationFor(req, run.PageRef, &run.ActionCall); ok {
+		if res != nil {
+			return res
+		}
+		return rr.RunAction(req, run)
+	}
 	s, err := r.resolve(req, run.PageRef, run.ActionCall, run.Data)
 	if err != nil {
 		return web.Fail(err)
@@ -543,26 +560,16 @@ func (e env[T]) Create(ctx context.Context, state schema.State) error {
 		return err
 	}
 	var rec T
-	if err := e.r.apply(ctx, &rec, e.r.submissionOf(state)); err != nil {
-		return err
-	}
 
-	return e.r.source.Create(ctx, &rec)
+	return e.r.save(ctx, schema.Create, &rec, e.r.submissionOf(state))
 }
 
-// Update runs the edit pipeline on a state the action validated and
-// dehydrated with the resource's form.
 func (e env[T]) Update(ctx context.Context, rec *T, state schema.State) error {
 	if err := e.can(ctx, Update, rec); err != nil {
 		return err
 	}
-	sub := e.r.submissionOf(state)
-	updated := *rec
-	if err := e.r.apply(ctx, &updated, sub); err != nil {
-		return err
-	}
 
-	return e.r.source.Update(ctx, rec, e.r.changed(*rec, updated, sub))
+	return e.r.save(ctx, schema.Edit, rec, e.r.submissionOf(state))
 }
 
 func (e env[T]) Delete(ctx context.Context, rec *T) error { return e.r.source.Delete(ctx, rec) }

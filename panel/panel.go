@@ -5,6 +5,7 @@ package panel
 
 import (
 	"context"
+	"encoding/json/v2"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -14,6 +15,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/db"
 	"go.laravel.com/mail"
 	"go.laravel.com/middleware"
 	"go.laravel.com/model"
@@ -23,6 +25,7 @@ import (
 
 	"github.com/florinp/tungsten/data"
 	"github.com/florinp/tungsten/internal/sign"
+	"github.com/florinp/tungsten/internal/upload"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
@@ -71,6 +74,8 @@ type Panel[U any] struct {
 	middleware []web.Middleware
 	bulkLimit  int
 	signer     sign.Signer
+	appKey     string
+	uploadDisk string
 }
 
 // New returns a panel with ID id, served at "/" + id. It has its own login
@@ -343,6 +348,7 @@ func (p *Panel[U]) loginRoute() string {
 // its Web callback.
 func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 	p.signer = sign.New(cfg.App.Key)
+	p.appKey = cfg.App.Key
 	p.debug = cfg.App.Debug
 
 	base := route.Prefix(p.path).Name(p.id+".").Middleware(locale[U]{p}, errorPages[U]{p})
@@ -360,7 +366,7 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 		}
 	}
 
-	group := base.Middleware(append([]web.Middleware{authenticate[U]{p}, gate[U]{p}, share[U]{p}}, p.middleware...)...)
+	group := base.Middleware(append([]web.Middleware{authenticate[U]{p}, gate[U]{p}, share[U]{p}, stage[U]{p}}, p.middleware...)...)
 	group.Get("/", p.dashboard).Name("dashboard")
 	if p.profile {
 		group.Get("/profile", p.profilePage).Name("profile")
@@ -375,6 +381,9 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 	live := group.Middleware(middleware.Throttle{Limit: rate.PerMinute(600), Bucket: "tungsten.live"})
 	live.Post("/-/eval", p.eval).Name("internal.eval")
 	live.Post("/-/validate-step", p.validateStep).Name("internal.validate-step")
+	live.Post("/-/options", p.options).Name("internal.options")
+	live.Post("/-/uploads", p.uploadFile).Name("internal.uploads.store")
+	live.Delete("/-/uploads/{token}", p.discardUpload).Name("internal.uploads.destroy")
 	// Unknown URLs under the panel answer 404 inside the shell.
 	group.Fallback(func(*web.Request) *web.Response { return web.Abort(http.StatusNotFound) })
 }
@@ -439,6 +448,79 @@ func (p *Panel[U]) mountAction(r *web.Request) *web.Response {
 
 	return res.MountAction(r, m)
 }
+
+// options handles POST /{panel}/-/options: the options of a select that
+// searches on the server. Like a live change, it is bound to the signed
+// page it comes from, and the resource authorizes the page again.
+func (p *Panel[U]) options(r *web.Request) *web.Response {
+	o, err := r.Bind[wire.OptionsRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	res, ok := p.verified(r, o.PageRef)
+	if !ok {
+		return web.Fail(errForbidden)
+	}
+
+	return res.Options(r, o)
+}
+
+// uploadForm is the multipart body of an upload: the request as JSON, and
+// the file.
+type uploadForm struct {
+	Request string      `json:"request"`
+	File    *web.Upload `json:"file"`
+}
+
+// uploadFile handles POST /{panel}/-/uploads: it stages a file for a file
+// upload field (ADR-015). It is bound to the signed page the field is on,
+// and the resource authorizes the page again and checks the field is
+// shown to the user.
+func (p *Panel[U]) uploadFile(r *web.Request) *web.Response {
+	body, err := r.Bind[uploadForm]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	var u wire.UploadRequest
+	if err := json.Unmarshal([]byte(body.Request), &u); err != nil || body.File == nil {
+		return web.Abort(http.StatusBadRequest)
+	}
+	res, ok := p.verified(r, u.PageRef)
+	if !ok {
+		return web.Fail(errForbidden)
+	}
+
+	return res.Upload(r, u, body.File)
+}
+
+// discardUpload handles DELETE /{panel}/-/uploads/{token}: it deletes a
+// staged file the user removed from the form. The token must be one this
+// user was given.
+func (p *Panel[U]) discardUpload(r *web.Request) *web.Response {
+	s, ok := upload.From(r)
+	if !ok {
+		return web.Fail(errForbidden)
+	}
+	if err := s.Discard(r, r.PathValue("token")); err != nil {
+		return web.Fail(errForbidden)
+	}
+
+	return web.NoContent()
+}
+
+// UploadDisk sets the disk file upload fields stage files on before the
+// form is saved, under "tungsten-tmp/". The default is the app's default
+// disk. Staged files are deleted after a day by the package's scheduled
+// task.
+func (p *Panel[U]) UploadDisk(name string) *Panel[U] {
+	p.uploadDisk = name
+
+	return p
+}
+
+// StagingDisk returns the name of the disk files are staged on; "" is the
+// app's default disk.
+func (p *Panel[U]) StagingDisk() string { return p.uploadDisk }
 
 // eval handles POST /{panel}/-/eval, a live field's change (ADR-002). Like
 // an action, it is bound to the signed page it comes from.
@@ -530,6 +612,18 @@ func (h host[U]) UserKey(ctx context.Context) string {
 	return userKey[U](ctx)
 }
 
+// RelatedQuery returns the query of the panel's resource for records of
+// type t, within its scope.
+func (h host[U]) RelatedQuery(ctx context.Context, t reflect.Type) (*db.Query, bool) {
+	for _, r := range h.p.resources {
+		if r.RecordType() == t {
+			return r.SelectQuery(ctx), true
+		}
+	}
+
+	return nil, false
+}
+
 // Before asks the panel's Before hook about the signed-in user.
 func (h host[U]) Before(ctx context.Context, a resource.Ability) (allow, decided bool) {
 	if h.p.before == nil {
@@ -552,4 +646,5 @@ type Any interface {
 	SendsResetLinks() bool
 	RegistersGlobalResetRoute() bool
 	Unauthorized() []string
+	StagingDisk() string
 }

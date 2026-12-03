@@ -184,6 +184,26 @@
       ]
     },
     {
+      "name": "file-upload",
+      "type": "registry:component",
+      "title": "Tungsten file upload field",
+      "description": "A file upload field that stages files on the server as they are picked, with progress, preview and reordering (ADR-015).",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "@tungsten/lib"
+      ],
+      "files": [
+        {
+          "path": "src/fields/file-upload.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/fields/file-upload.tsx"
+        }
+      ]
+    },
+    {
       "name": "layouts",
       "type": "registry:component",
       "title": "Tungsten layouts",
@@ -375,10 +395,13 @@
       "title": "Tungsten page renderer",
       "registryDependencies": [
         "card",
+        "skeleton",
+        "tabs",
         "@tungsten/shell",
         "@tungsten/form",
         "@tungsten/table",
         "@tungsten/fields",
+        "@tungsten/file-upload",
         "@tungsten/layouts",
         "@tungsten/lib",
         "@tungsten/actions",
@@ -389,6 +412,11 @@
           "path": "src/page.tsx",
           "type": "registry:component",
           "target": "@components/tungsten/page.tsx"
+        },
+        {
+          "path": "src/relations.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/relations.tsx"
         },
         {
           "path": "src/renderers.tsx",

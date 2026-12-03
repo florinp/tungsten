@@ -66,3 +66,32 @@ type Category struct {
 	CreatedAt   time.Time `json:"created_at"`
 	UpdatedAt   time.Time `json:"updated_at"`
 }
+
+// Article has every kind of relationship field: a searchable author, a
+// post from the posts resource's scope, categories, comments, and files.
+type Article struct {
+	ID       int64  `json:"id"`
+	Title    string `json:"title"`
+	AuthorID *int64 `json:"author_id"`
+	Author   *User  `json:"author,omitzero" model:"belongs_to"`
+	PostID   *int64 `json:"post_id"`
+	Post     *Post  `json:"post,omitzero" model:"belongs_to"`
+	// Categories are joined through article_category.
+	Categories    []Category        `json:"categories,omitzero" model:"belongs_to_many"`
+	Comments      []Comment         `json:"comments,omitzero" model:"has_many"`
+	CommentsCount *int              `json:"comments_count,omitzero" model:"count"`
+	Cover         *string           `json:"cover"`
+	Gallery       db.JSON[[]string] `json:"gallery"`
+	CreatedAt     time.Time         `json:"created_at"`
+	UpdatedAt     time.Time         `json:"updated_at"`
+}
+
+// Comment belongs to an article; it may be dissociated from it.
+type Comment struct {
+	ID        int64     `json:"id"`
+	ArticleID *int64    `json:"article_id"`
+	Body      string    `json:"body"`
+	Position  int       `json:"position"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}

@@ -27,6 +27,9 @@ type actionPage interface {
 	selection() *wire.Selection
 	// ran keeps the response of an action run.
 	ran(res *webtest.Response)
+	// tableID is the ID of the page's table whose record actions a name
+	// with a record refers to.
+	tableID() string
 }
 
 // ActionTester is an action mounted on a page, as when its modal is open in
@@ -153,7 +156,7 @@ func findOn(page actionPage, name string, rec []any) (wire.Node, string, bool) {
 		key := keyOf(t, rec[0])
 		id := name
 		if !strings.Contains(id, ".") {
-			id = "table.main.record." + name
+			id = "table." + page.tableID() + ".record." + name
 		}
 		node, ok := findNode(p.Body, id)
 		if !ok {
@@ -393,9 +396,10 @@ func (a *ActionTester) CallAction() *ActionTester {
 		"Referer":             {a.page.referer()},
 		"X-Inertia-Error-Bag": {"action:" + top.node.ID},
 	}
-	if strings.HasPrefix(a.frames[0].node.ID, "table.") {
+	if id, ok := strings.CutPrefix(a.frames[0].node.ID, "table."); ok {
+		table, _, _ := strings.Cut(id, ".")
 		header.Set("X-Inertia-Partial-Component", "tungsten/Page")
-		header.Set("X-Inertia-Partial-Data", "data.tables.main")
+		header.Set("X-Inertia-Partial-Data", "data.tables."+table)
 	}
 	a.res = p.visit(http.MethodPost, p.path+"/-/actions/run", body, header)
 	a.page.ran(a.res)
@@ -733,6 +737,8 @@ func (l *ListTester) selection() *wire.Selection {
 
 func (l *ListTester) ran(res *webtest.Response) { l.res = res }
 
+func (l *ListTester) tableID() string { return "main" }
+
 func (f *FormTester) tester() *PanelTester { return f.p }
 
 func (f *FormTester) wirePage() wire.Page { return f.page }
@@ -744,6 +750,8 @@ func (f *FormTester) rows() []wire.Row { return nil }
 func (f *FormTester) selection() *wire.Selection { return nil }
 
 func (f *FormTester) ran(res *webtest.Response) { f.res = res }
+
+func (f *FormTester) tableID() string { return "main" }
 
 // PropString returns the string prop named key of node, or "".
 func PropString(node wire.Node, key string) string { return propString(node, key) }

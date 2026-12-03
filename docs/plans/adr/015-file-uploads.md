@@ -49,3 +49,16 @@ Inertia switches to `FormData` automatically.
 - The upload experience matches Filament's, and failed validation never loses uploaded files.
 - **Cost:** an endpoint, a signed-token scheme, a cleanup task, and per-user temporary storage.
 - **Security:** files are validated at upload time and again (by token) at save time, temporary paths are per user, and the final path is generated on the server, never taken from the client name (https://laravel.com/go/docs/filesystem#file-uploads).
+
+## Milestone 6 result (2026-12-03)
+
+Built as decided, with these details:
+
+- **Endpoints.** `POST /{panel}/-/uploads` takes a multipart body: a `request` part, the JSON `UploadRequest` (`{route, pageKey, signature, schema, field, state, mounted}`), and a `file` part. `DELETE /{panel}/-/uploads/{token}` deletes a staged file. Both sit in the panel's throttled live group, behind authentication, the Access gate and the page signature check. The server walks the form with the posted state, so only a visible, enabled `FileUpload` field takes files. The field's own rules (`Image`, `AcceptedTypes`, `MinSize`, `MaxSize`) run at upload time and answer 422.
+- **Token.** `base64url(claims) + "." + HMAC-SHA256`, keyed by a key derived from the app key with the label `tungsten.upload-token.v1`. The claims bind the panel and field name, the user's key, the staged path, the client's name, size, MIME type and a 24-hour expiry. A token is refused for another field, user, panel or app key, when tampered with, after expiry, and for a path outside `tungsten-tmp/` (`internal/upload`).
+- **Staging.** Files go to `tungsten-tmp/<first 8 bytes of sha256(panel|user) in hex>/<random name>.<ext>` on the panel's staging disk, set with `panel.UploadDisk(name)`. The default is the app's default disk, so staged files are private. The preview URL is a one-hour temporary URL.
+- **State.** The field's value is a list of `{token?, path?, name, size?, mime?, url?}`, also for a single file. The column holds a string for a single file and a JSON list for `Multiple()`. On submit, a `path` item must be a file the record already has, so a forged path can't claim another file.
+- **Save.** Each token is verified again. The file gets its final path in the save's transaction (`Directory(dir)` plus the random staged name, or the client name with `PreserveFilenames()`), and is moved with `db.AfterCommit`, so a rolled back save leaves the file staged. Replaced and removed files are deleted after commit unless `DeleteReplaced(false)`. The field's default disk is `public`.
+- **Pruning.** The package schedules `tungsten:prune-uploads` hourly. It deletes files under `tungsten-tmp/` on every panel's staging disk whose last-modified time is a day before `date.Now` or older.
+- **UI.** The registry item `file-upload` uses only `Button` and native drag and drop. It has per-file progress from Inertia's HTTP client, an image preview, open and download links, up and down reorder buttons and remove. No new npm dependency was added, so `react-dropzone` and `Progress`/`Item` are not used (S24 has nothing new to check).
+- **U19 holds.** A multipart `POST` with `_method=DELETE` reaches the `DELETE` route (`TestMultipartRequestsCanSpoofTheirMethod`). Form submits stay JSON, because files never travel with them.

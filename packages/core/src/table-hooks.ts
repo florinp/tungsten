@@ -7,6 +7,7 @@ import {
   nextSort,
   noSelection,
   pageSelection,
+  prefixedQuery,
   selectAllMatching,
   selectedCount,
   selectPage,
@@ -43,7 +44,8 @@ export function useTable(node: Node) {
 
   const visit = (change: TableChange) => {
     if (!state) return;
-    const query = tableQuery(state, change, defaults);
+    let query = tableQuery(state, change, defaults);
+    if (props.paramPrefix) query = prefixedQuery(window.location.search, props.paramPrefix, query);
     router.get(`${window.location.pathname}${query ? `?${query}` : ''}`, {}, {
       only,
       preserveState: true,

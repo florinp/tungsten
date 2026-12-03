@@ -79,8 +79,8 @@ func TestStrictAuthorizationNeedsACanMethod(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "categories has no Can method") {
 		t.Errorf("Check() = %v", err)
 	}
-	if got := testapp.Panel().Unauthorized(); len(got) != 2 {
-		t.Errorf("the resources without Can are %v, want events and categories", got)
+	if got := testapp.Panel().Unauthorized(); len(got) != 3 {
+		t.Errorf("the resources without Can are %v, want events, categories and articles", got)
 	}
 }
 
@@ -118,6 +118,6 @@ func TestTheNavigationHasTheDashboardAndResources(t *testing.T) {
 	client := newClient(t)
 
 	adminPanel(t, client).
-		AssertNavigationGroup("", "Dashboard", "Events", "Categories").
+		AssertNavigationGroup("", "Dashboard", "Events", "Categories", "Articles").
 		AssertNavigationGroup("Content", "Posts")
 }

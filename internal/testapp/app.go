@@ -74,7 +74,7 @@ func Panel() *panel.Panel[User] {
 			}
 			return nil
 		}).
-		Resources(resource.New[Post](PostResource{}), resource.New[Event](EventResource{}), resource.New[Category](CategoryResource{}))
+		Resources(resource.New[Post](PostResource{}), resource.New[Event](EventResource{}), resource.New[Category](CategoryResource{}), resource.New[Article](ArticleResource{}))
 }
 
 // PostResource is the posts resource.
@@ -422,4 +422,77 @@ func (CategoryResource) Table(t *table.Table[Category]) *table.Table[Category] {
 	return t.
 		Columns(t.Text("name").Sortable(), t.Text("slug")).
 		RecordActions(t.ViewAction(), t.EditAction(), t.DeleteAction())
+}
+
+// ArticleResource has relationship fields, file uploads, relation columns
+// and relation managers.
+type ArticleResource struct{}
+
+func (ArticleResource) Configure(c *resource.Config) { c.RecordTitle = "title" }
+
+func (ArticleResource) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(
+		form.TextInput("title").Required(),
+		// Only admins may write articles.
+		form.Select("author_id").Relationship("author", "name").Searchable().
+			RelationshipQuery(func(_ context.Context, q *db.Query) *db.Query { return q.Where("users.is_admin", "=", true) }),
+		// The posts resource hides hidden posts, so they can't be chosen.
+		form.Select("post_id").Relationship("post", "title").Searchable().
+			HiddenWhen(form.Field("title").Eq("secret")),
+		form.CheckboxList("categories").Relationship("categories", "name"),
+		form.Repeater("comments").RelationshipOf[Comment]("comments").OrderColumn("position").
+			Schema(form.TextInput("body").Required()),
+		form.FileUpload("cover").Image().Directory("covers").
+			HiddenWhen(form.Field("title").Eq("secret")),
+		form.FileUpload("gallery").Multiple().Reorderable().MaxSize(64).Directory("gallery"),
+	)
+}
+
+func (ArticleResource) Table(t *table.Table[Article]) *table.Table[Article] {
+	return t.
+		Columns(
+			t.Text("title").Searchable().Sortable(),
+			t.Text("author.name").Label("Author").Searchable().Sortable(),
+			t.Text("categories.name").Label("Categories"),
+			t.Count("comments").Sortable(),
+		).
+		RecordActions(t.EditAction())
+}
+
+func (ArticleResource) Relations() []resource.Relation {
+	return []resource.Relation{
+		resource.Manage[Article, Comment]("comments", CommentsRelation{}),
+		resource.Manage[Article, Category]("categories", CategoriesRelation{}),
+	}
+}
+
+// CommentsRelation manages an article's comments. Deleting is refused.
+type CommentsRelation struct{}
+
+func (CommentsRelation) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(form.TextInput("body").Required())
+}
+
+func (CommentsRelation) Table(t *table.Table[Comment]) *table.Table[Comment] {
+	return t.Columns(t.Text("body").Searchable())
+}
+
+func (CommentsRelation) ConfigureRelation(c *resource.RelationConfig) { c.RecordTitle = "body" }
+
+func (CommentsRelation) Can(_ resource.Context, a resource.Ability, _ *Comment) error {
+	if a == resource.Delete || a == resource.DeleteAny {
+		return auth.Deny("")
+	}
+	return nil
+}
+
+// CategoriesRelation manages an article's categories.
+type CategoriesRelation struct{}
+
+func (CategoriesRelation) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(form.TextInput("name").Required(), form.TextInput("slug").Required())
+}
+
+func (CategoriesRelation) Table(t *table.Table[Category]) *table.Table[Category] {
+	return t.Columns(t.Text("name").Searchable().Sortable())
 }

@@ -10,4 +10,5 @@ var All = []db.Migration{
 	{Name: "2026_12_04_000000_add_slug_and_published_at_to_posts_table", Run: addSlugAndPublishedAtToPostsTable},
 	{Name: "2026_12_04_000001_create_kitchen_sinks_table", Run: createKitchenSinksTable},
 	{Name: "2026_12_05_000000_create_categories_table", Run: createCategoriesTable},
+	{Name: "2026_12_06_000000_create_tags_and_comments_tables", Run: createTagsAndCommentsTables},
 }

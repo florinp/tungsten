@@ -2,6 +2,7 @@ package table
 
 import (
 	"context"
+	"strings"
 
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
@@ -57,6 +58,8 @@ type columnCommon[T any] struct {
 	// computed columns read their state from a callback, so they need not
 	// be a field of T.
 	computed bool
+	// count is the relationship a Count column counts.
+	count string
 }
 
 // ColumnBase holds the settings every column shares. S is the concrete
@@ -205,9 +208,29 @@ func (c *columnCommon[T]) finish(rec T, cell wire.Cell) wire.Cell {
 	return cell
 }
 
-// value returns the column's raw state for a record.
+// value returns the column's raw state for a record. A path through a
+// relationship that holds many records, such as "tags.name", gives the
+// list of their values.
 func (c *columnCommon[T]) value(raw map[string]any) any {
-	v, _ := schema.State(raw).Path(c.name)
+	return pluck(raw, strings.Split(c.name, "."))
+}
 
-	return v
+func pluck(v any, parts []string) any {
+	if len(parts) == 0 {
+		return v
+	}
+	switch x := v.(type) {
+	case map[string]any:
+		return pluck(x[parts[0]], parts[1:])
+	case []any:
+		out := make([]any, 0, len(x))
+		for _, item := range x {
+			if value := pluck(item, parts); value != nil {
+				out = append(out, value)
+			}
+		}
+		return out
+	}
+
+	return nil
 }

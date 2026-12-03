@@ -135,3 +135,16 @@ func Params(values url.Values) url.Values {
 
 	return out
 }
+
+// Unprefixed returns the parameters in values that start with prefix,
+// without it.
+func Unprefixed(values url.Values, prefix string) url.Values {
+	out := url.Values{}
+	for key, v := range values {
+		if rest, ok := strings.CutPrefix(key, prefix); ok {
+			out[rest] = v
+		}
+	}
+
+	return out
+}

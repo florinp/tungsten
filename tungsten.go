@@ -11,6 +11,7 @@
 package tungsten
 
 import (
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -18,8 +19,10 @@ import (
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
+	"go.laravel.com/schedule"
 	"go.laravel.com/web"
 
+	"github.com/florinp/tungsten/internal/upload"
 	"github.com/florinp/tungsten/panel"
 )
 
@@ -80,8 +83,35 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		})
 	}
 	app.Commands(&InstallCommand{})
+	app.Schedule(func(_ context.Context, s *schedule.Schedule) {
+		s.Call(PruneUploadsTask, p.PruneUploads).Hourly()
+	})
 
 	return nil
+}
+
+// PruneUploadsTask is the name of the scheduled task that deletes staged
+// uploads.
+const PruneUploadsTask = "tungsten:prune-uploads"
+
+// PruneUploads deletes the files that file upload fields staged more than
+// a day ago and that no form saved (ADR-015). The package schedules it
+// hourly.
+func (p *Package) PruneUploads(ctx context.Context) error {
+	seen := map[string]bool{}
+	var errs []error
+	for _, pn := range p.panels {
+		name := pn.StagingDisk()
+		if seen[name] {
+			continue
+		}
+		seen[name] = true
+		if _, err := upload.Prune(ctx, upload.DiskNamed(ctx, name)); err != nil {
+			errs = append(errs, err)
+		}
+	}
+
+	return errors.Join(errs...)
 }
 
 // CheckResetRoute reports an error unless routes include "password.reset",

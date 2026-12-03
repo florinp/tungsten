@@ -5,6 +5,7 @@ import { CheckboxField } from '@/components/tungsten/fields/checkbox';
 import { CheckboxListField } from '@/components/tungsten/fields/checkbox-list';
 import { ColorPickerField } from '@/components/tungsten/fields/color-picker';
 import { DateTimePickerField } from '@/components/tungsten/fields/date-time-picker';
+import { FileUploadField } from '@/components/tungsten/fields/file-upload';
 import { HiddenField } from '@/components/tungsten/fields/hidden';
 import { KeyValueField } from '@/components/tungsten/fields/key-value';
 import { RadioField } from '@/components/tungsten/fields/radio';
@@ -58,6 +59,7 @@ export const renderers: Record<string, AnyComponent> = {
   'field.hidden': HiddenField,
   'field.text': TextEntry,
   'field.repeater': RepeaterField,
+  'field.file-upload': FileUploadField,
   'column.text': TextCell,
   'column.badge': BadgeCell,
   'column.icon': IconCell,

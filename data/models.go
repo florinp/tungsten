@@ -49,11 +49,10 @@ func (m *Models[T]) Builder(ctx context.Context) *model.Builder[T] {
 // as q asks.
 func (m *Models[T]) ListFrom(ctx context.Context, query *model.Builder[T], q Query) (Page[T], error) {
 	for _, s := range q.Sort {
-		direction := db.Asc
-		if s.Desc {
-			direction = db.Desc
+		var err error
+		if query, err = m.sort(query, s); err != nil {
+			return Page[T]{}, err
 		}
-		query = query.OrderByDirection(s.Column, direction)
 	}
 	query = query.OrderBy(m.fields.key.Column)
 	page := pagination.Page{Number: q.Page, Size: q.PerPage}
@@ -84,6 +83,36 @@ func (m *Models[T]) ListFrom(ctx context.Context, query *model.Builder[T], q Que
 		PerPage: paginator.PerPage(),
 		HasMore: paginator.HasMorePages(),
 	}, nil
+}
+
+// sort adds one order to query.
+func (m *Models[T]) sort(query *model.Builder[T], s Sort) (*model.Builder[T], error) {
+	if s.Relation == "" {
+		direction := db.Asc
+		if s.Desc {
+			direction = db.Desc
+		}
+		return query.OrderByDirection(s.Column, direction), nil
+	}
+	if s.Count {
+		if s.Desc {
+			return query.OrderByCountDesc(s.Relation), nil
+		}
+		return query.OrderByCount(s.Relation), nil
+	}
+	r, ok := m.fields.Relation(s.Relation)
+	if !ok {
+		return nil, fmt.Errorf("data: %s has no relationship %q", m.fields.Type(), s.Relation)
+	}
+	sub, err := r.SortSubquery(s.Column)
+	if err != nil {
+		return nil, err
+	}
+	if s.Desc {
+		return query.OrderBySubDesc(sub), nil
+	}
+
+	return query.OrderBySub(sub), nil
 }
 
 // WhereKeys narrows query to the records whose keys are in keys. Keys that
@@ -160,12 +189,17 @@ func (m *Models[T]) query(ctx context.Context) *model.Builder[T] {
 // parseKey converts key to the key field's kind, so integer keys are bound
 // as integers on every database.
 func (m *Models[T]) parseKey(key string) (any, error) {
-	switch m.fields.key.Type.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-		return strconv.ParseInt(key, 10, 64)
-	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64:
-		return strconv.ParseUint(key, 10, 64)
+	value, ok := ParseKey(m.fields.key, key)
+	if !ok {
+		return nil, strconv.ErrSyntax
 	}
 
-	return key, nil
+	return value, nil
+}
+
+// SelectQuery returns the query every lookup starts from as a query of
+// columns, which are qualified with the table, such as for a select's
+// options.
+func (m *Models[T]) SelectQuery(ctx context.Context, columns ...string) *db.Query {
+	return m.Builder(ctx).Select(columns...)
 }

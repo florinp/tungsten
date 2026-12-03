@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/inertia"
 	"go.laravel.com/web"
 
+	"github.com/florinp/tungsten/internal/upload"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/resource"
@@ -92,6 +93,16 @@ func (m locale[U]) Handle(r *web.Request, next web.Next) *web.Response {
 // locale, the theme and the framework's strings. It also puts the dark-mode
 // policy, the text direction and the font stylesheet in the page's head,
 // for the no-flash head script.
+// stage gives the request the signed-in user's upload stage, which file
+// upload fields stage and verify files with (ADR-015).
+type stage[U any] struct{ p *Panel[U] }
+
+func (m stage[U]) Handle(r *web.Request, next web.Next) *web.Response {
+	s := upload.New(m.p.appKey, m.p.id, m.p.uploadDisk, userKey[U](r))
+
+	return next(r.WithContext(upload.With(r, s)))
+}
+
 type share[U any] struct{ p *Panel[U] }
 
 func (m share[U]) Handle(r *web.Request, next web.Next) *web.Response {

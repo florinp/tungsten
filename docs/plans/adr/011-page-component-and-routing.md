@@ -70,3 +70,9 @@ A panel registered as `panel.New[U]("admin").Path("/admin")` owns these routes, 
 - One installed page file, and the shell persists across navigation.
 - Route names are predictable, so developers can link from app code with `urls.Route(ctx, "admin.posts.edit", "key", id)` (https://laravel.com/go/docs/urls).
 - **Cost:** `page.kind` dispatch is ours to keep coherent, and custom pages must import `AdminLayout` themselves.
+
+## Milestone 6 result (2026-12-03)
+
+- New internal routes, in the throttled live group: `POST /{panel}/-/options` (`<panel>.internal.options`), `POST /{panel}/-/uploads` (`<panel>.internal.uploads.store`) and `DELETE /{panel}/-/uploads/{token}` (`<panel>.internal.uploads.destroy`). The options endpoint is a `POST` with a JSON body, not a `GET`, because it carries the form state the server needs to check the field is visible.
+- `wire.Page` gained `relations`: the edit page's relation manager tabs, each `{name, label, table}`. Their rows are deferred props in the group `relations`, at `data.tables.<name>` (not `data.tables.relation.<name>`); the name `main` is reserved. A relation table's URL parameters carry the prefix `<name>_`, such as `comments_search`, from `TableProps.paramPrefix`, so several tables share one URL.
+- Relation manager actions have the IDs `table.<name>.header.<action>`, `table.<name>.record.<action>` and `table.<name>.bulk.<action>`. They are posted with the edit page's reference. The server authorizes `Update` on the owner's edit page first, then runs the action on the relation's own resource.

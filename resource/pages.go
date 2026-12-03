@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/url"
+	"reflect"
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -11,6 +12,7 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/data"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
@@ -40,6 +42,10 @@ type Host interface {
 	// Before runs the panel's Before hook: when decided, allow answers
 	// every ability without asking the resource.
 	Before(ctx context.Context, a Ability) (allow, decided bool)
+	// RelatedQuery returns the query of the panel's resource for the
+	// record type t, within that resource's scope, or false when the
+	// panel has none. Relationship fields choose from it.
+	RelatedQuery(ctx context.Context, t reflect.Type) (*db.Query, bool)
 }
 
 // Any is a resource of any record type, as a panel holds it. Its methods are
@@ -65,6 +71,18 @@ type Any interface {
 	// ValidateStep validates a wizard step posted to the panel's
 	// validate-step endpoint, after the panel has verified the signature.
 	ValidateStep(r *web.Request, st wire.StepRequest) *web.Response
+	// Options answers the panel's options endpoint: the options of a
+	// select that searches on the server, after the panel has verified the
+	// page signature.
+	Options(r *web.Request, o wire.OptionsRequest) *web.Response
+	// Upload answers the panel's uploads endpoint: it stages a file for a
+	// file upload field, after the panel has verified the page signature.
+	Upload(r *web.Request, u wire.UploadRequest, file *web.Upload) *web.Response
+	// RecordType returns the resource's record type.
+	RecordType() reflect.Type
+	// SelectQuery returns the query of the resource's records, within its
+	// scope, selecting their key.
+	SelectQuery(ctx context.Context) *db.Query
 	// Authorizes reports whether the definition has a Can method.
 	Authorizes() bool
 	// HasNavigationBadge reports whether the definition has a navigation
@@ -127,7 +145,6 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 
 	t := r.table()
 	route := r.routeName("index")
-	fields := r.source.Fields()
 	q, state, err := r.parseTable(req, t, route)
 	if err != nil {
 		return web.Fail(err)
@@ -151,15 +168,7 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 
 	props := inertia.Props{
 		"data.tables." + t.ID(): func(ctx context.Context) (wire.TableData, error) {
-			tc := table.Context{Context: ctx, Panel: r.host.ID()}
-			records, err := r.source.ListFrom(ctx, t.Apply(tc, fields, q, r.source.Builder(ctx)), q)
-			if err != nil {
-				return wire.TableData{}, err
-			}
-
-			rows, err := t.Rows(ctx, env, r.source.Key, records, state)
-
-			return lang.Localize(req, rows), err
+			return r.tableData(req, ctx, t, q, state, env)
 		},
 	}
 	if t.HasTabBadges() {
@@ -170,6 +179,18 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 	}
 
 	return Render(req, page, props)
+}
+
+// tableData returns the rows of the page of records q asks for.
+func (r *Resource[T]) tableData(req *web.Request, ctx context.Context, t *table.Table[T], q data.Query, state wire.TableState, env action.Env[T]) (wire.TableData, error) {
+	tc := table.Context{Context: ctx, Panel: r.host.ID()}
+	records, err := r.source.ListFrom(ctx, t.Apply(tc, r.source.Fields(), q, r.source.Builder(ctx)), q)
+	if err != nil {
+		return wire.TableData{}, err
+	}
+	rows, err := t.Rows(ctx, env, r.source.Key, records, state)
+
+	return lang.Localize(req, rows), err
 }
 
 // parseTable reads the table's state from the URL. A table that persists
@@ -253,13 +274,7 @@ func (r *Resource[T]) store(req *web.Request) *web.Response {
 	}
 
 	var rec T
-	if err := r.apply(req, &rec, sub); err != nil {
-		return web.Fail(err)
-	}
-	err = db.Transaction(req, func(ctx context.Context) error {
-		return r.source.Create(ctx, &rec)
-	})
-	if err != nil {
+	if err := r.save(req, schema.Create, &rec, sub); err != nil {
 		return web.Fail(err)
 	}
 
@@ -308,8 +323,14 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 		Operation: string(schema.Edit),
 		Signature: r.host.Sign(req, route, key, schema.Edit),
 	}
+	relations, props, err := r.relationTabs(req, &rec)
+	if err != nil {
+		return web.Fail(err)
+	}
+	page.Relations = relations
+	props["data.record"] = state
 
-	return Render(req, page, inertia.Props{"data.record": state})
+	return Render(req, page, props)
 }
 
 func (r *Resource[T]) update(req *web.Request) *web.Response {
@@ -333,14 +354,7 @@ func (r *Resource[T]) update(req *web.Request) *web.Response {
 		return res
 	}
 
-	updated := rec
-	if err := r.apply(req, &updated, sub); err != nil {
-		return web.Fail(err)
-	}
-	err = db.Transaction(req, func(ctx context.Context) error {
-		return r.source.Update(ctx, &rec, r.changed(rec, updated, sub))
-	})
-	if err != nil {
+	if err := r.save(req, schema.Edit, &rec, sub); err != nil {
 		return web.Fail(err)
 	}
 

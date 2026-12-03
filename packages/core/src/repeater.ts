@@ -71,7 +71,10 @@ export function useRepeater(node: Node) {
       });
     },
     clone: (index: number) => {
-      array.insert(index + 1, structuredClone(ctx.form.getValues(`${name}.${index}`)));
+      const copy = structuredClone(ctx.form.getValues(`${name}.${index}`)) as State;
+      // A copy of a related record's item is a new record.
+      if (props.itemKey && copy && typeof copy === 'object') delete copy[props.itemKey];
+      array.insert(index + 1, copy);
       ctx.renumberItems(serverPath, (i) => (i > index ? i + 1 : i));
     },
     /** label titles an item with the value at ItemLabel inside it. */

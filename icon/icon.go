@@ -34,6 +34,8 @@ const (
 	Star            Icon = "star"
 	Tag             Icon = "tag"
 	Trash           Icon = "trash"
+	Unlink          Icon = "unlink"
+	Upload          Icon = "upload"
 	User            Icon = "user"
 	Users           Icon = "users"
 	X               Icon = "x"

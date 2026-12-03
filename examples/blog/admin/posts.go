@@ -67,6 +67,22 @@ func (PostResource) Form(s *schema.Schema) *schema.Schema {
 			form.Textarea("body").Rows(8).ColumnSpanFull(),
 			form.Toggle("featured").HelperText("Featured posts are shown first on the home page."),
 		),
+		layout.Section("Details").Columns(2).Schema(
+			// Searched on the server as the user types: there may be many
+			// users, and only admins write posts.
+			form.Select("author_id").Label("Author").Relationship("author", "name").Searchable().
+				RelationshipQuery(func(_ context.Context, q *db.Query) *db.Query { return q.Where("users.is_admin", "=", true) }),
+			form.Select("tags").Relationship("tags", "name").Multiple().Searchable(),
+			form.FileUpload("cover").Image().Directory("covers").MaxSize(2048).
+				Openable().ColumnSpanFull(),
+		),
+		form.Repeater("comments").RelationshipOf[models.Comment]("comments").OrderColumn("position").
+			ItemLabel("author").Collapsible().Grid(2).
+			Schema(
+				form.TextInput("author").Required().MaxLength(100),
+				form.Toggle("approved"),
+				form.Textarea("body").Required().ColumnSpanFull(),
+			),
 	)
 }
 
@@ -88,6 +104,9 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 		Columns(
 			t.Text("title").Sortable().Searchable().Wrap().
 				Description(func(p models.Post) string { return "/posts/" + p.Slug }),
+			t.Text("author.name").Label("Author").Sortable().Searchable().Toggleable(false),
+			t.Text("tags.name").Label("Tags").Toggleable(false).VisibleFrom("lg"),
+			t.Count("comments").Sortable().Toggleable(false),
 			t.Badge("status").Sortable().
 				FormatUsing(func(p models.Post) string { return statusLabel(p.Status) }).
 				Color(func(p models.Post) theme.Color {
@@ -233,4 +252,47 @@ func publish(c action.Context, posts []models.Post) error {
 	}
 
 	return nil
+}
+
+// Relations lists the post's comments and tags under its edit form.
+func (PostResource) Relations() []resource.Relation {
+	return []resource.Relation{
+		resource.Manage[models.Post, models.Comment]("comments", CommentsRelation{}),
+		resource.Manage[models.Post, models.Tag]("tags", TagsRelation{}),
+	}
+}
+
+// CommentsRelation manages a post's comments. A comment moves to another
+// post through Dissociate here and Associate there.
+type CommentsRelation struct{}
+
+func (CommentsRelation) ConfigureRelation(c *resource.RelationConfig) { c.RecordTitle = "author" }
+
+func (CommentsRelation) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(
+		form.TextInput("author").Required().MaxLength(100),
+		form.Toggle("approved"),
+		form.Textarea("body").Required(),
+	)
+}
+
+func (CommentsRelation) Table(t *table.Table[models.Comment]) *table.Table[models.Comment] {
+	return t.
+		Columns(
+			t.Text("author").Searchable().Sortable(),
+			t.Text("body").Limit(80).Searchable(),
+			t.Boolean("approved").Alignment(table.AlignCenter),
+		).
+		DefaultSort("position")
+}
+
+// TagsRelation manages a post's tags: attach existing tags, or create one.
+type TagsRelation struct{}
+
+func (TagsRelation) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(form.TextInput("name").Required().MaxLength(50))
+}
+
+func (TagsRelation) Table(t *table.Table[models.Tag]) *table.Table[models.Tag] {
+	return t.Columns(t.Text("name").Searchable().Sortable()).DefaultSort("name")
 }

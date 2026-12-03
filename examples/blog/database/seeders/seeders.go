@@ -4,6 +4,8 @@ import (
 	"context"
 
 	laravel "go.laravel.com"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/str"
 
 	"app/database/factories"
@@ -17,7 +19,7 @@ var All = []laravel.Seeder{
 func database(ctx context.Context) error {
 	// _, err := factories.User.CreateMany(ctx, 10)
 
-	_, err := factories.User.Create(ctx, func(user *models.User) {
+	admin, err := factories.User.Create(ctx, func(user *models.User) {
 		user.Name = "Test User"
 		user.Email = "test@example.com"
 		user.IsAdmin = true
@@ -25,14 +27,47 @@ func database(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-
-	_, err = factories.Post.CreateMany(ctx, 30)
+	// Only admins write posts: the post form's author select offers them.
+	writers, err := factories.User.CreateMany(ctx, 4, factories.Admin)
 	if err != nil {
 		return err
 	}
-	_, err = factories.Post.CreateMany(ctx, 12, factories.Published)
+	authors := append([]models.User{admin}, writers...)
+
+	var tags []models.Tag
+	for _, name := range []string{"go", "laravel", "inertia", "react", "tutorial", "release"} {
+		tag, err := factories.Tag.Create(ctx, func(t *models.Tag) { t.Name = name })
+		if err != nil {
+			return err
+		}
+		tags = append(tags, tag)
+	}
+
+	drafts, err := factories.Post.CreateMany(ctx, 30)
 	if err != nil {
 		return err
+	}
+	published, err := factories.Post.CreateMany(ctx, 12, factories.Published)
+	if err != nil {
+		return err
+	}
+	// Each post gets an author, a tag or two, and up to three comments.
+	for i, post := range append(drafts, published...) {
+		author := authors[i%len(authors)]
+		if err := model.Update(ctx, &post, db.Values{"author_id": author.ID}); err != nil {
+			return err
+		}
+		if err := model.Attach(ctx, &post, "tags", tags[i%len(tags)].ID, tags[(i+2)%len(tags)].ID); err != nil {
+			return err
+		}
+		for n := range i % 4 {
+			_, err := factories.Comment.Create(ctx, func(c *models.Comment) {
+				c.PostID, c.Position, c.Approved = &post.ID, n, n%2 == 0
+			})
+			if err != nil {
+				return err
+			}
+		}
 	}
 	for _, name := range []string{"Go", "Laravel", "Design", "Releases"} {
 		_, err = factories.Category.Create(ctx, func(c *models.Category) {

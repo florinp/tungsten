@@ -114,6 +114,17 @@ type Page struct {
 	Operation string `json:"operation,omitzero"`
 	// Signature binds endpoint calls made from this page to it.
 	Signature string `json:"signature"`
+	// Relations are the relation managers shown under the form.
+	Relations []RelationTab `json:"relations,omitzero"`
+}
+
+// RelationTab is a relation manager on a record page: a table of the
+// records of one of the record's relationships, shown in a tab under the
+// form. Its rows are in the deferred data.tables.<TableID> prop.
+type RelationTab struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	Table Node   `json:"table"`
 }
 
 // Crumb is one breadcrumb. The last crumb has no URL.
@@ -462,6 +473,14 @@ type SelectProps struct {
 	FieldProps  `json:",inline"`
 	Placeholder string   `json:"placeholder,omitzero"`
 	Options     []Option `json:"options"`
+	// Searchable lets the user type to filter the options.
+	Searchable bool `json:"searchable,omitzero"`
+	// Multiple makes the value a list of option values.
+	Multiple bool `json:"multiple,omitzero"`
+	// Remote means the options are searched on the server, through the
+	// panel's options endpoint; Options then holds only the chosen
+	// values' options, so their labels show.
+	Remote bool `json:"remote,omitzero"`
 }
 
 // Option is one choice of a select, radio, checkbox list, toggle buttons
@@ -589,6 +608,10 @@ type RepeaterProps struct {
 	AddLabel    string `json:"addLabel"`
 	// ItemLabel is the path, inside an item, of the value that titles it.
 	ItemLabel string `json:"itemLabel,omitzero"`
+	// ItemKey is the key, inside an item, of the related record's key, for
+	// a repeater that saves to a relationship. A cloned item drops it, so it
+	// saves as a new record.
+	ItemKey string `json:"itemKey,omitzero"`
 	// Columns is the grid of each item's fields.
 	Columns Grid `json:"columns"`
 }
@@ -616,6 +639,10 @@ type TableProps struct {
 	EmptyState TableEmptyState `json:"emptyState"`
 	// Tabs are shown above the table; the first is the default.
 	Tabs []TableTab `json:"tabs,omitzero"`
+	// ParamPrefix prefixes the table's query-string parameters, such as
+	// "comments_" for comments_page, so a relation manager's table keeps
+	// its state apart from the page's other tables.
+	ParamPrefix string `json:"paramPrefix,omitzero"`
 }
 
 // Pagination is how a table pages its records.
@@ -893,6 +920,69 @@ type PageRef struct {
 	Route     string `json:"route"`
 	PageKey   string `json:"pageKey"`
 	Signature string `json:"signature"`
+}
+
+// OptionsRequest is the body the browser posts to /{panel}/-/options to
+// search a select's options on the server. The form's state is sent so
+// the server sees whether the field is visible.
+type OptionsRequest struct {
+	PageRef `json:",inline"`
+	Schema  string `json:"schema"`
+	// Field is the field's node ID, such as "form.author_id".
+	Field  string         `json:"field"`
+	Search string         `json:"search"`
+	State  map[string]any `json:"state"`
+	// Mounted names the action whose modal form the field is in, or is
+	// nil for the page's own form.
+	Mounted *ActionCall `json:"mounted,omitzero"`
+}
+
+// OptionsResult is the response to an OptionsRequest: at most 50 options,
+// and whether more match.
+type OptionsResult struct {
+	Options []Option `json:"options"`
+	HasMore bool     `json:"hasMore"`
+}
+
+// UploadRequest names the file upload field a file is staged for. The
+// browser posts it as the "request" part of a multipart body to
+// /{panel}/-/uploads, with the file as the "file" part (ADR-015).
+type UploadRequest struct {
+	PageRef `json:",inline"`
+	Schema  string         `json:"schema"`
+	Field   string         `json:"field"`
+	State   map[string]any `json:"state"`
+	Mounted *ActionCall    `json:"mounted,omitzero"`
+}
+
+// UploadedFile is one file of a file upload field's state: a staged file,
+// with the token the uploads endpoint gave it, or a saved one, with its
+// path on the field's disk.
+type UploadedFile struct {
+	Token string `json:"token,omitzero"`
+	Path  string `json:"path,omitzero"`
+	Name  string `json:"name"`
+	Size  int64  `json:"size,omitzero"`
+	Mime  string `json:"mime,omitzero"`
+	// URL shows or downloads the file, when the disk serves one.
+	URL string `json:"url,omitzero"`
+}
+
+// FileUploadProps are the props of a "field.file-upload" node. Its value
+// is a list of UploadedFile.
+type FileUploadProps struct {
+	FieldProps `json:",inline"`
+	Multiple   bool `json:"multiple,omitzero"`
+	MaxFiles   int  `json:"maxFiles,omitzero"`
+	// Accept lists the MIME types and extensions the file picker offers,
+	// such as "image/*".
+	Accept []string `json:"accept,omitzero"`
+	// MaxSize is the largest file allowed, in kilobytes.
+	MaxSize      int  `json:"maxSize,omitzero"`
+	Image        bool `json:"image,omitzero"`
+	Reorderable  bool `json:"reorderable,omitzero"`
+	Downloadable bool `json:"downloadable,omitzero"`
+	Openable     bool `json:"openable,omitzero"`
 }
 
 // EvalRequest is the body the browser posts to /{panel}/-/eval when a live
