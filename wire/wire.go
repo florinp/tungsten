@@ -164,6 +164,11 @@ type Shared struct {
 	// Hooks are the render hooks' nodes for this page, by slot name, such
 	// as "sidebar.footer" (hook.Name). Slots with nothing are left out.
 	Hooks map[string][]Node `json:"hooks,omitzero"`
+	// Notifications is set when the panel has database notifications. The
+	// unread count travels as its own prop, tungsten.unread.
+	Notifications *NotificationsConfig `json:"notifications,omitzero"`
+	// Unread is the number of unread database notifications.
+	Unread int `json:"unread,omitzero"`
 }
 
 // Panel identifies the panel a page belongs to.
@@ -310,6 +315,49 @@ type Notification struct {
 	Status Status `json:"status"`
 	Title  string `json:"title"`
 	Body   string `json:"body,omitzero"`
+	// Actions are links shown with the notification, such as an export's
+	// download.
+	Actions []NotificationAction `json:"actions,omitzero"`
+}
+
+// NotificationAction is a link on a notification.
+type NotificationAction struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
+	// NewTab opens the link in a new tab; a download opens in place.
+	NewTab bool `json:"newTab,omitzero"`
+}
+
+// DatabaseNotification is a notification stored for a user and shown in
+// the notifications sheet (ADR-014).
+type DatabaseNotification struct {
+	ID           string `json:"id"`
+	Notification `json:",inline"`
+	// ReadAt and CreatedAt are RFC 3339 times; ReadAt is empty while the
+	// notification is unread.
+	ReadAt    string `json:"readAt,omitzero"`
+	CreatedAt string `json:"createdAt"`
+}
+
+// NotificationList answers GET /{panel}/-/notifications: the newest
+// notifications first, a page at a time.
+type NotificationList struct {
+	Items  []DatabaseNotification `json:"items"`
+	Unread int                    `json:"unread"`
+	// Next is the cursor of the next page, sent back as ?before=, or empty
+	// on the last page.
+	Next string `json:"next,omitzero"`
+}
+
+// NotificationsConfig tells the shell how to show the notification bell.
+type NotificationsConfig struct {
+	// URL lists the notifications; read, read-all and delete are under it.
+	URL string `json:"url"`
+	// PollSeconds is how often the unread count reloads, or 0 when live
+	// props refresh it instead.
+	PollSeconds int `json:"pollSeconds"`
+	// Live is set when the count is a live prop that broadcasts refresh.
+	Live bool `json:"live,omitzero"`
 }
 
 // Status is a notification's tone.
@@ -818,6 +866,10 @@ type ActionProps struct {
 	// DeepLinkable actions open from ?action=<id>&record=<key> on page
 	// load. A deep link only opens the modal; it never runs the action.
 	DeepLinkable bool `json:"deepLinkable,omitzero"`
+	// TableQuery makes a table header action send the table's current
+	// query, sort included, as an "all matching" selection, as the export
+	// action does.
+	TableQuery bool `json:"tableQuery,omitzero"`
 }
 
 // ActionModal describes an action's modal.

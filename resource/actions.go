@@ -216,6 +216,18 @@ func (r *Resource[T]) rootAction(req *web.Request, s *stack[T], id string, call 
 			return a, nil
 		}
 		if a, ok := t.FindHeaderAction(id); ok {
+			if job, ok := action.QueuedJob(a); ok && job.Kind == action.ExportJob {
+				// An export runs on the table's query, which the browser
+				// sends as an "all matching" selection.
+				sel := call.Selection
+				if sel == nil {
+					sel = &wire.Selection{All: true}
+				}
+				if !sel.All {
+					return nil, errNoSelection
+				}
+				s.table, s.sel = t, &wire.Selection{All: true, Query: sel.Query}
+			}
 			return a, nil
 		}
 		if a, ok := t.FindBulkAction(id); ok {
@@ -463,6 +475,13 @@ func (r *Resource[T]) RunAction(req *web.Request, run wire.ActionRun) *web.Respo
 			return res
 		}
 		top.c.Data = schema.Dehydrate(entries, sc.State)
+	}
+
+	if job, ok := action.QueuedJob(top.act); ok {
+		if s.table == nil {
+			s.table = r.table()
+		}
+		return r.startRun(req, s, job)
 	}
 
 	switch a := top.act.(type) {

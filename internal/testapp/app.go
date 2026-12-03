@@ -79,7 +79,8 @@ func Panel() *panel.Panel[User] {
 			return nil
 		}).
 		Resources(resource.New[Post](PostResource{}), resource.New[Event](EventResource{}), resource.New[Category](CategoryResource{}), resource.New[Article](ArticleResource{})).
-		Dashboard(Widgets()...)
+		Dashboard(Widgets()...).
+		DatabaseNotifications()
 }
 
 // PostResource is the posts resource.
@@ -423,11 +424,37 @@ func (CategoryResource) Form(s *schema.Schema) *schema.Schema {
 	)
 }
 
+// Table exports and imports categories, and describes them with a queued
+// bulk action, to test queued actions.
 func (CategoryResource) Table(t *table.Table[Category]) *table.Table[Category] {
 	return t.
-		Columns(t.Text("name").Sortable(), t.Text("slug")).
-		RecordActions(t.ViewAction(), t.EditAction(), t.DeleteAction())
+		Columns(t.Text("name").Sortable().Searchable(), t.Text("slug")).
+		RecordActions(t.ViewAction(), t.EditAction(), t.DeleteAction()).
+		HeaderActions(
+			t.ExportAction().Chunked(CategoryChunk),
+			t.ImportAction().Chunked(CategoryChunk),
+		).
+		BulkActions(
+			t.ExportBulkAction(
+				table.ExportColumn[Category]{Name: "name"},
+				table.ExportColumn[Category]{Name: "shout", Label: "Shout", Value: func(c Category) string { return strings.ToUpper(c.Name) }},
+			).Chunked(CategoryChunk),
+			t.BulkAction("describe").
+				Handle(func(c action.Context, cats []Category) error {
+					for i := range cats {
+						if err := model.Update(c, &cats[i], db.Values{"description": "described"}); err != nil {
+							return err
+						}
+					}
+					return nil
+				}).
+				Queued().Chunked(CategoryChunk),
+		)
 }
+
+// CategoryChunk is the chunk size of the categories' queued actions, small
+// so tests cross chunk boundaries.
+const CategoryChunk = 3
 
 // ArticleResource has relationship fields, file uploads, relation columns
 // and relation managers.
@@ -548,4 +575,28 @@ func (CategoriesRelation) Form(s *schema.Schema) *schema.Schema {
 
 func (CategoriesRelation) Table(t *table.Table[Category]) *table.Table[Category] {
 	return t.Columns(t.Text("name").Searchable().Sortable())
+}
+
+// NewExportPanel is an admin panel with only the categories, exported in
+// the default chunks, for the export of many rows.
+func NewExportPanel() *panel.Panel[User] {
+	return panel.New[User]("admin").
+		UseAppLogin("login").
+		Resources(resource.New[Category](bigCategories{})).
+		DatabaseNotifications()
+}
+
+// PanelWithoutNotifications has queued actions but no bell, which Check
+// refuses.
+func PanelWithoutNotifications() *panel.Panel[User] {
+	return panel.New[User]("admin").
+		UseAppLogin("login").
+		Resources(resource.New[Category](CategoryResource{}))
+}
+
+// bigCategories exports categories in the default chunks.
+type bigCategories struct{ CategoryResource }
+
+func (bigCategories) Table(t *table.Table[Category]) *table.Table[Category] {
+	return t.Columns(t.Text("name").Sortable(), t.Text("slug")).HeaderActions(t.ExportAction())
 }

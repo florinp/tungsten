@@ -6,6 +6,7 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/factory"
+	"go.laravel.com/queue"
 	"go.laravel.com/schema"
 	"go.laravel.com/session"
 )
@@ -89,6 +90,8 @@ var Migrations = []db.Migration{
 		}
 		return err
 	}},
+	// Queued actions run as job batches, tracked in the batch tables.
+	{Name: "0006_create_jobs_table", Run: queue.CreateTables},
 }
 
 // Users makes users; Admin makes them admins.

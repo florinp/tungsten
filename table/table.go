@@ -283,6 +283,13 @@ func (t *Table[T]) Check(fields *data.FieldMap) error {
 		if err := action.Check(a); err != nil {
 			errs = append(errs, fmt.Errorf("table %q: %s %w", t.id, place, err))
 		}
+		if job, ok := action.QueuedJob(a); ok {
+			if e, ok := ExporterOf[T](job); ok {
+				if err := e.check(a.Name()); err != nil {
+					errs = append(errs, fmt.Errorf("table %q: %s %w", t.id, place, err))
+				}
+			}
+		}
 	}
 	for _, a := range t.recordActions {
 		check("record", a)

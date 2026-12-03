@@ -193,6 +193,13 @@ export interface Shared {
    * as "sidebar.footer" (hook.Name). Slots with nothing are left out.
    */
   hooks?: Record<string, Node[]>;
+  /**
+   * Notifications is set when the panel has database notifications. The
+   * unread count travels as its own prop, tungsten.unread.
+   */
+  notifications?: NotificationsConfig | null;
+  /** Unread is the number of unread database notifications. */
+  unread?: number;
 }
 
 /** Panel identifies the panel a page belongs to. */
@@ -343,6 +350,60 @@ export interface Notification {
   status: Status;
   title: string;
   body?: string;
+  /**
+   * Actions are links shown with the notification, such as an export's
+   * download.
+   */
+  actions?: NotificationAction[];
+}
+
+/** NotificationAction is a link on a notification. */
+export interface NotificationAction {
+  label: string;
+  url: string;
+  /** NewTab opens the link in a new tab; a download opens in place. */
+  newTab?: boolean;
+}
+
+/**
+ * DatabaseNotification is a notification stored for a user and shown in
+ * the notifications sheet (ADR-014).
+ */
+export interface DatabaseNotification extends Notification {
+  id: string;
+  /**
+   * ReadAt and CreatedAt are RFC 3339 times; ReadAt is empty while the
+   * notification is unread.
+   */
+  readAt?: string;
+  createdAt: string;
+}
+
+/**
+ * NotificationList answers GET /{panel}/-/notifications: the newest
+ * notifications first, a page at a time.
+ */
+export interface NotificationList {
+  items: DatabaseNotification[];
+  unread: number;
+  /**
+   * Next is the cursor of the next page, sent back as ?before=, or empty
+   * on the last page.
+   */
+  next?: string;
+}
+
+/** NotificationsConfig tells the shell how to show the notification bell. */
+export interface NotificationsConfig {
+  /** URL lists the notifications; read, read-all and delete are under it. */
+  url: string;
+  /**
+   * PollSeconds is how often the unread count reloads, or 0 when live
+   * props refresh it instead.
+   */
+  pollSeconds: number;
+  /** Live is set when the count is a live prop that broadcasts refresh. */
+  live?: boolean;
 }
 
 /** Status is a notification's tone. */
@@ -887,6 +948,12 @@ export interface ActionProps {
    * load. A deep link only opens the modal; it never runs the action.
    */
   deepLinkable?: boolean;
+  /**
+   * TableQuery makes a table header action send the table's current
+   * query, sort included, as an "all matching" selection, as the export
+   * action does.
+   */
+  tableQuery?: boolean;
 }
 
 /** ActionModal describes an action's modal. */

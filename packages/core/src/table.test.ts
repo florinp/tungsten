@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   prefixedQuery,
   matchingQuery,
+  querySelection,
   nextSort,
   noSelection,
   pageSelection,
@@ -111,6 +112,13 @@ describe('matchingQuery', () => {
   it('keeps what decides which records match, and drops paging, order and columns', () => {
     const state = { ...empty, tab: 'drafts', search: 'go', page: 4, sort: 'title', perPage: 50, columns: ['body'], filters: { featured: '1' } };
     expect(matchingQuery(state, defaults)).toBe('tab=drafts&search=go&filters[featured]=1');
+  });
+});
+
+describe('querySelection', () => {
+  it('selects every matching record, in the table order', () => {
+    const state = { ...empty, tab: 'drafts', search: 'go', page: 4, sort: '-title', perPage: 50, columns: ['body'], filters: { featured: '1' } };
+    expect(querySelection(state, defaults)).toEqual({ all: true, except: [], query: 'tab=drafts&search=go&filters[featured]=1&sort=-title' });
   });
 });
 

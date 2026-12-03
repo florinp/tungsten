@@ -337,3 +337,7 @@ Modal forms, slide-overs, the nested stack, wizards in modals, page header actio
 - **Schema actions.** `layout.Actions(as...)` places actions in a form, with `Alignment(layout.Start|Center|End|Between)`.
 - **Client.** `@tungsten-admin/core` has an `ActionStackProvider` in the admin layout, `useActions` (`open`, `run`, `close`, `isRunning`), `useActionStack` and `useActionForm`. The stack clears on a visit to another page. The registry item `actions` holds `ActionButton`, `ActionModals` (Dialog, Sheet and AlertDialog layers, a skeleton while mounting, an inline alert when mounting fails) and the `layout.actions` renderer. The table item depends on it.
 - **Testing.** `MountAction`, `SetActionData`, `CallAction`, `AssertActionHidden` and `AssertActionVisible` exist on list and form testers. A mounted action adds nested `MountAction`, `ValidateStep`, `AssertActionData`, `AssertHasActionErrors`, `AssertHasNoActionErrors`, `AssertPageErrors`, `AssertOutcome`, `AssertMounted`, `AssertNotified` and `AssertRedirectedTo` (`testing-helpers.md`).
+
+## Milestone 9 result (2026-12-04)
+
+Queued actions are built: `t.ExportAction`, `t.ExportBulkAction`, `t.ImportAction` and `BulkAction(...).Queued()`. How they run, are re-authorized in their jobs and report back is in ADR-007 ("Milestone 9 result: queued actions") and `subsystems/notifications.md`.

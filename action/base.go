@@ -54,6 +54,10 @@ type settings struct {
 	success          *notify.Notification
 	failure          *notify.Notification
 	successRedirect  string
+	// job is set for actions that run on the queue; schemaFor builds the
+	// modal form of export and import actions for the resource.
+	job       *Job
+	schemaFor func(env PageEnv) []schema.Component
 }
 
 // ActionBase holds the trigger and modal settings every kind of action
@@ -236,6 +240,7 @@ func (s *settings) node(id, kind string, modal bool) wire.Node {
 		ModalDescription:     string(s.modalDescription),
 		ModalSubmitLabel:     string(s.modalSubmitLabel),
 		DeepLinkable:         s.deepLinkable && kind == "run",
+		TableQuery:           s.job != nil && s.job.Kind == ExportJob,
 	}
 	if modal && kind == "run" {
 		props.Modal = &wire.ActionModal{
@@ -256,7 +261,7 @@ func (s *settings) node(id, kind string, modal bool) wire.Node {
 // hasForm reports whether the action has a modal form of its own, or
 // footer actions to show in one.
 func (s *settings) hasForm() bool {
-	return len(s.components) > 0 || len(s.footer) > 0 || s.viewOnly
+	return len(s.components) > 0 || s.schemaFor != nil || len(s.footer) > 0 || s.viewOnly
 }
 
 func (s *settings) submitLabel() lang.Text {

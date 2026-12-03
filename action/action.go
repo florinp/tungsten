@@ -221,6 +221,10 @@ func ModalSchema(a Any, env PageEnv) (*schema.Schema, schema.Operation, bool) {
 		return env.Form(), s.operation(), true
 	}
 
+	if s.schemaFor != nil {
+		return schema.New("action").Components(s.schemaFor(env)...), s.operation(), true
+	}
+
 	return schema.New("action").Components(s.components...), s.operation(), true
 }
 

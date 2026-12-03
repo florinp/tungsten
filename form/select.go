@@ -117,6 +117,9 @@ func (f *SelectField) Multiple() *SelectField {
 	return f
 }
 
+// IsMultiple reports whether the field holds several values.
+func (f *SelectField) IsMultiple() bool { return f.multiple }
+
 // Placeholder sets the text shown when nothing is chosen.
 func (f *SelectField) Placeholder(text lang.Text) *SelectField {
 	f.placeholder = text

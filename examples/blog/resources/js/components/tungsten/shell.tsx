@@ -64,6 +64,7 @@ import {
 import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Icon } from '@/components/tungsten/lib/icons';
+import { NotificationsBell } from '@/components/tungsten/notifications';
 import { slot } from '@/components/tungsten/lib/slot';
 import { badgeColor } from '@/components/tungsten/lib/theme';
 import { cn } from '@/lib/utils';
@@ -165,7 +166,10 @@ function PanelLayout({ alert, children }: { alert: ReactNode; children: ReactNod
               ))}
             </BreadcrumbList>
           </Breadcrumb>
-          <HookSlot name="topbar.end" wrap={(children) => <div className="ms-auto flex items-center gap-2">{children}</div>} />
+          <div className="ms-auto flex items-center gap-2">
+            <HookSlot name="topbar.end" />
+            <NotificationsBell />
+          </div>
         </header>
         {alert && <div className="px-4 pt-4">{alert}</div>}
         <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</div>
@@ -410,7 +414,12 @@ function initials(name?: string): string {
 }
 
 function showToast(notification: Notification) {
-  const options = notification.body ? { description: notification.body } : undefined;
+  // A toast has room for one link, such as a download; the bell lists all.
+  const link = notification.actions?.[0];
+  const options = {
+    description: notification.body || undefined,
+    action: link ? { label: link.label, onClick: () => window.open(link.url, link.newTab ? '_blank' : '_self') } : undefined,
+  };
   switch (notification.status) {
     case 'success':
       return toast.success(notification.title, options);

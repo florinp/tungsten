@@ -16,15 +16,20 @@ import (
 	"fmt"
 	"log/slog"
 	"strings"
+	"time"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/date"
 	"go.laravel.com/inertia"
 	"go.laravel.com/routing"
 	"go.laravel.com/schedule"
+	"go.laravel.com/storage"
 	"go.laravel.com/web"
 
+	"github.com/florinp/tungsten/internal/runs"
 	"github.com/florinp/tungsten/internal/upload"
+	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/panel"
 	"github.com/florinp/tungsten/plugin"
 )
@@ -102,11 +107,114 @@ func (p *Package) Register(app *laravel.Registrar) error {
 		&InstallCommand{}, &PluginCommand{}, &UpgradeCommand{doctor: &DoctorCommand{panels: p.panels}}, &DoctorCommand{panels: p.panels},
 		&MakeResourceCommand{}, &MakePanelCommand{}, &MakePageCommand{}, &MakeWidgetCommand{}, &MakeUserCommand{panels: p.panels},
 	)
+	notifies := false
+	for _, pn := range p.panels {
+		notifies = notifies || pn.HasDatabaseNotifications()
+	}
+	if notifies {
+		p.registerNotifications(app)
+	}
 	app.Schedule(func(_ context.Context, s *schedule.Schedule) {
 		s.Call(PruneUploadsTask, p.PruneUploads).Hourly()
+		if notifies {
+			s.Call(PruneNotificationsTask, p.PruneNotifications).Daily()
+		}
 	})
 
 	return nil
+}
+
+// registerNotifications adds what database notifications and queued
+// actions need: their tables, the "tungsten" notification channel, the
+// private channel of each user's notifications, and the run jobs.
+func (p *Package) registerNotifications(app *laravel.Registrar) {
+	app.Migrations(notify.Migration, runs.Migration)
+	app.NotificationChannels(notify.Channel)
+	app.Services(&runs.Service{Runner: runner{panels: p.panels}})
+	app.Jobs(runs.Jobs...)
+	app.Channels(func(channel *routing.Channels) {
+		channel.Private(notify.ChannelPattern, func(r *web.Request) (bool, error) {
+			user := r.PathValue("user")
+			for _, pn := range p.panels {
+				if pn.OwnsNotifications(r, user) {
+					return true, nil
+				}
+			}
+			return false, nil
+		})
+	})
+}
+
+// runner hands each job of a queued action to the panel it was started in.
+type runner struct{ panels []panel.Any }
+
+func (rn runner) panel(id string) (panel.Any, error) {
+	for _, pn := range rn.panels {
+		if pn.ID() == id {
+			return pn, nil
+		}
+	}
+
+	return nil, fmt.Errorf("tungsten: no panel %q runs queued actions", id)
+}
+
+func (rn runner) Part(ctx context.Context, run runs.Run, n int, after string) (string, bool, error) {
+	pn, err := rn.panel(run.Panel)
+	if err != nil {
+		return "", false, err
+	}
+
+	return pn.RunPart(ctx, run, n, after)
+}
+
+func (rn runner) Done(ctx context.Context, run runs.Run, failed error) error {
+	pn, err := rn.panel(run.Panel)
+	if err != nil {
+		return err
+	}
+
+	return pn.RunDone(ctx, run, failed)
+}
+
+func (rn runner) Cleanup(ctx context.Context, run runs.Run) error {
+	pn, err := rn.panel(run.Panel)
+	if err != nil {
+		return err
+	}
+
+	return pn.RunCleanup(ctx, run)
+}
+
+// PruneNotificationsTask is the name of the scheduled task that deletes
+// old notifications and the files of old queued runs.
+const PruneNotificationsTask = "tungsten:prune-notifications"
+
+// NotificationRetention is how long read notifications, and the files of
+// finished exports and imports, are kept.
+const NotificationRetention = 30 * 24 * time.Hour
+
+// PruneNotifications deletes notifications read more than 30 days ago,
+// and the rows and files of runs that finished more than 30 days ago. The
+// package schedules it daily when a panel has DatabaseNotifications.
+func (p *Package) PruneNotifications(ctx context.Context) error {
+	if _, err := notify.Prune(ctx, NotificationRetention); err != nil {
+		return err
+	}
+	old, err := runs.Finished(ctx, date.Now(ctx).UTC().Add(-NotificationRetention))
+	if err != nil {
+		return err
+	}
+	disk := storage.From(ctx)
+	var errs []error
+	for _, run := range old {
+		if err := disk.DeleteDirectory(ctx, runs.Dir(run.ID)); err != nil {
+			errs = append(errs, err)
+			continue
+		}
+		errs = append(errs, runs.Delete(ctx, run.ID))
+	}
+
+	return errors.Join(errs...)
 }
 
 // PruneUploadsTask is the name of the scheduled task that deletes staged

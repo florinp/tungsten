@@ -84,6 +84,7 @@ See [Authentication](./auth.md).
 | `Middleware(mw...)` | Middleware on the panel's pages, after authentication and the access gate. |
 | `BulkLimit(n)` | The most records a bulk action may run on unless it is chunked. The default is 10,000. |
 | `UploadDisk(name)` | The disk file uploads stage files on. The default is the app's default disk. |
+| `DatabaseNotifications()` | The bell in the header, which exports, imports and queued actions report through ([Notifications](./notifications.md)). |
 
 ## Navigation
 

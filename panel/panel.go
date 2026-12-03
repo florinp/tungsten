@@ -25,6 +25,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/florinp/tungsten/data"
+	"github.com/florinp/tungsten/internal/runs"
 	"github.com/florinp/tungsten/internal/sign"
 	"github.com/florinp/tungsten/internal/upload"
 	"github.com/florinp/tungsten/lang"
@@ -87,6 +88,8 @@ type Panel[U any] struct {
 	signer     sign.Signer
 	appKey     string
 	uploadDisk string
+
+	notifications notifications
 }
 
 // New returns a panel with ID id, served at "/" + id. It has its own login
@@ -354,6 +357,7 @@ func (p *Panel[U]) Check() error {
 		}
 	}
 	errs = append(errs, p.checkHooks()...)
+	errs = append(errs, p.checkNotifications()...)
 
 	catalogue, err := lang.NewCatalogue(p.translations...)
 	if err != nil {
@@ -428,6 +432,7 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 		r.Register(host[U]{p}, group)
 	}
 	p.pageRoutes(group)
+	p.notificationRoutes(group)
 	group.Post("/-/actions/run", p.runAction).Name("internal.actions.run")
 	group.Post("/-/actions/mount", p.mountAction).Name("internal.actions.mount")
 	// Live fields post as the user types: allow a busy form, refuse a flood.
@@ -718,4 +723,14 @@ type Any interface {
 	PluginList() []Plugin
 	CreateUser(ctx context.Context, name, email, password string) (denied, err error)
 	Inventory(ctx context.Context) Inventory
+	// HasDatabaseNotifications reports whether the panel shows the bell.
+	HasDatabaseNotifications() bool
+	// OwnsNotifications reports whether the signed-in user is the user
+	// with key user, for the private channel of their notifications.
+	OwnsNotifications(r *web.Request, user string) bool
+	// RunPart, RunDone and RunCleanup run the jobs of a queued action
+	// started in the panel.
+	RunPart(ctx context.Context, run runs.Run, n int, after string) (next string, more bool, err error)
+	RunDone(ctx context.Context, run runs.Run, failed error) error
+	RunCleanup(ctx context.Context, run runs.Run) error
 }

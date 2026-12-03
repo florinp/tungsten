@@ -8,6 +8,7 @@ export {
   noSelection,
   pageSelection,
   prefixedQuery,
+  querySelection,
   selectAllMatching,
   selectedCount,
   selectPage,
@@ -65,7 +66,18 @@ export {
   type ActionEntry,
   type NewEntry,
 } from './action-stack.js';
-export { FLASH_KEY, notificationsIn, useNotifications } from './notifications.js';
+export {
+  appendPage,
+  FLASH_KEY,
+  markedRead,
+  notificationsIn,
+  notificationsURL,
+  UNREAD_PROP,
+  useDatabaseNotifications,
+  useNotifications,
+  type DatabaseNotificationsHandle,
+  type NotificationsStatus,
+} from './notifications.js';
 export { choose, createTranslator, fill, useLocale, useT, type Args, type Translate } from './i18n.js';
 export {
   APPEARANCE_KEY,

@@ -118,7 +118,7 @@ export function DataTable({ node }: { node: Node }) {
         {headerActions.length > 0 && (
           <div className="ms-auto flex items-center gap-2">
             {headerActions.map((action) => (
-              <ActionButton key={action.id} action={action} variant="outline" options={{ only: reload }} />
+              <ActionButton key={action.id} action={action} variant="outline" options={{ only: reload, selection: table.headerActionSelection(action) }} />
             ))}
           </div>
         )}

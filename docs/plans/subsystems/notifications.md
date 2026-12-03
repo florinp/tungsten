@@ -206,3 +206,7 @@ These are built on `Flash[T]` and `AssertFlash` (https://laravel.com/go/docs/ine
 1. **Sonner or the base-native Toast on Base UI hosts?** **Recommended:** Sonner on all bases. It means one code path, it is available as a registry item for every base, and its API covers actions and promise toasts.
 2. **Markdown in bodies:** a full Markdown library or a tiny safe subset? **Recommended:** the subset (bold, italic, code, links), rendered on the server. It needs no HTML sanitizer dependency.
 3. **Should database notifications reuse the app's `models.User` key type or store it as a string?** **Recommended:** a string `user_id` column, so it works with int64, UUID and ULID keys (https://laravel.com/go/docs/models#primary-keys).
+
+## Milestone 9 result (2026-12-04)
+
+Database notifications are built as ADR-014 describes; its "Milestone 9 result" lists the API as built. Open questions took the recommended answers: Sonner on every base (toasts also show a notification's first link), and a string `user_id`. Markdown bodies are not built. `tungstentest` gained `Notifications`, `DatabaseNotification`, `AssertDatabaseNotified`, `AssertNotDatabaseNotified`, `AssertUnreadNotifications`, `MarkNotificationRead`, `MarkAllNotificationsRead`, `DeleteNotification`, `Fetch`, `Download` and `ActionTester.Upload`; mounting an export header action sends the list's query as the browser does.

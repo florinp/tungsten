@@ -8,6 +8,7 @@ import {
   noSelection,
   pageSelection,
   prefixedQuery,
+  querySelection,
   selectAllMatching,
   selectedCount,
   selectPage,
@@ -23,7 +24,7 @@ import {
   type TableDefaults,
   type TableSelection,
 } from './table.js';
-import type { ColumnProps, FilterIndicator, Node, Selection, TableProps } from './wire.gen.js';
+import type { ActionProps, ColumnProps, FilterIndicator, Node, Selection, TableProps } from './wire.gen.js';
 
 /**
  * useTable reads a table node's data and changes its state with partial
@@ -73,6 +74,12 @@ export function useTable(node: Node) {
     isHidden: (column: string) => state?.hidden.includes(column) ?? false,
     /** matchingQuery is the query string of every record the table matches. */
     matchingQuery: () => (state ? matchingQuery(state, defaults) : ''),
+    /**
+     * headerActionSelection is what a header action runs on: the table's
+     * query, for one that sends it, such as an export; else nothing.
+     */
+    headerActionSelection: (action: Node): Selection | undefined =>
+      (action.props as ActionProps).tableQuery && state ? querySelection(state, defaults) : undefined,
     sortDirection: (column: string): SortDirection => sortDirection(state?.sort ?? '', column),
     sortBy: (column: string) => visit({ sort: nextSort(state?.sort ?? '', column) }),
     goToPage: (page: number) => visit({ page }),

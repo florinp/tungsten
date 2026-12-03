@@ -14,6 +14,7 @@ import (
 
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/data"
+	"github.com/florinp/tungsten/internal/runs"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
@@ -93,6 +94,14 @@ type Any interface {
 	// badge, and NavigationBadge returns it.
 	HasNavigationBadge() bool
 	NavigationBadge(ctx context.Context) (Badge, bool, error)
+	// Queues reports whether the resource has actions that run on the
+	// queue, which report back through database notifications.
+	Queues() bool
+	// RunPart, FinishRun and CleanupRun run the steps of a queued action's
+	// run, with ctx signed in as the user who started it.
+	RunPart(ctx context.Context, run runs.Run, n int, after string) (next string, more bool, err error)
+	FinishRun(ctx context.Context, run runs.Run, failed error) (notify.Notification, error)
+	CleanupRun(ctx context.Context, run runs.Run) error
 }
 
 // Render renders a panel page with props, with every label given as a

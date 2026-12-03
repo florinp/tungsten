@@ -155,6 +155,16 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 					return publish(c, drafts)
 				}).
 				SuccessNotification(notify.Success("Drafts published")),
+			// Exports and imports run on the queue, a chunk per job, and
+			// report through the bell (ADR-007, ADR-014).
+			t.ExportAction(),
+			t.ImportAction(
+				action.ImportColumn{Name: "title"},
+				action.ImportColumn{Name: "slug"},
+				action.ImportColumn{Name: "status"},
+				action.ImportColumn{Name: "body"},
+			),
+			notifyMe(),
 		).
 		RecordActions(
 			t.ViewAction(),
@@ -166,8 +176,20 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 		BulkActions(
 			t.BulkAction("publish").Icon(icon.Send).Handle(publish).
 				SuccessNotification(notify.Success("Published")),
+			t.ExportBulkAction(),
 			t.DeleteBulkAction().AuthorizeEach(),
 		)
+}
+
+// notifyMe sends the signed-in admin a database notification, to show the
+// bell: it lands in the sheet, and the count goes up on the next poll.
+func notifyMe() *action.Action {
+	return action.New("notify_me").Label("Send me a notification").Icon(icon.Bell).Color(theme.Gray).
+		Handle(func(c action.Context) error {
+			return notify.Send(c, auth.User[models.User](c),
+				notify.Info("Hello from the blog").Body("Database notifications show up behind the bell."))
+		}).
+		SuccessNotification(notify.Success("Notification sent"))
 }
 
 // preview shows the post as typed in the edit slide-over, before it is

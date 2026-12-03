@@ -33,6 +33,7 @@ export default defineConfig({
           { text: 'Widgets', link: '/widgets' },
           { text: 'Custom pages', link: '/custom-pages' },
           { text: 'Data sources', link: '/data-sources' },
+          { text: 'Notifications, exports and imports', link: '/notifications' },
         ],
       },
       {

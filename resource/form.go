@@ -84,6 +84,20 @@ func (r *Resource[T]) validate(sc schema.Context, entries []schema.Entry, rec *T
 // validateIn is validate with the errors in the error bag named bag, or
 // the request's own when bag is "".
 func (r *Resource[T]) validateIn(sc schema.Context, entries []schema.Entry, rec *T, bag string) *web.Response {
+	errs, err := r.validationErrors(sc, entries, rec)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if len(errs) > 0 {
+		return web.Fail(&web.InputError{Fields: errs, Bag: bag})
+	}
+
+	return nil
+}
+
+// validationErrors validates the active entries' state with their rules,
+// and a uniqueness check for unique fields, ignoring rec.
+func (r *Resource[T]) validationErrors(sc schema.Context, entries []schema.Entry, rec *T) (validation.Errors, error) {
 	fields := make([]validate.Field, 0, len(entries))
 	for _, e := range entries {
 		if !e.Active() {
@@ -102,15 +116,8 @@ func (r *Resource[T]) validateIn(sc schema.Context, entries []schema.Entry, rec 
 			Scope:    e.Scope,
 		})
 	}
-	errs, err := validate.Validate(sc, fields, sc.State)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if len(errs) > 0 {
-		return web.Fail(&web.InputError{Fields: errs, Bag: bag})
-	}
 
-	return nil
+	return validate.Validate(sc, fields, sc.State)
 }
 
 // unique is the rule that no other record has the value in the column of

@@ -400,6 +400,31 @@
       ]
     },
     {
+      "name": "notifications",
+      "type": "registry:component",
+      "title": "Notifications bell",
+      "description": "The bell in the shell's header and the sheet that lists the user's database notifications (ADR-014).",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "files": [
+        {
+          "path": "src/notifications.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/notifications.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "empty",
+        "sheet",
+        "skeleton",
+        "@tungsten/lib",
+        "@tungsten/theme"
+      ]
+    },
+    {
       "name": "shell",
       "type": "registry:component",
       "title": "Tungsten shell",
@@ -420,7 +445,8 @@
         "button",
         "card",
         "@tungsten/lib",
-        "@tungsten/theme"
+        "@tungsten/theme",
+        "@tungsten/notifications"
       ],
       "files": [
         {

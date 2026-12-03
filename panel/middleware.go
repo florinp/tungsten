@@ -87,6 +87,7 @@ type locale[U any] struct{ p *Panel[U] }
 
 func (m locale[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	ctx := context.WithValue(lang.WithLocale(r, m.p.catalogue, m.p.localeOf(r)), currentKey{}, current{id: m.p.id, path: m.p.path, plugin: m.p.plugin})
+	ctx = notify.WithPanel(ctx, m.p.id)
 
 	return next(r.WithContext(ctx))
 }
@@ -140,6 +141,7 @@ func (p *Panel[U]) shareShell(r *web.Request) {
 		shared.Navigation = p.navigation(r)
 		shared.UserMenu = p.menu(r)
 		shared.User = p.shellUser(u)
+		p.shareNotifications(r, &shared)
 		if p.hasBadges() {
 			inertia.Share(r, "tungsten.badges", inertia.Defer(func(context.Context) (map[string]wire.Badge, error) {
 				return p.badges(r), nil
@@ -161,8 +163,8 @@ func (p *Panel[U]) shareShell(r *web.Request) {
 	head.Merge(r, h)
 }
 
-// sharedProps is Shared without its messages and badges, which travel as
-// their own props.
+// sharedProps is Shared without its messages, badges and unread count,
+// which travel as their own props.
 func sharedProps(s wire.Shared) map[string]any {
 	encoded, err := json.Marshal(s)
 	if err != nil {
@@ -174,6 +176,7 @@ func sharedProps(s wire.Shared) map[string]any {
 	}
 	delete(out, "messages")
 	delete(out, "badges")
+	delete(out, "unread")
 
 	return out
 }

@@ -139,7 +139,7 @@ BulkActions(
 - Header actions sit above the table and have no record: `action.New(name)`.
 - Bulk actions run on the selected rows, or on every record that matches the filters: `t.BulkAction(name)` and `t.DeleteBulkAction()`.
 
-`DeleteBulkAction` needs the `DeleteAny` ability. `AuthorizeEach()` also checks each record and skips those the user may not change. A bulk action refuses more records than the panel's `BulkLimit` unless it is `Chunked(size)`. See [Actions](./actions.md).
+`DeleteBulkAction` needs the `DeleteAny` ability. `AuthorizeEach()` also checks each record and skips those the user may not change. A bulk action refuses more records than the panel's `BulkLimit` unless it is `Chunked(size)` or `Queued()`. See [Actions](./actions.md). `ExportAction`, `ExportBulkAction` and `ImportAction` make CSV exports and imports ([Notifications, exports and imports](./notifications.md)).
 
 ## Polling, persistence and the empty state
 

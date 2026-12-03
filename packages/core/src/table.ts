@@ -127,6 +127,15 @@ export function matchingQuery(state: TableState, defaults: TableDefaults): strin
 }
 
 /**
+ * querySelection is the "all matching" selection a table header action that
+ * sends the table's query runs on, such as an export: the matching query
+ * with the table's sort, so the file lists the records in the order shown.
+ */
+export function querySelection(state: TableState, defaults: TableDefaults): WireSelection {
+  return { all: true, except: [], query: encodeQuery(stateParams({ ...state, page: 1, perPage: defaults.perPage, columns: [] }, defaults)) };
+}
+
+/**
  * toggleColumn returns the column visibility changes after showing or
  * hiding column. A change back to the column's default is dropped.
  */

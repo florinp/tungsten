@@ -68,5 +68,9 @@ func Panel() *panel.Panel[models.User] {
 		// (examples/plugins/announcements).
 		Plugins(announcements.New().NavigationGroup("Content").NavigationSort(3)).
 		RenderHook(hook.SidebarFooter, layout.Custom("app.version").Props(map[string]string{"version": panel.Version})).
-		Dashboard(Widgets()...)
+		Dashboard(Widgets()...).
+		// The bell: exports, imports and the posts' "Send me a
+		// notification" report here. Broadcasting is off by default, so
+		// the bell polls (R10).
+		DatabaseNotifications()
 }

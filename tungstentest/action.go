@@ -139,6 +139,8 @@ func mountOn(page actionPage, name string, rec []any) *ActionTester {
 	m := mounted{node: node, recordKey: key, state: State{}}
 	if strings.Contains(node.ID, ".bulk.") {
 		m.selection = page.selection()
+	} else if sel := tableQuery(page, node); sel != nil {
+		m.selection = sel
 	}
 	a.push(m)
 

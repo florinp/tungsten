@@ -66,7 +66,7 @@ func (a *BulkAction[T]) Check() error {
 	if len(a.footer) > 0 {
 		return fmt.Errorf("action %q: bulk actions can't have footer actions", a.Name())
 	}
-	if a.builtin != remove && a.handle == nil {
+	if a.builtin != remove && a.handle == nil && (a.job == nil || a.job.Kind == BulkJob) {
 		return fmt.Errorf("action %q has no Handle", a.Name())
 	}
 
@@ -108,38 +108,54 @@ func (a *BulkAction[T]) Run(c Context, env Env[T], chunks iter.Seq2[[]T, error])
 		if err != nil {
 			return notify.Notification{}, err
 		}
-		total += len(recs)
-		if a.authorizeEach {
-			allowed := recs[:0:0]
-			for i := range recs {
-				if a.allowedFor(c, env, &recs[i]) == nil {
-					allowed = append(allowed, recs[i])
-				}
-			}
-			skipped += len(recs) - len(allowed)
-			recs = allowed
-		}
-		if len(recs) == 0 {
-			continue
-		}
-		if err := a.runOn(c, env, recs); err != nil {
+		n, err := a.RunChunk(c, env, recs)
+		if err != nil {
 			return notify.Notification{}, err
 		}
+		total += len(recs)
+		skipped += n
 	}
 
+	return a.Outcome(c, total, skipped), nil
+}
+
+// RunChunk runs the action on one chunk of the selection, and returns how
+// many records it skipped because the user may not change them
+// (AuthorizeEach).
+func (a *BulkAction[T]) RunChunk(c Context, env Env[T], recs []T) (skipped int, err error) {
+	if a.authorizeEach {
+		allowed := recs[:0:0]
+		for i := range recs {
+			if a.allowedFor(c, env, &recs[i]) == nil {
+				allowed = append(allowed, recs[i])
+			}
+		}
+		skipped = len(recs) - len(allowed)
+		recs = allowed
+	}
+	if len(recs) == 0 {
+		return skipped, nil
+	}
+
+	return skipped, a.runOn(c, env, recs)
+}
+
+// Outcome returns the notification for a run over total records, of which
+// skipped were skipped.
+func (a *BulkAction[T]) Outcome(c Context, total, skipped int) notify.Notification {
 	if skipped > 0 && skipped == total {
-		return notify.Warning(lang.Key("actions.bulk.nothing-changed.title")).Body(lang.Key("actions.bulk.nothing-changed.body")), nil
+		return notify.Warning(lang.Key("actions.bulk.nothing-changed.title")).Body(lang.Key("actions.bulk.nothing-changed.body"))
 	}
-	fallback := lang.Key("notifications.done")
+	fallback := notify.Success(lang.Key("notifications.done"))
 	if a.builtin == remove {
-		fallback = lang.Key("notifications.deleted")
+		fallback = notify.Success(lang.Key("notifications.deleted"))
 	}
-	n := a.notification(c, notify.Success(fallback))
+	n := a.notification(c, fallback)
 	if skipped > 0 {
 		n = n.Body(lang.Key("actions.bulk.skipped", lang.Args{"skipped": skipped, "total": total}))
 	}
 
-	return n, nil
+	return n
 }
 
 func (a *BulkAction[T]) runOn(c Context, env Env[T], recs []T) error {

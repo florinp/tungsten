@@ -130,7 +130,7 @@ SuccessNotification(notify.Success("Published").Body("The posts are live."))
 FailureNotification(notify.Danger("Publishing failed"))
 ```
 
-`SuccessRedirect(url)` sends the user elsewhere after a successful run. Outside actions, `notify.Flash(r, n)` shows a notification on the next page.
+`SuccessRedirect(url)` sends the user elsewhere after a successful run. Outside actions, `notify.Flash(r, n)` shows a notification on the next page. Notifications that stay behind a bell in the header are [database notifications](./notifications.md).
 
 ## Bulk actions
 
@@ -145,4 +145,5 @@ t.DeleteBulkAction().AuthorizeEach(),
 | `Authorize(fn)` | A check on the whole run. For `DeleteBulkAction` it replaces the `DeleteAny` check. |
 | `AuthorizeEach()` | Checks each record (`Delete`, or `Update` for other bulk actions) and skips the refused ones. |
 | `Chunked(size)` | Calls `Handle` once per chunk, so the run may exceed the panel's `BulkLimit`. |
+| `Queued()` | Runs on the queue, a chunk per job, and reports behind the bell ([Notifications](./notifications.md#queued-bulk-actions)). |
 | `KeepSelection()` | Keeps the rows selected after a run. |

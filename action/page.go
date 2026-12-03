@@ -154,7 +154,7 @@ func (a *Action) Run(c Context, env PageEnv) (notify.Notification, error) {
 
 // Check reports an action that neither links anywhere nor runs anything.
 func (a *Action) Check() error {
-	if a.builtin == custom && a.url == "" && a.handle == nil && !a.viewOnly {
+	if a.builtin == custom && a.url == "" && a.handle == nil && !a.viewOnly && a.job == nil {
 		return fmt.Errorf("action %q has neither a URL nor Handle", a.Name())
 	}
 

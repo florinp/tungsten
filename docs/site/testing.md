@@ -91,7 +91,11 @@ edit.CallAction().
 	AssertMounted(0)
 ```
 
-`MountAction` opens a modal on a list, form, view or relation tester; called on an `ActionTester` it opens a nested one. `CallAction` submits it. `AssertHasActionErrors`, `AssertPageErrors`, `AssertOutcome(wire.OutcomeSuccess)` and `AssertActionHidden` check the result. Lists also have `CallRecordAction`, `CallHeaderAction`, `Select`, `SelectAllMatching`, `Deselect` and `CallBulkAction`.
+`MountAction` opens a modal on a list, form, view or relation tester; called on an `ActionTester` it opens a nested one. `CallAction` submits it. `AssertHasActionErrors`, `AssertPageErrors`, `AssertOutcome(wire.OutcomeSuccess)` and `AssertActionHidden` check the result. Lists also have `CallRecordAction`, `CallHeaderAction`, `Select`, `SelectAllMatching`, `Deselect` and `CallBulkAction`. `Upload(path, files...)` stages files for a file upload field in a modal.
+
+## Database notifications and downloads
+
+`PanelTester` has `Notifications`, `DatabaseNotification(title)`, `AssertDatabaseNotified`, `AssertNotDatabaseNotified`, `AssertUnreadNotifications`, `MarkNotificationRead`, `MarkAllNotificationsRead` and `DeleteNotification`. `Download(n, label)` follows a notification's link, such as an export's download; `Fetch(method, url)` sends any JSON request. See [Notifications, exports and imports](./notifications.md#testing).
 
 ## View pages and relation managers
 

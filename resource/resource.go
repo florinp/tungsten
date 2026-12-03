@@ -304,6 +304,9 @@ func (r *Resource[T]) Check() error {
 		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
 	}
 	errs = append(errs, r.checkSource()...)
+	for _, err := range r.checkQueued() {
+		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
+	}
 	if err := r.checkWidgets(); err != nil {
 		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
 	}
