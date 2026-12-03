@@ -298,7 +298,12 @@ func TestRecordAuthorizationHidesAndRefusesActions(t *testing.T) {
 	admin := adminPanel(t, client)
 
 	list := admin.List("posts")
-	if actions := list.Table().Rows[0].Actions; len(actions) != 0 {
+	// Custom actions authorize themselves; the built-ins ask the resource.
+	actions := list.Table().Rows[0].Actions
+	if _, ok := actions["edit"]; ok {
+		t.Errorf("a locked post's row has actions %v", actions)
+	}
+	if _, ok := actions["delete"]; ok {
 		t.Errorf("a locked post's row has actions %v", actions)
 	}
 	list.CallRecordAction("delete", locked).AssertStatus(http.StatusForbidden)

@@ -261,3 +261,18 @@ The framework's own suite runs every `tungstentest` helper against `examples/blo
 2. **JSON or form-encoded submits?** **Recommended:** JSON with Inertia headers, matching the real client. Fall back if the M1 spike shows a difference.
 3. **Expose a `Screenshot`-like debug dump** (`page.Dump()` printing the node tree)? **Recommended:** yes. It is cheap and very helpful when an ID lookup fails.
 4. **Names: `AssertCanSeeRecords` (Filament-like) or `AssertRecords`?** **Recommended:** keep the Filament-like names. Users switching from PHP find them, and they read clearly.
+
+## Milestone 4 result (2026-12-03)
+
+Action helpers as built (`tungstentest/action.go`):
+
+- `ListTester.MountAction(name, record...)` and `FormTester.MountAction(name)` find a page, header, row, bulk or form action by name and return an `ActionTester`. When the action has a modal form, it is mounted through `/-/actions/mount`.
+- `AssertActionHidden(name, record...)` and `AssertActionVisible` work on both testers, and `AssertActionHidden(name)` works on an `ActionTester` for its footer actions.
+- On an `ActionTester`:
+  - `SetActionData(state)` fills the top modal and sends live fields to `/-/eval` with the stack;
+  - `MountAction(name)` opens a footer action on top;
+  - `ValidateStep(step)` validates a wizard step;
+  - `CallAction()` runs the top action with error bag `action:<id>`. It pops the modal on success or cancel, and pops all of them on `cancelParents`.
+  - Assertions: `AssertActionData`, `AssertHasActionErrors`, `AssertHasNoActionErrors`, `AssertPageErrors` (the page form's own errors, which a modal must never set), `AssertOutcome`, `AssertMounted(n)`, `AssertNotified`, `AssertStatus` and `AssertRedirectedTo`.
+  - Accessors: `Form`, `Node`, `Data` and `Response`.
+- `ListTester.ActionRun`, `FormTester.ActionRun`, `FormTester.RunAction` and `PanelTester.MountRequest` build raw requests, for forgery tests.

@@ -7,7 +7,7 @@ import { postJSON } from './http.js';
 import { LiveForm } from './live-form.js';
 import { useAdminPage, useShared, useWirePage } from './page.js';
 import { templatePath, type State } from './paths.js';
-import type { EvalResult, Node } from './wire.gen.js';
+import type { ActionCall, EvalResult, Node } from './wire.gen.js';
 
 /** SchemaFormState is what the components of a schema form share. */
 export interface SchemaFormState {
@@ -31,6 +31,8 @@ export interface SchemaFormState {
   errors: Errors;
   /** state returns the form's state as the server reads it. */
   state(): State;
+  /** mounted names the action whose modal holds the form; unset for a page form. */
+  mounted?: () => ActionCall;
 }
 
 const SchemaFormContext = createContext<SchemaFormState | null>(null);
@@ -54,6 +56,12 @@ export interface SchemaFormOptions {
   errorBag?: string;
   /** Nodes rendered for single repeater items, from the form's props. */
   patches?: Node[];
+  /** The form's operation, for conditions; the page's by default. */
+  operation?: string;
+  /** mounted names the action whose modal holds the form, for live fields and wizard steps. */
+  mounted?: () => ActionCall;
+  /** send submits the state instead of a visit to action, as an action modal does. */
+  send?: (state: State, events: { onStart: () => void; onFinish: () => void }) => void;
 }
 
 /**
@@ -90,7 +98,7 @@ const keyed = (nodes: Node[]) => Object.fromEntries(nodes.map((n) => [patchKey(n
  * visit, and shows the server's validation errors on the fields that sent
  * them. Render the form inside <SchemaFormProvider value={result.context}>.
  */
-export function useSchemaForm({ action, method, defaultValues, nodes, schema = 'form', errorBag, patches: initial }: SchemaFormOptions) {
+export function useSchemaForm({ action, method, defaultValues, nodes, schema = 'form', errorBag, patches: initial, operation, mounted, send }: SchemaFormOptions) {
   const simple = useMemo(() => simpleRepeaters(nodes), [nodes]);
   const form = useForm<FieldValues>({ defaultValues: hydrate(defaultValues, simple) });
   const [processing, setProcessing] = useState(false);
@@ -110,6 +118,7 @@ export function useSchemaForm({ action, method, defaultValues, nodes, schema = '
         page: { route: page.route, pageKey: page.recordKey ?? '', signature: page.signature },
         schema,
         state,
+        mounted,
         request: async (body) => {
           const res = await postJSON<EvalResult>(`${shared.panel.path}/-/eval`, body);
           if (res.status !== 200 || !res.data) throw new Error(`Tungsten: the eval request answered ${res.status}.`);
@@ -141,6 +150,14 @@ export function useSchemaForm({ action, method, defaultValues, nodes, schema = '
 
   const submit = form.handleSubmit(() => {
     submitting.current = true;
+    const events = {
+      onStart: () => setProcessing(true),
+      onFinish: () => {
+        submitting.current = false;
+        setProcessing(false);
+      },
+    };
+    if (send) return send(state(), events);
     router.visit(action, {
       method,
       data: state() as Record<string, never>,
@@ -149,24 +166,21 @@ export function useSchemaForm({ action, method, defaultValues, nodes, schema = '
       // Keep what the user typed when validation fails; otherwise the page
       // remounts with the record as saved.
       preserveState: 'errors',
-      onStart: () => setProcessing(true),
-      onFinish: () => {
-        submitting.current = false;
-        setProcessing(false);
-      },
+      ...events,
     });
   });
 
   const context: SchemaFormState = {
     form,
     schema,
-    operation: page.operation ?? '',
+    operation: operation ?? page.operation ?? '',
     simple,
     patches,
     renumberItems: (path, to) => setPatches((current) => renumber(current, path, to)),
     live,
     errors,
     state,
+    mounted,
   };
 
   return { form, submit, processing, errors, context, submitting };

@@ -16,12 +16,12 @@ import (
 
 // ListTester is a resource's list page.
 type ListTester struct {
-	p         *PanelTester
-	slug      string
-	query     url.Values
-	res       *webtest.Response
-	page      wire.Page
-	selection *wire.Selection
+	p     *PanelTester
+	slug  string
+	query url.Values
+	res   *webtest.Response
+	page  wire.Page
+	sel   *wire.Selection
 }
 
 // List visits the list page of the resource with slug, and fails the test
@@ -213,8 +213,8 @@ func (l *ListTester) set(key, value string) {
 func (l *ListTester) reload() *ListTester {
 	l.p.t.Helper()
 
-	if l.selection != nil && l.selection.All {
-		l.selection = nil
+	if l.sel != nil && l.sel.All {
+		l.sel = nil
 	}
 	l.load(true)
 
@@ -504,11 +504,11 @@ func (l *ListTester) CallHeaderAction(name string) *ListTester {
 func (l *ListTester) Select(recs ...any) *ListTester {
 	l.p.t.Helper()
 
-	if l.selection == nil || l.selection.All {
-		l.selection = &wire.Selection{}
+	if l.sel == nil || l.sel.All {
+		l.sel = &wire.Selection{}
 	}
 	for _, rec := range recs {
-		l.selection.Keys = append(l.selection.Keys, keyOf(l.p.t, rec))
+		l.sel.Keys = append(l.sel.Keys, keyOf(l.p.t, rec))
 	}
 
 	return l
@@ -520,7 +520,7 @@ func (l *ListTester) Select(recs ...any) *ListTester {
 func (l *ListTester) SelectAllMatching() *ListTester {
 	l.p.t.Helper()
 
-	l.selection = &wire.Selection{All: true}
+	l.sel = &wire.Selection{All: true}
 
 	return l
 }
@@ -529,15 +529,15 @@ func (l *ListTester) SelectAllMatching() *ListTester {
 func (l *ListTester) Deselect(recs ...any) *ListTester {
 	l.p.t.Helper()
 
-	if l.selection == nil {
+	if l.sel == nil {
 		return l
 	}
 	for _, rec := range recs {
 		key := keyOf(l.p.t, rec)
-		if l.selection.All {
-			l.selection.Except = append(l.selection.Except, key)
+		if l.sel.All {
+			l.sel.Except = append(l.sel.Except, key)
 		} else {
-			l.selection.Keys = slices.DeleteFunc(l.selection.Keys, func(k string) bool { return k == key })
+			l.sel.Keys = slices.DeleteFunc(l.sel.Keys, func(k string) bool { return k == key })
 		}
 	}
 
@@ -551,26 +551,22 @@ func (l *ListTester) CallBulkAction(name string) *ListTester {
 	l.p.t.Helper()
 
 	sel := wire.Selection{}
-	if l.selection != nil {
-		sel = *l.selection
+	if l.sel != nil {
+		sel = *l.sel
 	}
 	if sel.All {
 		sel.Query = l.query.Encode()
 	}
-	l.selection = nil
+	l.sel = nil
 
 	return l.RunAction(l.run("table.main.bulk."+name, "", &sel))
 }
 
 func (l *ListTester) run(actionID, recordKey string, sel *wire.Selection) wire.ActionRun {
 	return wire.ActionRun{
-		Route:     l.page.Route,
-		PageKey:   l.page.RecordKey,
-		Signature: l.page.Signature,
-		Action:    actionID,
-		RecordKey: recordKey,
-		Selection: sel,
-		Data:      map[string]any{},
+		PageRef:    wire.PageRef{Route: l.page.Route, PageKey: l.page.RecordKey, Signature: l.page.Signature},
+		ActionCall: wire.ActionCall{Action: actionID, RecordKey: recordKey, Selection: sel},
+		Data:       map[string]any{},
 	}
 }
 

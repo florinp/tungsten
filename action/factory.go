@@ -8,7 +8,8 @@ import (
 )
 
 // Factory creates actions typed by the record type T. Tables embed it, so
-// t.DeleteAction() returns a *RecordAction[T] without type arguments.
+// t.DeleteAction() returns a *RecordAction[T] without type arguments, and
+// resources pass one to HeaderActions.
 type Factory[T any] struct{}
 
 // Action returns a custom record action named name.
@@ -19,17 +20,31 @@ func (Factory[T]) Action(name string) *RecordAction[T] {
 	return a
 }
 
+// PageAction returns a custom action named name, with no record.
+func (Factory[T]) PageAction(name string) *Action { return New(name) }
+
 // EditAction returns a link to the record's edit page, shown only when the
-// user may update the record.
+// user may update the record. For simple resources, or after Modal or
+// SlideOver, it edits the record in a modal with the resource's form.
 func (f Factory[T]) EditAction() *RecordAction[T] {
-	a := f.Action("edit").Icon(icon.Pencil).Color(theme.Gray)
+	a := f.Action("edit").Icon(icon.Pencil).Color(theme.Gray).ModalSubmitLabel("Save changes")
 	a.builtin = edit
 
 	return a
 }
 
+// ViewAction shows the record in a modal, with the resource's form
+// read-only, when the user may view the record.
+func (f Factory[T]) ViewAction() *RecordAction[T] {
+	a := f.Action("view").Icon(icon.Eye).Color(theme.Gray).ViewOnly()
+	a.builtin = view
+
+	return a
+}
+
 // DeleteAction returns an action that deletes the record after the user
-// confirms, shown only when the user may delete the record.
+// confirms, shown only when the user may delete the record. On the
+// record's own page it then goes to the list.
 func (f Factory[T]) DeleteAction() *RecordAction[T] {
 	a := f.Action("delete").
 		Icon(icon.Trash).
@@ -39,6 +54,25 @@ func (f Factory[T]) DeleteAction() *RecordAction[T] {
 		ModalDescription("Are you sure you would like to do this? This can't be undone.").
 		ModalSubmitLabel("Delete")
 	a.builtin = remove
+
+	return a
+}
+
+// ForceDeleteAction is a placeholder for deleting a soft-deleted record for
+// good. The ORM has no soft deletes yet, so a panel that uses it fails to
+// start.
+func (f Factory[T]) ForceDeleteAction() *RecordAction[T] {
+	a := f.Action("force_delete").Icon(icon.Trash).Color(theme.Danger).RequiresConfirmation()
+	a.builtin = forceDelete
+
+	return a
+}
+
+// RestoreAction is a placeholder for restoring a soft-deleted record. The
+// ORM has no soft deletes yet, so a panel that uses it fails to start.
+func (f Factory[T]) RestoreAction() *RecordAction[T] {
+	a := f.Action("restore").RequiresConfirmation()
+	a.builtin = restore
 
 	return a
 }
@@ -70,7 +104,8 @@ func (f Factory[T]) DeleteBulkAction() *BulkAction[T] {
 }
 
 // CreateAction returns a link to the resource's create page, shown only
-// when the user may create records.
+// when the user may create records. For simple resources, or after Modal
+// or SlideOver, it creates the record in a modal with the resource's form.
 func (Factory[T]) CreateAction() *Action {
 	a := New("create").Icon(icon.Plus)
 	a.builtin = create

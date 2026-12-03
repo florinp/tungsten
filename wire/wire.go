@@ -176,6 +176,8 @@ const (
 // Flash is the panel's flashed data, sent as the "tungsten" flash key.
 type Flash struct {
 	Notifications []Notification `json:"notifications"`
+	// Action is the outcome of the action run that redirected here.
+	Action *ActionOutcome `json:"action,omitzero"`
 }
 
 // FormProps are the props of a "form" node: the page form that holds a
@@ -256,6 +258,13 @@ type StepProps struct {
 	Description string `json:"description,omitzero"`
 	Icon        string `json:"icon,omitzero"`
 	Columns     Grid   `json:"columns"`
+}
+
+// ActionsProps are the props of a "layout.actions" node: a row of actions
+// inside a schema. Its children are the action nodes.
+type ActionsProps struct {
+	// Alignment is "start", "center", "end" or "between".
+	Alignment string `json:"alignment"`
 }
 
 // TextProps are the props of a "field.text" node: a label and read-only
@@ -635,6 +644,30 @@ type ActionProps struct {
 	ModalSubmitLabel     string `json:"modalSubmitLabel,omitzero"`
 	// DeselectAfter clears a bulk action's selection when it succeeds.
 	DeselectAfter bool `json:"deselectAfter,omitzero"`
+	// Modal is set when the action opens a modal form. The browser asks
+	// /-/actions/mount for the form before showing it.
+	Modal *ActionModal `json:"modal,omitzero"`
+	// DeepLinkable actions open from ?action=<id>&record=<key> on page
+	// load. A deep link only opens the modal; it never runs the action.
+	DeepLinkable bool `json:"deepLinkable,omitzero"`
+}
+
+// ActionModal describes an action's modal.
+type ActionModal struct {
+	Heading     string `json:"heading,omitzero"`
+	Description string `json:"description,omitzero"`
+	// Width is "sm", "md", "lg", "xl", "2xl", "3xl", "4xl", "5xl" or "full".
+	Width string `json:"width"`
+	// SlideOver opens the modal as a sheet from the side of the screen.
+	SlideOver bool `json:"slideOver,omitzero"`
+	// SubmitLabel is the submit button's label; "" means the modal only
+	// shows information and has no submit button.
+	SubmitLabel string `json:"submitLabel,omitzero"`
+	CancelLabel string `json:"cancelLabel"`
+	// ConfirmClose asks before closing the modal with unsaved input.
+	ConfirmClose bool `json:"confirmClose,omitzero"`
+	// Danger styles the submit button as destructive.
+	Danger bool `json:"danger,omitzero"`
 }
 
 // TableData is the data.tables.<id> prop: one page of rows and the state
@@ -743,6 +776,9 @@ type EvalRequest struct {
 	// "items.2.title".
 	Changed string         `json:"changed"`
 	State   map[string]any `json:"state"`
+	// Mounted names the action whose modal form the field is in, or is
+	// nil for the page's own form.
+	Mounted *ActionCall `json:"mounted,omitzero"`
 }
 
 // EvalResult is the response to an EvalRequest.
@@ -763,22 +799,86 @@ type StepRequest struct {
 	// Step is the step's node ID.
 	Step  string         `json:"step"`
 	State map[string]any `json:"state"`
+	// Mounted names the action whose modal form the wizard is in, or is
+	// nil for the page's own form.
+	Mounted *ActionCall `json:"mounted,omitzero"`
 }
 
-// ActionRun is the body the browser posts to /{panel}/-/actions/run.
-type ActionRun struct {
-	// Route, PageKey and Signature identify the page the action is on.
-	Route     string `json:"route"`
-	PageKey   string `json:"pageKey"`
-	Signature string `json:"signature"`
+// ActionCall names a mounted action: which action, on which records, and
+// the actions under it on the stack (ADR-007).
+type ActionCall struct {
 	// Action is the action's node ID, such as "table.main.record.delete".
+	// A nested action's ID is its parent's, a slash and its name, such as
+	// "table.main.record.edit/preview".
 	Action string `json:"action"`
 	// RecordKey is the key of the row the action runs on.
 	RecordKey string `json:"recordKey"`
 	// Selection is the records a bulk action runs on.
-	Selection *Selection     `json:"selection,omitzero"`
-	Data      map[string]any `json:"data"`
+	Selection *Selection `json:"selection,omitzero"`
+	// Stack holds the actions under a nested action, bottom first, with
+	// the state of their modal forms.
+	Stack []ActionFrame `json:"stack,omitzero"`
 }
+
+// ActionFrame is an action under a nested action, with its form's state.
+type ActionFrame struct {
+	Action string         `json:"action"`
+	Data   map[string]any `json:"data"`
+}
+
+// ActionRun is the body the browser posts to /{panel}/-/actions/run.
+type ActionRun struct {
+	// PageRef identifies the page the action is on.
+	PageRef    `json:",inline"`
+	ActionCall `json:",inline"`
+	// Data is the state of the action's modal form.
+	Data map[string]any `json:"data"`
+}
+
+// MountRequest is the body the browser posts to /{panel}/-/actions/mount
+// before it shows an action's modal form.
+type MountRequest struct {
+	PageRef    `json:",inline"`
+	ActionCall `json:",inline"`
+}
+
+// MountResult is the answer to a MountRequest: the modal's form and its
+// starting state.
+type MountResult struct {
+	// Schema is the form's schema ID, sent back in eval and step requests.
+	Schema string `json:"schema"`
+	// Operation is the form's operation, for conditions: "create", "edit",
+	// "view", or a custom action's name.
+	Operation string         `json:"operation"`
+	Form      []Node         `json:"form"`
+	Data      map[string]any `json:"data"`
+	// Patches render the components that depend on other fields once for
+	// each repeater item the form opens with, as FormProps.Patches does.
+	Patches []Node `json:"patches,omitzero"`
+	// Footer holds the actions the modal's footer offers, nested under
+	// this one.
+	Footer []Node `json:"footer"`
+}
+
+// ActionOutcome tells the browser what became of a run, in the flash. The
+// modal stays open unless the status is "success" or "cancelled".
+type ActionOutcome struct {
+	// Action is the action's node ID.
+	Action string        `json:"action"`
+	Status OutcomeStatus `json:"status"`
+	// CancelParents closes the modals under the action too.
+	CancelParents bool `json:"cancelParents,omitzero"`
+}
+
+// OutcomeStatus is how an action run ended.
+type OutcomeStatus string
+
+const (
+	OutcomeSuccess   OutcomeStatus = "success"
+	OutcomeHalted    OutcomeStatus = "halted"
+	OutcomeCancelled OutcomeStatus = "cancelled"
+	OutcomeFailed    OutcomeStatus = "failed"
+)
 
 // Selection is the records a bulk action runs on: the listed keys, or, when
 // All is set, every record the table's query matches except the listed

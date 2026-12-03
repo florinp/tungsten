@@ -52,5 +52,16 @@ export { useWizard } from './wizard.js';
 export { useUnsavedChanges } from './unsaved.js';
 export { useTable, useTableSelection, type TableHandle } from './table-hooks.js';
 export { TableFiltersProvider, useFilter, useLiveFormFilter, useTableFilters } from './table-filters.js';
-export { useRunAction, type RunActionOptions } from './actions.js';
+export { ActionStackProvider, useActionForm, useActions, useActionStack, useRunAction, type RunActionOptions } from './actions.js';
+export {
+  ActionStack,
+  actionCall,
+  deepLinkIn,
+  findAction,
+  outcomeIn,
+  remainingAfter,
+  withDeepLink,
+  type ActionEntry,
+  type NewEntry,
+} from './action-stack.js';
 export { FLASH_KEY, notificationsIn, useNotifications } from './notifications.js';

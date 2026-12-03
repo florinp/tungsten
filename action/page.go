@@ -2,18 +2,22 @@ package action
 
 import (
 	"fmt"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/florinp/tungsten/notify"
+	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
 
-// Action is an action with no record, such as a button above a table.
+// Action is an action with no record of its own, such as a button above a
+// table, in a page's header or in a form.
 type Action struct {
 	ActionBase[*Action]
-	builtin   builtin
 	url       string
 	visible   func(c Context) bool
 	authorize func(c Context) error
+	fill      func(c Context) (schema.State, error)
 	handle    func(c Context) error
 }
 
@@ -47,6 +51,15 @@ func (a *Action) Authorize(fn func(c Context) error) *Action {
 	return a
 }
 
+// FillUsing sets the modal form's starting state, on top of its fields'
+// defaults. It runs on the server when the modal opens; a nested action
+// can read its parent's state there, as c.Parent.Data.
+func (a *Action) FillUsing(fn func(c Context) (schema.State, error)) *Action {
+	a.fill = fn
+
+	return a
+}
+
 // Handle sets the code the action runs.
 func (a *Action) Handle(fn func(c Context) error) *Action {
 	a.handle = fn
@@ -54,52 +67,103 @@ func (a *Action) Handle(fn func(c Context) error) *Action {
 	return a
 }
 
-// Node renders the action's button as a child of parent, and reports false
-// when the action is hidden from the user or the user may not run it.
-func (a *Action) Node(c Context, parent string, env PageEnv) (wire.Node, bool) {
+// Node renders the action's button with ID id, and reports false when the
+// action is hidden from the user or the user may not run it. env may be
+// nil outside resources, where built-ins are not available.
+func (a *Action) Node(c Context, id string, env PageEnv) (wire.Node, bool) {
 	if a.allowed(c, env) != nil {
 		return wire.Node{}, false
 	}
-	if a.links() {
-		node := a.node(parent, "url")
+	if a.links(env) {
+		node := a.node(id, "url", false)
 		props := node.Props.(wire.ActionProps)
 		props.URL = a.link(env)
+		if a.builtin == create && a.label == "" {
+			props.Label = "New " + lowerFirst(env.Label())
+		}
 		node.Props = props
 		return node, true
 	}
+	node := a.node(id, "run", a.opensModal(env))
+	if a.builtin == create {
+		props := node.Props.(wire.ActionProps)
+		if a.label == "" {
+			props.Label = "New " + lowerFirst(env.Label())
+		}
+		if a.modalHeading == "" {
+			props.Modal.Heading = "Create " + lowerFirst(env.Label())
+		}
+		if a.modalSubmitLabel == "" {
+			props.Modal.SubmitLabel = "Create"
+		}
+		node.Props = props
+	}
 
-	return a.node(parent, "run"), true
+	return node, true
 }
 
-// Run checks again that the action is visible and allowed, then runs it and
-// returns the notification to show. A visibility or authorization failure
-// is returned as an error whose status is 403.
-func (a *Action) Run(c Context, env PageEnv) (notify.Notification, error) {
-	if a.links() {
-		return notify.Notification{}, ErrNotRunnable
+// Allowed checks again that the action is visible and allowed. A failure is
+// an error whose status is 403.
+func (a *Action) Allowed(c Context, env PageEnv) error { return a.allowed(c, env) }
+
+// Fill returns the modal form's starting state: defaults, with what
+// FillUsing returns on top.
+func (a *Action) Fill(c Context, env PageEnv, defaults schema.State) (schema.State, error) {
+	state := defaults
+	if a.builtin == create {
+		var err error
+		if state, err = env.Defaults(c); err != nil {
+			return nil, err
+		}
 	}
-	if err := a.allowed(c, env); err != nil {
-		return notify.Notification{}, err
-	}
-	if a.handle != nil {
-		if err := a.handle(c); err != nil {
-			return notify.Notification{}, err
+	if a.fill != nil {
+		more, err := a.fill(c)
+		if err != nil {
+			return nil, err
+		}
+		for key, value := range more {
+			state[key] = value
 		}
 	}
 
-	return a.notification(c, notify.Success("Done")), nil
+	return state, nil
+}
+
+// Run runs the action and returns the notification to show. Call Allowed
+// first. c.Data holds the validated modal state.
+func (a *Action) Run(c Context, env PageEnv) (notify.Notification, error) {
+	if a.links(env) || ViewOnly(a) {
+		return notify.Notification{}, ErrNotRunnable
+	}
+
+	fallback := notify.Success("Done")
+	var err error
+	switch {
+	case a.handle != nil:
+		err = a.handle(c)
+	case a.builtin == create:
+		err = env.Create(c, c.Data)
+		fallback = notify.Success("Created")
+	}
+	if err != nil {
+		return notify.Notification{}, err
+	}
+
+	return a.notification(c, fallback), nil
 }
 
 // Check reports an action that neither links anywhere nor runs anything.
 func (a *Action) Check() error {
-	if !a.links() && a.handle == nil {
-		return fmt.Errorf("header action %q has neither a URL nor Handle", a.Name())
+	if a.builtin == custom && a.url == "" && a.handle == nil && !a.viewOnly {
+		return fmt.Errorf("action %q has neither a URL nor Handle", a.Name())
 	}
 
 	return nil
 }
 
-func (a *Action) links() bool { return a.builtin == create || a.url != "" }
+func (a *Action) links(env PageEnv) bool {
+	return a.builtin == create && !a.opensModal(env) || a.url != ""
+}
 
 func (a *Action) link(env PageEnv) string {
 	if a.builtin == create {
@@ -114,6 +178,9 @@ func (a *Action) allowed(c Context, env PageEnv) error {
 		return ErrHidden
 	}
 	if a.builtin == create {
+		if env == nil {
+			return ErrHidden
+		}
 		if err := env.CanCreate(c); err != nil {
 			return err
 		}
@@ -123,4 +190,13 @@ func (a *Action) allowed(c Context, env PageEnv) error {
 	}
 
 	return nil
+}
+
+func lowerFirst(s string) string {
+	if s == "" {
+		return s
+	}
+	r, size := utf8.DecodeRuneInString(s)
+
+	return string(unicode.ToLower(r)) + s[size:]
 }

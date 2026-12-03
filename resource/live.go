@@ -14,7 +14,7 @@ import (
 // opening it would, and evaluates the form with the browser's state.
 // Nothing is saved.
 func (r *Resource[T]) Eval(req *web.Request, ev wire.EvalRequest) *web.Response {
-	form, sc, res := r.livePage(req, ev.PageRef, ev.Schema, ev.State)
+	form, sc, res := r.liveForm(req, ev.PageRef, ev.Mounted, ev.Schema, ev.State)
 	if res != nil {
 		return res
 	}
@@ -29,7 +29,7 @@ func (r *Resource[T]) Eval(req *web.Request, ev wire.EvalRequest) *web.Response 
 // ValidateStep validates the fields of one wizard step with the browser's
 // state: 204 when they are valid, 422 with their errors when not.
 func (r *Resource[T]) ValidateStep(req *web.Request, st wire.StepRequest) *web.Response {
-	form, sc, res := r.livePage(req, st.PageRef, st.Schema, st.State)
+	form, sc, res := r.liveForm(req, st.PageRef, st.Mounted, st.Schema, st.State)
 	if res != nil {
 		return res
 	}
@@ -52,6 +52,25 @@ func (r *Resource[T]) ValidateStep(req *web.Request, st wire.StepRequest) *web.R
 	}
 
 	return web.NoContent()
+}
+
+// liveForm returns the form a live request is for: the modal form of the
+// mounted action, resolved and authorized as running it would be, or the
+// form of the page.
+func (r *Resource[T]) liveForm(req *web.Request, ref wire.PageRef, mounted *wire.ActionCall, schemaID string, state map[string]any) (*schema.Schema, schema.Context, *web.Response) {
+	if mounted == nil {
+		return r.livePage(req, ref, schemaID, state)
+	}
+	s, err := r.resolve(req, ref, *mounted, state)
+	if err != nil {
+		return nil, schema.Context{}, web.Fail(err)
+	}
+	form, sc, ok := r.modal(s, *s.top(), state)
+	if !ok || form.ID() != schemaID {
+		return nil, sc, web.Fail(errUnknownAction)
+	}
+
+	return form, sc, nil
 }
 
 // livePage authorizes a live request from the create or edit page named in

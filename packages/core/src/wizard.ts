@@ -38,6 +38,7 @@ export function useWizard(node: Node) {
         schema: ctx.schema,
         step: step.id,
         state: ctx.state(),
+        ...(ctx.mounted ? { mounted: ctx.mounted() } : {}),
       };
       const res = await postJSON<{ errors?: Record<string, string[] | string> }>(`${shared.panel.path}/-/validate-step`, body);
       const paths = fieldPaths(step.children);

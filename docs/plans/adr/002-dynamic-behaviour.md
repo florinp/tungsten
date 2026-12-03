@@ -155,3 +155,7 @@ Built as decided, with these details:
 - **Repeater items.** Items share one template, so node IDs inside them are template IDs, such as `form.links.*.icon`. A patch for a node inside an item carries the item's concrete path in `scope` and replaces the node in that item only. The form's `patches` prop carries the same kind of per-item renders for the items the form opens with, so a dependent select in each item starts with its own options.
 - **Triggers.** `Live()` sends on change, `Live(form.OnBlur())` once per blur when the value changed, and `Live(form.Debounce(d))` after a pause. A field that another component depends on becomes live on change. The browser drops stale answers, and does not overwrite a field the user edited after the request was sent.
 - **Known limits.** Item patches are keyed by item position; the repeater renumbers them when items move, are cloned or are deleted. An item added in the browser shows the template's render until one of its dependencies changes. A field made live only because another component depends on it sends one request per change, which is a lot while typing in a text input. Such a field can set `Live(form.OnBlur())` itself.
+
+## Milestone 4 note (2026-12-03)
+
+A form inside an action modal sends `mounted: ActionCall` with its eval and step requests, and the schema ID from its mount (`action` or `form`). The server re-resolves and re-authorizes the action stack before evaluating (ADR-007, "Milestone 4 result").

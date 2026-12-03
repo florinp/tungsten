@@ -308,3 +308,8 @@ Hook behaviour is asserted with the database assertions (https://laravel.com/go/
 3. **Default redirect after create: edit, view or list?** Recommended: edit if it exists, as in Filament, configurable per panel with `panel.CreateRedirect(resource.ToList)`.
 4. **Database transactions on by default?** Recommended: yes. Filament makes them opt-in, but a Go app has no reason to pay for partial writes.
 5. **Should `Manage[T, R]` infer `T` from the owning resource?** Recommended: not in v1. A generic method on `*Resource[T]` cannot be called from inside `Relations()` without access to the resource value. Revisit if a `Relations(r *resource.Relations[T])` shape reads better in Milestone 6.
+
+## Milestone 4 result (2026-12-03)
+
+- **Simple resources.** `Config.Simple = true` registers the list page only. The create, store, edit and update routes do not exist (404). `CreateAction`, `EditAction` and `ViewAction` open modals that use the resource's form, rules and abilities. A modal create goes back to the list (open question 3 applies to page creates only).
+- **Header actions.** `WithHeaderActions[T]` replaces the defaults: Create on the list page, and Delete on the edit page. View is not a default, because the view page arrives with infolists (M7). Record actions are allowed on the edit page only, and a startup check rejects duplicate names. Header actions run in a transaction (open question 4), as every action does.

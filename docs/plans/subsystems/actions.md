@@ -13,10 +13,10 @@ An **action** is a button or link that may open a modal (confirmation, form or s
 | URL actions, opt-in deep links (`?action=`) | v1 | ADR-007 |
 | `Halt`, `Cancel`, `CancelParents` | v1 | ADR-007 |
 | `Replace` (chaining to another action) | later | 00 |
-| Wizard modals (`Steps`) and the `validate-step` endpoint | later | 00. The endpoint is reserved in ADR-011 |
+| Wizard modals (`layout.Wizard` in an action schema) and the `validate-step` endpoint | v1 (M4) | The M2 endpoint serves them |
 | Queued bulk actions (`Queued()`) | later | Completion needs database notifications (ADR-014) |
 | Import and export | later | ADR-007, ADR-014 |
-| Replicate; ForceDelete/Restore | later | 00; soft deletes are not in the ORM (ADR-006 §6) |
+| Replicate; ForceDelete/Restore | later | 00; soft deletes are not in the ORM (ADR-006 §6). ForceDelete and Restore exist as placeholders that fail the startup check |
 | Keyboard shortcuts (`KeyBindings`) | later | Nice to have |
 | `actionJs()` (client JS string) | dropped | Use a custom React component |
 | Livewire event dispatch from actions | dropped | `c.Redirect`, notifications and Inertia reloads cover it |
@@ -314,3 +314,26 @@ Header and bulk actions run on the M1 path: `POST /-/actions/run` as an Inertia 
 - **Startup check.** A bulk action other than delete needs `Handle`, and a header action needs `URL` or `Handle`.
 - A bulk action runs in one transaction. `DeselectAfter` (the default) clears the browser's selection after success; `KeepSelection()` keeps it.
 
+
+## Milestone 4 result (2026-12-03)
+
+Modal forms, slide-overs, the nested stack, wizards in modals, page header actions and schema-component actions are built. The protocol as built is in ADR-007, "Milestone 4 result". The status table changes: wizard modals are v1 (the M2 `/-/validate-step` serves them); ForceDelete and Restore exist as placeholders that fail the startup check until soft deletes exist.
+
+- **Go API.** Every action kind shares these builders:
+  - `Schema(...)` opens a modal form;
+  - `Modal(width)` and `SlideOver()` set its form (`action.Small` to `action.Full`; slide-overs default to `Medium`, dialogs to `Large`);
+  - `ModalHeading`, `ModalDescription`, `ModalSubmitLabel`, `ModalCancelLabel` and `ConfirmClose()`;
+  - `ViewOnly()` gives a modal with no submit button that never runs;
+  - `ModalFooterActions(...)` (nested actions; `*action.Action` or record actions, with unique names);
+  - `RateLimit(perMinute)`, `DeepLinkable()`, `SuccessNotification`, `FailureNotification` and `SuccessRedirect`.
+  - `FillUsing` fills the modal on mount. `action.Context` gained `Parent`, `Record`, `Redirect`, `CancelParents`, `Halt(opts...)` and `Cancel()`.
+- **Built-ins.**
+  - `CreateAction` links to the create page, or opens a modal on a simple resource.
+  - `EditAction` links, or opens a modal with `Modal()` or `SlideOver()` (always on a simple resource). It saves through the resource's form, rules and ability.
+  - `ViewAction` opens the resource form, disabled, in a view-only modal. **M7 must replace this with the infolist.**
+  - `DeleteAction` confirms. On the record's edit page it then goes to the list.
+  - `ForceDeleteAction` and `RestoreAction` are placeholders.
+- **Header actions.** A resource may implement `WithHeaderActions[T]`. The defaults are Create on the list page and Delete on the edit page (there is no view page yet).
+- **Schema actions.** `layout.Actions(as...)` places actions in a form, with `Alignment(layout.Start|Center|End|Between)`.
+- **Client.** `@tungsten-admin/core` has an `ActionStackProvider` in the admin layout, `useActions` (`open`, `run`, `close`, `isRunning`), `useActionStack` and `useActionForm`. The stack clears on a visit to another page. The registry item `actions` holds `ActionButton`, `ActionModals` (Dialog, Sheet and AlertDialog layers, a skeleton while mounting, an inline alert when mounting fails) and the `layout.actions` renderer. The table item depends on it.
+- **Testing.** `MountAction`, `SetActionData`, `CallAction`, `AssertActionHidden` and `AssertActionVisible` exist on list and form testers. A mounted action adds nested `MountAction`, `ValidateStep`, `AssertActionData`, `AssertHasActionErrors`, `AssertHasNoActionErrors`, `AssertPageErrors`, `AssertOutcome`, `AssertMounted`, `AssertNotified` and `AssertRedirectedTo` (`testing-helpers.md`).

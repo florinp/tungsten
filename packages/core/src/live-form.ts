@@ -1,5 +1,5 @@
 import type { State } from './paths.js';
-import type { EvalRequest, EvalResult, Node, PageRef } from './wire.gen.js';
+import type { ActionCall, EvalRequest, EvalResult, Node, PageRef } from './wire.gen.js';
 
 export interface LiveFormOptions {
   page: PageRef;
@@ -7,6 +7,8 @@ export interface LiveFormOptions {
   schema: string;
   /** state returns the form's state as the server reads it. */
   state(): State;
+  /** mounted names the action whose modal holds the form, if any. */
+  mounted?: () => ActionCall;
   /** request posts an eval request and returns the server's answer. */
   request(body: EvalRequest): Promise<EvalResult>;
   /** set writes a value the server computed, at a server state path. */
@@ -57,6 +59,7 @@ export class LiveForm {
         schema: this.options.schema,
         changed: path,
         state: this.options.state(),
+        ...(this.options.mounted ? { mounted: this.options.mounted() } : {}),
       });
       if (seq < this.applied) return;
       this.applied = seq;

@@ -1,4 +1,5 @@
 import type { AnyComponent } from '@tungsten-admin/core';
+import { ActionsLayout } from '@/components/tungsten/actions/actions-layout';
 import { CheckboxField } from '@/components/tungsten/fields/checkbox';
 import { CheckboxListField } from '@/components/tungsten/fields/checkbox-list';
 import { ColorPickerField } from '@/components/tungsten/fields/color-picker';
@@ -37,6 +38,7 @@ export const renderers: Record<string, AnyComponent> = {
   'layout.tab': TabLayout,
   'layout.wizard': WizardLayout,
   'layout.step': StepLayout,
+  'layout.actions': ActionsLayout,
   'field.text-input': TextInputField,
   'field.textarea': TextareaField,
   'field.select': SelectField,

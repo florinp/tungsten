@@ -133,6 +133,7 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 		r.Register(host[U]{p}, group)
 	}
 	group.Post("/-/actions/run", p.runAction).Name("internal.actions.run")
+	group.Post("/-/actions/mount", p.mountAction).Name("internal.actions.mount")
 	// Live fields post as the user types: allow a busy form, refuse a flood.
 	live := group.Middleware(middleware.Throttle{Limit: rate.PerMinute(600), Bucket: "tungsten.live"})
 	live.Post("/-/eval", p.eval).Name("internal.eval")
@@ -162,12 +163,28 @@ func (p *Panel[U]) runAction(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	res, ok := p.verified(r, wire.PageRef{Route: run.Route, PageKey: run.PageKey, Signature: run.Signature})
+	res, ok := p.verified(r, run.PageRef)
 	if !ok {
 		return web.Fail(errForbidden)
 	}
 
 	return res.RunAction(r, run)
+}
+
+// mountAction handles POST /{panel}/-/actions/mount, sent before an
+// action's modal form shows. Like a run, it is bound to the signed page it
+// comes from, and the resource authorizes the action again.
+func (p *Panel[U]) mountAction(r *web.Request) *web.Response {
+	m, err := r.Bind[wire.MountRequest]()
+	if err != nil {
+		return web.Fail(err)
+	}
+	res, ok := p.verified(r, m.PageRef)
+	if !ok {
+		return web.Fail(errForbidden)
+	}
+
+	return res.MountAction(r, m)
 }
 
 // eval handles POST /{panel}/-/eval, a live field's change (ADR-002). Like
@@ -256,6 +273,9 @@ func (h host[U]) Sign(ctx context.Context, route, recordKey string, op schema.Op
 	return h.p.sign(ctx, route, recordKey, op)
 }
 func (h host[U]) BulkLimit() int { return h.p.bulkLimit }
+func (h host[U]) UserKey(ctx context.Context) string {
+	return userKey[U](ctx)
+}
 
 // authenticate sends guests to the login route. Requests that expect JSON
 // get 401.

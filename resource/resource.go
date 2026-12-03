@@ -12,6 +12,7 @@ import (
 
 	"go.laravel.com/model"
 
+	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/data"
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/schema"
@@ -41,6 +42,14 @@ type Authorizer[T any] interface {
 // a record by key for pages and actions.
 type Scoper[T any] interface {
 	Query(c context.Context, q *model.Builder[T]) *model.Builder[T]
+}
+
+// WithHeaderActions sets the actions in each page's header, replacing the
+// defaults: Create on the list page, Delete on the edit page and none on
+// the create page. Record actions are allowed on the edit page only, where
+// they act on the page's record. Their IDs are "page.<name>".
+type WithHeaderActions[T any] interface {
+	HeaderActions(page PageKind, a *action.Factory[T]) []action.Any
 }
 
 // Ability is an operation a user may be allowed to do (ADR-010).
@@ -87,6 +96,9 @@ type Config struct {
 	// "title". The default titles records by key, as "#42".
 	RecordTitle string
 	Navigation  Nav
+	// Simple resources have a list page only: records are created, edited
+	// and viewed in modals over it.
+	Simple bool
 }
 
 // Nav places the resource in the panel's navigation.
@@ -173,6 +185,36 @@ func (r *Resource[T]) Check() error {
 	if err := r.table().Check(fields); err != nil {
 		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
 	}
+	for _, kind := range []PageKind{ListPage, CreatePage, EditPage} {
+		names := map[string]bool{}
+		for _, a := range r.headerActions(kind) {
+			switch a.(type) {
+			case *action.Action:
+			case *action.RecordAction[T]:
+				if kind != EditPage {
+					errs = append(errs, fmt.Errorf("resource %s: header action %q of the %s page acts on a record, which only the edit page has", r.config.Slug, a.Name(), kind))
+				}
+			default:
+				errs = append(errs, fmt.Errorf("resource %s: header action %q of the %s page must be an *action.Action or an *action.RecordAction[%s]", r.config.Slug, a.Name(), kind, fields.Type()))
+			}
+			if names[a.Name()] {
+				errs = append(errs, fmt.Errorf("resource %s: the %s page has two header actions named %q", r.config.Slug, kind, a.Name()))
+			}
+			names[a.Name()] = true
+			if err := action.Check(a); err != nil {
+				errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
+			}
+		}
+	}
+	form.Walk(schema.Context{Context: context.Background(), State: schema.State{}}, func(p schema.Placed) {
+		if h, ok := p.Component.(action.Holder); ok {
+			for _, a := range h.HeldActions() {
+				if err := action.Check(a); err != nil {
+					errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
+				}
+			}
+		}
+	})
 
 	return errors.Join(errs...)
 }
@@ -185,6 +227,22 @@ func (r *Resource[T]) form() *schema.Schema {
 
 func (r *Resource[T]) table() *table.Table[T] {
 	return r.def.Table(table.New[T]("main"))
+}
+
+// headerActions returns the actions in the header of a page of kind.
+func (r *Resource[T]) headerActions(kind PageKind) []action.Any {
+	f := &action.Factory[T]{}
+	if h, ok := r.def.(WithHeaderActions[T]); ok {
+		return h.HeaderActions(kind, f)
+	}
+	switch kind {
+	case ListPage:
+		return []action.Any{f.CreateAction()}
+	case EditPage:
+		return []action.Any{f.DeleteAction().ModalHeading("Delete " + lowerFirst(r.config.Label))}
+	}
+
+	return nil
 }
 
 // can asks the definition's Authorizer, if any, whether the user may do a.

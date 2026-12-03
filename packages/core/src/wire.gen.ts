@@ -184,6 +184,8 @@ export type Status = "success" | "info" | "warning" | "danger";
 /** Flash is the panel's flashed data, sent as the "tungsten" flash key. */
 export interface Flash {
   notifications: Notification[];
+  /** Action is the outcome of the action run that redirected here. */
+  action?: ActionOutcome | null;
 }
 
 /**
@@ -274,6 +276,15 @@ export interface StepProps {
   description?: string;
   icon?: string;
   columns: Grid;
+}
+
+/**
+ * ActionsProps are the props of a "layout.actions" node: a row of actions
+ * inside a schema. Its children are the action nodes.
+ */
+export interface ActionsProps {
+  /** Alignment is "start", "center", "end" or "between". */
+  alignment: string;
 }
 
 /**
@@ -672,6 +683,36 @@ export interface ActionProps {
   modalSubmitLabel?: string;
   /** DeselectAfter clears a bulk action's selection when it succeeds. */
   deselectAfter?: boolean;
+  /**
+   * Modal is set when the action opens a modal form. The browser asks
+   * /-/actions/mount for the form before showing it.
+   */
+  modal?: ActionModal | null;
+  /**
+   * DeepLinkable actions open from ?action=<id>&record=<key> on page
+   * load. A deep link only opens the modal; it never runs the action.
+   */
+  deepLinkable?: boolean;
+}
+
+/** ActionModal describes an action's modal. */
+export interface ActionModal {
+  heading?: string;
+  description?: string;
+  /** Width is "sm", "md", "lg", "xl", "2xl", "3xl", "4xl", "5xl" or "full". */
+  width: string;
+  /** SlideOver opens the modal as a sheet from the side of the screen. */
+  slideOver?: boolean;
+  /**
+   * SubmitLabel is the submit button's label; "" means the modal only
+   * shows information and has no submit button.
+   */
+  submitLabel?: string;
+  cancelLabel: string;
+  /** ConfirmClose asks before closing the modal with unsaved input. */
+  confirmClose?: boolean;
+  /** Danger styles the submit button as destructive. */
+  danger?: boolean;
 }
 
 /**
@@ -795,6 +836,11 @@ export interface EvalRequest extends PageRef {
    */
   changed: string;
   state: Record<string, unknown>;
+  /**
+   * Mounted names the action whose modal form the field is in, or is
+   * nil for the page's own form.
+   */
+  mounted?: ActionCall | null;
 }
 
 /** EvalResult is the response to an EvalRequest. */
@@ -818,22 +864,94 @@ export interface StepRequest extends PageRef {
   /** Step is the step's node ID. */
   step: string;
   state: Record<string, unknown>;
+  /**
+   * Mounted names the action whose modal form the wizard is in, or is
+   * nil for the page's own form.
+   */
+  mounted?: ActionCall | null;
 }
 
-/** ActionRun is the body the browser posts to /{panel}/-/actions/run. */
-export interface ActionRun {
-  /** Route, PageKey and Signature identify the page the action is on. */
-  route: string;
-  pageKey: string;
-  signature: string;
-  /** Action is the action's node ID, such as "table.main.record.delete". */
+/**
+ * ActionCall names a mounted action: which action, on which records, and
+ * the actions under it on the stack (ADR-007).
+ */
+export interface ActionCall {
+  /**
+   * Action is the action's node ID, such as "table.main.record.delete".
+   * A nested action's ID is its parent's, a slash and its name, such as
+   * "table.main.record.edit/preview".
+   */
   action: string;
   /** RecordKey is the key of the row the action runs on. */
   recordKey: string;
   /** Selection is the records a bulk action runs on. */
   selection?: Selection | null;
+  /**
+   * Stack holds the actions under a nested action, bottom first, with
+   * the state of their modal forms.
+   */
+  stack?: ActionFrame[];
+}
+
+/** ActionFrame is an action under a nested action, with its form's state. */
+export interface ActionFrame {
+  action: string;
   data: Record<string, unknown>;
 }
+
+/** ActionRun is the body the browser posts to /{panel}/-/actions/run. */
+export interface ActionRun extends PageRef, ActionCall {
+  /** Data is the state of the action's modal form. */
+  data: Record<string, unknown>;
+}
+
+/**
+ * MountRequest is the body the browser posts to /{panel}/-/actions/mount
+ * before it shows an action's modal form.
+ */
+export interface MountRequest extends PageRef, ActionCall {
+}
+
+/**
+ * MountResult is the answer to a MountRequest: the modal's form and its
+ * starting state.
+ */
+export interface MountResult {
+  /** Schema is the form's schema ID, sent back in eval and step requests. */
+  schema: string;
+  /**
+   * Operation is the form's operation, for conditions: "create", "edit",
+   * "view", or a custom action's name.
+   */
+  operation: string;
+  form: Node[];
+  data: Record<string, unknown>;
+  /**
+   * Patches render the components that depend on other fields once for
+   * each repeater item the form opens with, as FormProps.Patches does.
+   */
+  patches?: Node[];
+  /**
+   * Footer holds the actions the modal's footer offers, nested under
+   * this one.
+   */
+  footer: Node[];
+}
+
+/**
+ * ActionOutcome tells the browser what became of a run, in the flash. The
+ * modal stays open unless the status is "success" or "cancelled".
+ */
+export interface ActionOutcome {
+  /** Action is the action's node ID. */
+  action: string;
+  status: OutcomeStatus;
+  /** CancelParents closes the modals under the action too. */
+  cancelParents?: boolean;
+}
+
+/** OutcomeStatus is how an action run ended. */
+export type OutcomeStatus = "success" | "halted" | "cancelled" | "failed";
 
 /**
  * Selection is the records a bulk action runs on: the listed keys, or, when

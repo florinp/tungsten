@@ -40,7 +40,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Icon } from '@/components/tungsten/lib/icons';
 import { checkedProps, indeterminateProps, selectRoot, slot, tabsProps } from '@/components/tungsten/lib/slot';
-import { ActionButton } from '@/components/tungsten/table/action-button';
+import { ActionButton } from '@/components/tungsten/actions/action-button';
 import { RecordActions } from '@/components/tungsten/table/record-actions';
 import { cn } from '@/lib/utils';
 
@@ -113,7 +113,7 @@ export function DataTable({ node }: { node: Node }) {
         {headerActions.length > 0 && (
           <div className="ml-auto flex items-center gap-2">
             {headerActions.map((action) => (
-              <ActionButton key={action.id} action={action} variant="outline" />
+              <ActionButton key={action.id} action={action} variant="outline" options={{ only: reload }} />
             ))}
           </div>
         )}

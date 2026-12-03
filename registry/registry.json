@@ -218,6 +218,38 @@
       ]
     },
     {
+      "name": "actions",
+      "type": "registry:component",
+      "title": "Tungsten actions and modals",
+      "registryDependencies": [
+        "button",
+        "alert",
+        "alert-dialog",
+        "dialog",
+        "sheet",
+        "skeleton",
+        "@tungsten/lib",
+        "@tungsten/form"
+      ],
+      "files": [
+        {
+          "path": "src/actions/action-button.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/actions/action-button.tsx"
+        },
+        {
+          "path": "src/actions/modals.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/actions/modals.tsx"
+        },
+        {
+          "path": "src/actions/actions-layout.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/actions/actions-layout.tsx"
+        }
+      ]
+    },
+    {
       "name": "table",
       "type": "registry:component",
       "title": "Tungsten table",
@@ -226,7 +258,6 @@
         "pagination",
         "select",
         "button",
-        "alert-dialog",
         "badge",
         "checkbox",
         "dropdown-menu",
@@ -237,7 +268,8 @@
         "popover",
         "tabs",
         "tooltip",
-        "@tungsten/lib"
+        "@tungsten/lib",
+        "@tungsten/actions"
       ],
       "files": [
         {
@@ -249,11 +281,6 @@
           "path": "src/table/record-actions.tsx",
           "type": "registry:component",
           "target": "@components/tungsten/table/record-actions.tsx"
-        },
-        {
-          "path": "src/table/action-button.tsx",
-          "type": "registry:component",
-          "target": "@components/tungsten/table/action-button.tsx"
         },
         {
           "path": "src/table/cells.tsx",
@@ -296,13 +323,13 @@
       "type": "registry:component",
       "title": "Tungsten page renderer",
       "registryDependencies": [
-        "button",
         "@tungsten/shell",
         "@tungsten/form",
         "@tungsten/table",
         "@tungsten/fields",
         "@tungsten/layouts",
-        "@tungsten/lib"
+        "@tungsten/lib",
+        "@tungsten/actions"
       ],
       "files": [
         {

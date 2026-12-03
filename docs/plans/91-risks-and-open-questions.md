@@ -40,7 +40,7 @@ Each row names the document that relies on it and the milestone or spike that se
 | U8 | Password reset: whether a missing `password.reset` route fails at startup or at send time (src: auth/passwords.go:90 calls `urls.Route` at send time). | ADR-010 | M5 |
 | U9 | Behaviour of `model.Update` with an unknown column key when the model has no `Updating` hook (research/laravel-go.md Part C). We only pass field-map columns, so this is defensive. | ADR-006 | M1 test |
 | U10 | Whether Laravel for Go breaks its API in 0.x minor releases (no policy found). | ADR-013, R1 | ongoing |
-| U11 | Nested dialogs (a Dialog inside a Dialog, an AlertDialog inside a Sheet) behave correctly in Base UI and React Aria, as they do in Radix. | ADR-007 | M4 |
+| U11 | Nested dialogs (a Dialog inside a Dialog, an AlertDialog inside a Sheet) behave correctly in Base UI and React Aria, as they do in Radix. | ADR-007 | M4: holds in Base UI (ADR-007, "Milestone 4 result"); React Aria untested |
 | U12 | `import.meta.glob` into `node_modules` (only matters for the rejected options). | ADR-003, ADR-011 | not needed |
 | U13 | A Go TOTP library's maintenance state in 2026 (`github.com/pquerna/otp` is the candidate). | ADR-010 Part 3 | M11 |
 | U14 | Go image-processing library choice for crop and resize. | ADR-015 | after v1 |

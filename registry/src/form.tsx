@@ -24,7 +24,8 @@ import {
 import { Button } from '@/components/ui/button';
 import { linkSlot } from '@/components/tungsten/lib/slot';
 
-const FormChrome = createContext({ submitLabel: 'Save', processing: false });
+/** FormChrome gives a wizard its form's submit label and state. */
+export const FormChrome = createContext({ submitLabel: 'Save', processing: false });
 
 /** useFormChrome returns the surrounding form's submit label and state, for wizards. */
 export function useFormChrome() {

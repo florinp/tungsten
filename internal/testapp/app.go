@@ -2,6 +2,7 @@ package testapp
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"time"
 
@@ -60,7 +61,7 @@ func Panel() *panel.Panel[User] {
 			}
 			return nil
 		}).
-		Resources(resource.New[Post](PostResource{}), resource.New[Event](EventResource{}))
+		Resources(resource.New[Post](PostResource{}), resource.New[Event](EventResource{}), resource.New[Category](CategoryResource{}))
 }
 
 // PostResource is the posts resource.
@@ -93,6 +94,15 @@ func (PostResource) Form(s *schema.Schema) *schema.Schema {
 			form.Textarea("body").Rows(6).ColumnSpanFull(),
 			form.Toggle("featured"),
 		),
+		// Actions placed in the form; only saved posts can be retitled.
+		layout.Actions(
+			action.New("retitle").
+				VisibleUsing(func(c action.Context) bool { return c.Record != nil }).
+				Schema(form.TextInput("new_title").Required()).
+				Handle(func(c action.Context) error {
+					return model.Update(c, c.Record.(*Post), db.Values{"title": c.Data.String("new_title")})
+				}),
+		).Alignment(layout.End),
 		layout.Tabs(
 			layout.Tab("Links").Schema(
 				form.Repeater("links").Schema(
@@ -168,7 +178,24 @@ func (PostResource) Table(t *table.Table[Post]) *table.Table[Post] {
 		).
 		DefaultSort("-created_at").
 		PersistInSession().
-		RecordActions(t.EditAction(), t.DeleteAction()).
+		RecordActions(t.EditAction(), t.DeleteAction(), revise(t), check(t),
+			t.Action("change_status").SlideOver().DeepLinkable().
+				Schema(
+					form.Select("status").Options(
+						form.Option{Value: "draft", Label: "Draft"},
+						form.Option{Value: "published", Label: "Published"},
+					).Required(),
+					form.Textarea("reason").Required().MinLength(5),
+				).
+				FillUsing(func(_ action.Context, p *Post) (schema.State, error) {
+					return schema.State{"status": p.Status}, nil
+				}).
+				VisibleUsing(func(p Post) bool { return p.Status != "published" }).
+				Handle(func(c action.Context, p *Post) error {
+					return model.Update(c, p, db.Values{"status": c.Data.String("status")})
+				}).
+				SuccessNotification(notify.Success("Status changed")),
+		).
 		HeaderActions(
 			action.New("feature_drafts").RequiresConfirmation().
 				Handle(func(c action.Context) error {
@@ -186,6 +213,100 @@ func (PostResource) Table(t *table.Table[Post]) *table.Table[Post] {
 			t.DeleteBulkAction().AuthorizeEach(),
 			t.BulkAction("feature").Handle(feature).Chunked(2),
 		)
+}
+
+// revise edits a post's title and body in a modal. Its footer offers a
+// preview of the unsaved text, which reads the modal's state as its
+// parent's, and a "publish now" that closes both modals.
+func revise(t *table.Table[Post]) *action.RecordAction[Post] {
+	return t.Action("revise").
+		Schema(form.TextInput("title").Required(), form.Textarea("body")).
+		FillUsing(func(_ action.Context, p *Post) (schema.State, error) {
+			return schema.State{"title": p.Title, "body": p.Body}, nil
+		}).
+		ModalFooterActions(
+			action.New("preview").ViewOnly().
+				Schema(form.Text("heading").ContentUsing(func(c schema.Context) (string, error) {
+					return c.State.String("heading"), nil
+				})).
+				FillUsing(func(c action.Context) (schema.State, error) {
+					return schema.State{"heading": strings.ToUpper(c.Parent.Data.String("title"))}, nil
+				}),
+			t.Action("publish_now").RequiresConfirmation().
+				Handle(func(c action.Context, p *Post) error {
+					c.CancelParents()
+					return model.Update(c, p, db.Values{"status": "published", "title": c.Parent.Data.String("title")})
+				}),
+			t.Action("never").VisibleUsing(func(Post) bool { return false }).
+				Handle(func(action.Context, *Post) error { return nil }),
+		).
+		Handle(func(c action.Context, p *Post) error {
+			return model.Update(c, p, db.Values{"title": c.Data.String("title"), "body": c.Data.String("body")})
+		}).
+		SuccessNotification(notify.Success("Revised"))
+}
+
+// check runs a control-flow path chosen by its "code" field, to test Halt,
+// Cancel, failures and redirects.
+func check(t *table.Table[Post]) *action.RecordAction[Post] {
+	return t.Action("check").
+		Schema(form.TextInput("code")).
+		FailureNotification(notify.Danger("Check failed")).
+		Handle(func(c action.Context, p *Post) error {
+			if err := model.Update(c, p, db.Values{"title": "Checked"}); err != nil {
+				return err
+			}
+			switch c.Data.String("code") {
+			case "halt":
+				c.Notify(notify.Warning("Halted"))
+				return c.Halt()
+			case "commit":
+				return c.Halt(action.Commit)
+			case "cancel":
+				return c.Cancel()
+			case "fail":
+				return errors.New("check: boom")
+			case "redirect":
+				c.Redirect("/admin/events")
+			}
+			return nil
+		})
+}
+
+// HeaderActions adds an announcement to the list page and a feature button
+// to the edit page, beside the default Create and Delete.
+func (PostResource) HeaderActions(page resource.PageKind, a *action.Factory[Post]) []action.Any {
+	switch page {
+	case resource.ListPage:
+		return []action.Any{
+			a.CreateAction(),
+			a.PageAction("announce").RateLimit(2).
+				Schema(form.TextInput("message").Required()).
+				Handle(func(c action.Context) error {
+					c.Notify(notify.Success("Announced: " + c.Data.String("message")))
+					return nil
+				}),
+		}
+	case resource.EditPage:
+		return []action.Any{
+			a.DeleteAction(),
+			a.Action("feature").RequiresConfirmation().
+				VisibleUsing(func(p Post) bool { return !p.Featured }).
+				Handle(func(c action.Context, p *Post) error {
+					return model.Update(c, p, db.Values{"featured": true})
+				}),
+			a.Action("note").
+				Schema(form.Textarea("note").Required()).
+				Handle(func(c action.Context, p *Post) error {
+					c.Notify(notify.Success("Noted: " + c.Data.String("note")))
+					return nil
+				}),
+			a.PageAction("never").VisibleUsing(func(action.Context) bool { return false }).
+				Handle(func(action.Context) error { return nil }),
+		}
+	}
+
+	return nil
 }
 
 func feature(c action.Context, posts []Post) error {
@@ -239,7 +360,53 @@ func (EventResource) Form(s *schema.Schema) *schema.Schema {
 func (EventResource) Table(t *table.Table[Event]) *table.Table[Event] {
 	return t.
 		Columns(t.Text("name").Sortable()).
+		HeaderActions(
+			// Plans an event through a wizard in a modal.
+			action.New("plan").
+				Schema(layout.Wizard(
+					layout.Step("Details").Schema(form.TextInput("name").Required()),
+					layout.Step("Schedule").Schema(
+						form.DateTimePicker("starts_at").Required(),
+						form.DateTimePicker("ends_at").Required().After("starts_at"),
+					),
+				)).
+				Handle(func(c action.Context) error {
+					starts, _ := c.Data.Time("starts_at")
+					ends, _ := c.Data.Time("ends_at")
+					return model.Create(c, &Event{Name: c.Data.String("name"), StartsAt: starts, EndsAt: ends})
+				}),
+		).
 		Pagination(table.Simple).
 		Poll(5*time.Second).
 		EmptyState("No events", "Create an event to see it here.", icon.Calendar)
+}
+
+// CategoryResource is a simple resource: a list page, with create, edit
+// and view in modals.
+type CategoryResource struct{}
+
+func (CategoryResource) Configure(c *resource.Config) {
+	c.Simple = true
+	c.Slug = "categories"
+	c.PluralLabel = "Categories"
+	c.RecordTitle = "name"
+}
+
+func (CategoryResource) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(
+		form.TextInput("name").Required().Unique().
+			Live(form.OnBlur()).
+			AfterStateUpdated(func(c schema.Context, set schema.Setter) error {
+				set.Value("slug", slugify(c.State.String("name")))
+				return nil
+			}),
+		form.TextInput("slug").Required(),
+		form.Textarea("description"),
+	)
+}
+
+func (CategoryResource) Table(t *table.Table[Category]) *table.Table[Category] {
+	return t.
+		Columns(t.Text("name").Sortable(), t.Text("slug")).
+		RecordActions(t.ViewAction(), t.EditAction(), t.DeleteAction())
 }

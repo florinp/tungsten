@@ -5,13 +5,13 @@ import (
 	"iter"
 
 	"github.com/florinp/tungsten/notify"
+	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
 
 // BulkAction is an action on the records selected in a table.
 type BulkAction[T any] struct {
 	ActionBase[*BulkAction[T]]
-	builtin       builtin
 	authorize     func(c Context) error
 	authorizeEach bool
 	chunk         int
@@ -62,8 +62,11 @@ func (a *BulkAction[T]) Handle(fn func(c Context, recs []T) error) *BulkAction[T
 
 // Check reports a bulk action with nothing to run.
 func (a *BulkAction[T]) Check() error {
+	if len(a.footer) > 0 {
+		return fmt.Errorf("action %q: bulk actions can't have footer actions", a.Name())
+	}
 	if a.builtin != remove && a.handle == nil {
-		return fmt.Errorf("bulk action %q has no Handle", a.Name())
+		return fmt.Errorf("action %q has no Handle", a.Name())
 	}
 
 	return nil
@@ -73,13 +76,13 @@ func (a *BulkAction[T]) Check() error {
 // the whole selection at once.
 func (a *BulkAction[T]) ChunkSize() int { return a.chunk }
 
-// Node renders the action's button as a child of parent, and reports false
-// when the user may not run it.
-func (a *BulkAction[T]) Node(c Context, parent string, env Env[T]) (wire.Node, bool) {
+// Node renders the action's button with ID id, and reports false when the
+// user may not run it.
+func (a *BulkAction[T]) Node(c Context, id string, env Env[T]) (wire.Node, bool) {
 	if a.allowed(c, env) != nil {
 		return wire.Node{}, false
 	}
-	node := a.node(parent, "run")
+	node := a.node(id, "run", a.hasForm())
 	props := node.Props.(wire.ActionProps)
 	props.DeselectAfter = !a.keep
 	node.Props = props
@@ -90,6 +93,11 @@ func (a *BulkAction[T]) Node(c Context, parent string, env Env[T]) (wire.Node, b
 // Allowed checks whether the user may run the action at all, before any
 // record is loaded. The error's status is 403.
 func (a *BulkAction[T]) Allowed(c Context, env Env[T]) error { return a.allowed(c, env) }
+
+// Fill returns the modal form's starting state: its fields' defaults.
+func (a *BulkAction[T]) Fill(_ Context, defaults schema.State) (schema.State, error) {
+	return defaults, nil
+}
 
 // Run runs the action over the selected records, which chunks yields, and
 // returns the notification to show. Call Allowed first.

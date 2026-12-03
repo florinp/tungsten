@@ -233,15 +233,24 @@ func (t *Table[T]) Check(fields *data.FieldMap) error {
 	if t.pagination != LengthAware && t.pagination != Simple {
 		errs = append(errs, fmt.Errorf("table %q: unknown pagination %q", t.id, t.pagination))
 	}
-	for _, a := range t.headerActions {
-		if err := a.Check(); err != nil {
-			errs = append(errs, fmt.Errorf("table %q: %w", t.id, err))
+	names := map[string]bool{}
+	check := func(place string, a action.Any) {
+		if names[place+a.Name()] {
+			errs = append(errs, fmt.Errorf("table %q has two %s actions named %q", t.id, place, a.Name()))
+		}
+		names[place+a.Name()] = true
+		if err := action.Check(a); err != nil {
+			errs = append(errs, fmt.Errorf("table %q: %s %w", t.id, place, err))
 		}
 	}
+	for _, a := range t.recordActions {
+		check("record", a)
+	}
+	for _, a := range t.headerActions {
+		check("header", a)
+	}
 	for _, a := range t.bulkActions {
-		if err := a.Check(); err != nil {
-			errs = append(errs, fmt.Errorf("table %q: %w", t.id, err))
-		}
+		check("bulk", a)
 	}
 
 	return errors.Join(errs...)
@@ -476,18 +485,18 @@ func (t *Table[T]) Node(c Context, env action.Env[T]) (wire.Node, error) {
 	}
 	records := make([]wire.Node, len(t.recordActions))
 	for i, a := range t.recordActions {
-		records[i] = a.Node(id + ".record")
+		records[i] = a.Node(schema.ChildID(id+".record", a.Name()), env)
 	}
 	ac := action.NewContext(c, nil)
 	header := []wire.Node{}
 	for _, a := range t.headerActions {
-		if node, ok := a.Node(ac, id+".header", env); ok {
+		if node, ok := a.Node(ac, schema.ChildID(id+".header", a.Name()), env); ok {
 			header = append(header, node)
 		}
 	}
 	bulk := []wire.Node{}
 	for _, a := range t.bulkActions {
-		if node, ok := a.Node(ac, id+".bulk", env); ok {
+		if node, ok := a.Node(ac, schema.ChildID(id+".bulk", a.Name()), env); ok {
 			bulk = append(bulk, node)
 		}
 	}

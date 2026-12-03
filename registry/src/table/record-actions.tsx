@@ -1,5 +1,5 @@
 import type { ActionProps, Node, Row } from '@tungsten-admin/core';
-import { ActionButton } from '@/components/tungsten/table/action-button';
+import { ActionButton } from '@/components/tungsten/actions/action-button';
 
 /** RecordActions renders a row's actions: links, and actions that run on the server. */
 export function RecordActions({ actions, row, tableId }: { actions: Node[]; row: Row; tableId: string }) {

@@ -176,3 +176,7 @@ Typography for Markdown uses shadcn typography styles (a docs page, not a regist
 1. **Should entries be generic (`entry.Text[T]`) to type their callbacks?** Recommended: no. Keep schemas non-generic (ADR-005) and offer `TextOf[T]` for the typed case.
 2. **Should the view page exist by default when there is no infolist?** Recommended: no. Filament registers it only when the resource defines a View page. Here it exists only with `WithInfolist`, or when `Pages` enables it explicitly (then it falls back to the disabled form).
 3. **Markdown on the server or the client?** Recommended: the server, with sanitizing in one place. Client-side rendering would add a dependency and a second sanitizer.
+
+## Milestone 4 note (2026-12-03)
+
+`ViewAction` exists before infolists. It mounts the resource form with every node disabled, in a view-only modal (`action/action.go`, `resource/actions.go` `MountAction`). M7 must replace that form with the resource's infolist when one is defined.

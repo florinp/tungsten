@@ -121,12 +121,66 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 				}).
 				SuccessNotification(notify.Success("Drafts published")),
 		).
-		RecordActions(t.EditAction(), t.DeleteAction()).
+		RecordActions(
+			// Edits in a slide-over; its Preview reads the unsaved text.
+			t.EditAction().SlideOver().Modal(action.TwoXL).ConfirmClose().ModalFooterActions(preview()),
+			changeStatus(t),
+			t.DeleteAction(),
+		).
 		BulkActions(
 			t.BulkAction("publish").Icon(icon.Send).Handle(publish).
 				SuccessNotification(notify.Success("Published")),
 			t.DeleteBulkAction().AuthorizeEach(),
 		)
+}
+
+// preview shows the post as typed in the edit slide-over, before it is
+// saved. It reads the slide-over's state as its parent's data.
+func preview() *action.Action {
+	return action.New("preview").Icon(icon.Eye).Color(theme.Gray).ViewOnly().ModalHeading("Preview").
+		Schema(
+			form.Text("headline").Label("Title").ContentUsing(func(c schema.Context) (string, error) {
+				return c.State.String("headline"), nil
+			}),
+			form.Text("text").Label("Body").ContentUsing(func(c schema.Context) (string, error) {
+				return c.State.String("text"), nil
+			}),
+		).
+		FillUsing(func(c action.Context) (schema.State, error) {
+			return schema.State{
+				"headline": c.Parent.Data.String("title"),
+				"text":     c.Parent.Data.String("body"),
+			}, nil
+		})
+}
+
+// changeStatus moves a post between draft and published in a modal form.
+// A published post needs a publish date.
+func changeStatus(t *table.Table[models.Post]) *action.RecordAction[models.Post] {
+	return t.Action("change_status").Label("Change status").Icon(icon.Send).Color(theme.Gray).DeepLinkable().
+		Modal(action.Medium).
+		ModalDescription("Drafts are hidden from readers.").
+		Schema(
+			form.Select("status").Options(postStatuses...).Required(),
+			form.DateTimePicker("published_at").Label("Published at").
+				VisibleWhen(form.Field("status").Eq(string(models.PostPublished))).
+				RequiredWhen(form.Field("status").Eq(string(models.PostPublished))),
+		).
+		FillUsing(func(_ action.Context, p *models.Post) (schema.State, error) {
+			state := schema.State{"status": string(p.Status)}
+			if p.PublishedAt != nil {
+				state["published_at"] = p.PublishedAt.UTC().Format(time.RFC3339)
+			}
+			return state, nil
+		}).
+		Handle(func(c action.Context, p *models.Post) error {
+			values := db.Values{"status": c.Data.String("status"), "published_at": nil}
+			if at, ok := c.Data.Time("published_at"); ok && c.Data.String("status") == string(models.PostPublished) {
+				values["published_at"] = at.UTC()
+			}
+			return model.Update(c, p, values)
+		}).
+		SuccessNotification(notify.Success("Status changed"))
 }
 
 // Can keeps featured posts from being deleted: they are on the home page.

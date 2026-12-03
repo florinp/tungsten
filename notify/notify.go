@@ -57,3 +57,13 @@ func Flash(r *web.Request, ns ...Notification) {
 	}
 	inertia.Flash(r, FlashKey, flash)
 }
+
+// FlashAction shows ns on the next page the user sees, and tells the
+// browser how the action run it answers ended (ADR-007).
+func FlashAction(r *web.Request, outcome wire.ActionOutcome, ns ...Notification) {
+	flash := wire.Flash{Notifications: make([]wire.Notification, len(ns)), Action: &outcome}
+	for i, n := range ns {
+		flash.Notifications[i] = n.Wire()
+	}
+	inertia.Flash(r, FlashKey, flash)
+}

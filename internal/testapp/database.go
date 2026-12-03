@@ -52,6 +52,15 @@ var Migrations = []db.Migration{
 			table.Timestamps()
 		})
 	}},
+	{Name: "0004_create_categories_table", Run: func(ctx context.Context) error {
+		return schema.Create(ctx, "categories", func(table *schema.Blueprint) {
+			table.ID()
+			table.String("name").Unique()
+			table.String("slug").Default("")
+			table.Text("description").Default("")
+			table.Timestamps()
+		})
+	}},
 }
 
 // Users makes users; Admin makes them admins.
@@ -72,4 +81,11 @@ var Events = factory.New(func(fake *factory.Faker) Event {
 	starts := time.Now().UTC().Add(7 * 24 * time.Hour).Truncate(time.Second)
 
 	return Event{Name: fake.Sentence(), StartsAt: starts, EndsAt: starts.Add(time.Hour)}
+})
+
+// Categories makes categories.
+var Categories = factory.New(func(fake *factory.Faker) Category {
+	name := fake.Unique().Word()
+
+	return Category{Name: name, Slug: name}
 })

@@ -246,3 +246,7 @@ Mirrors Filament's lifecycle (research/filament.md, "Lifecycles worth copying" 1
 2. **Should a page-level wizard (create page) validate each step on the server?** Recommended: yes. Add a page variant of `validate-step` (`POST <panel>.<slug>.validate-step`), reusing the action endpoint's handler, so per-step errors match the final submit.
 3. **Can a hidden-on-server (`VisibleUsing` false) field still be saved?** Recommended: no, never. This is the same rule as browser-hidden fields.
 4. **Should collapse state persist?** Recommended: client-only in `sessionStorage`, keyed by node ID; URL persistence later.
+
+## Milestone 4 result (2026-12-03)
+
+`layout.Actions(as ...*action.Action)` is built, with `Alignment(layout.Start|Center|End|Between)`. It renders a `layout.actions` node whose children are action nodes with IDs `<layoutId>.<name>`, such as `form.actions.1.retitle`. `FullWidth()` and section header actions are not built yet. An action's `VisibleUsing` sees the record as `c.Record` (nil on create).

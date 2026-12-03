@@ -1,6 +1,7 @@
 package resource
 
 import (
+	"context"
 	"encoding/json/v2"
 	"reflect"
 	"slices"
@@ -58,6 +59,12 @@ func (r *Resource[T]) submit(sc schema.Context, rec *T) (submission, *web.Respon
 // validate returns a failed response listing every invalid active field in
 // entries, or nil.
 func (r *Resource[T]) validate(sc schema.Context, entries []schema.Entry, rec *T) *web.Response {
+	return r.validateIn(sc, entries, rec, "")
+}
+
+// validateIn is validate with the errors in the error bag named bag, or
+// the request's own when bag is "".
+func (r *Resource[T]) validateIn(sc schema.Context, entries []schema.Entry, rec *T, bag string) *web.Response {
 	fields := make([]validate.Field, 0, len(entries))
 	for _, e := range entries {
 		if !e.Active() {
@@ -81,7 +88,7 @@ func (r *Resource[T]) validate(sc schema.Context, entries []schema.Entry, rec *T
 		return web.Fail(err)
 	}
 	if len(errs) > 0 {
-		return web.InvalidErrors(errs)
+		return web.Fail(&web.InputError{Fields: errs, Bag: bag})
 	}
 
 	return nil
@@ -131,10 +138,25 @@ func (r *Resource[T]) recordState(rec T, form *schema.Schema, sc schema.Context)
 	return state, nil
 }
 
+// submissionOf returns the submission of a validated, dehydrated state of
+// the resource's form, as an action's modal sends it.
+func (r *Resource[T]) submissionOf(state schema.State) submission {
+	sub := submission{saved: state}
+	sc := schema.Context{Context: context.Background()}
+	for _, f := range r.form().Fields() {
+		name := f.FieldInfo(sc).Name
+		if _, ok := state[name]; ok && !slices.Contains(sub.names, name) {
+			sub.names = append(sub.names, name)
+		}
+	}
+
+	return sub
+}
+
 // apply writes each saved value into rec's struct field. Keys the form does
 // not declare are never written, so a crafted request cannot set other
-// columns.
-func (r *Resource[T]) apply(rec *T, sub submission) *web.Response {
+// columns. A value that doesn't fit its field is an *web.InputError.
+func (r *Resource[T]) apply(rec *T, sub submission) error {
 	target := reflect.ValueOf(rec).Elem()
 	var errs validation.Errors
 	for _, name := range sub.names {
@@ -150,7 +172,7 @@ func (r *Resource[T]) apply(rec *T, sub submission) *web.Response {
 		target.FieldByIndex(field.Index).Set(decoded)
 	}
 	if len(errs) > 0 {
-		return web.InvalidErrors(errs)
+		return &web.InputError{Fields: errs}
 	}
 
 	return nil
