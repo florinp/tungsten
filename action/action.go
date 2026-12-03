@@ -5,10 +5,8 @@ package action
 import (
 	"context"
 
-	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
-	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
 )
 
@@ -44,20 +42,30 @@ type outcome struct {
 	notification *notify.Notification
 }
 
-// Env is what record actions need from the resource that shows them: the URL
-// of a record's edit page, how to delete a record, and whether the user may.
-// The framework implements it.
+// PageEnv is what actions without a record need from the page that shows
+// them. The framework implements it.
+type PageEnv interface {
+	CreateURL() string
+	CanCreate(ctx context.Context) error
+}
+
+// Env is what record and bulk actions need from the resource that shows
+// them: the URL of a record's edit page, how to delete a record, and
+// whether the user may. The framework implements it.
 type Env[T any] interface {
+	PageEnv
 	EditURL(rec T) string
 	Delete(ctx context.Context, rec *T) error
 	CanUpdate(ctx context.Context, rec *T) error
 	CanDelete(ctx context.Context, rec *T) error
+	CanDeleteAny(ctx context.Context) error
 }
 
 type builtin int
 
 const (
 	custom builtin = iota
+	create
 	edit
 	remove
 )
@@ -65,74 +73,17 @@ const (
 // RecordAction is an action on one record of type T, such as a table row's
 // Delete button.
 type RecordAction[T any] struct {
-	name             string
-	label            string
-	icon             icon.Icon
-	color            theme.Color
-	builtin          builtin
-	confirm          bool
-	modalHeading     string
-	modalDescription string
-	modalSubmitLabel string
-	url              func(rec T) string
-	visible          func(rec T) bool
-	authorize        func(c Context, rec *T) error
-	handle           func(c Context, rec *T) error
-	success          *notify.Notification
-}
-
-// Label sets the button's label.
-func (a *RecordAction[T]) Label(label string) *RecordAction[T] {
-	a.label = label
-
-	return a
-}
-
-// Icon sets the button's icon.
-func (a *RecordAction[T]) Icon(i icon.Icon) *RecordAction[T] {
-	a.icon = i
-
-	return a
-}
-
-// Color sets the button's colour.
-func (a *RecordAction[T]) Color(c theme.Color) *RecordAction[T] {
-	a.color = c
-
-	return a
+	ActionBase[*RecordAction[T]]
+	builtin   builtin
+	url       func(rec T) string
+	visible   func(rec T) bool
+	authorize func(c Context, rec *T) error
+	handle    func(c Context, rec *T) error
 }
 
 // URL makes the action a link to the URL fn returns for each record.
 func (a *RecordAction[T]) URL(fn func(rec T) string) *RecordAction[T] {
 	a.url = fn
-
-	return a
-}
-
-// RequiresConfirmation asks the user to confirm before the action runs.
-func (a *RecordAction[T]) RequiresConfirmation() *RecordAction[T] {
-	a.confirm = true
-
-	return a
-}
-
-// ModalHeading sets the confirmation dialog's heading.
-func (a *RecordAction[T]) ModalHeading(text string) *RecordAction[T] {
-	a.modalHeading = text
-
-	return a
-}
-
-// ModalDescription sets the confirmation dialog's text.
-func (a *RecordAction[T]) ModalDescription(text string) *RecordAction[T] {
-	a.modalDescription = text
-
-	return a
-}
-
-// ModalSubmitLabel sets the label of the confirmation dialog's button.
-func (a *RecordAction[T]) ModalSubmitLabel(text string) *RecordAction[T] {
-	a.modalSubmitLabel = text
 
 	return a
 }
@@ -160,16 +111,6 @@ func (a *RecordAction[T]) Handle(fn func(c Context, rec *T) error) *RecordAction
 	return a
 }
 
-// SuccessNotification sets the notification shown after the action ran.
-func (a *RecordAction[T]) SuccessNotification(n notify.Notification) *RecordAction[T] {
-	a.success = &n
-
-	return a
-}
-
-// Name returns the action's name, unique among the actions beside it.
-func (a *RecordAction[T]) Name() string { return a.name }
-
 // Node renders the action's button for a component whose ID is parent.
 func (a *RecordAction[T]) Node(parent string) wire.Node {
 	kind := "run"
@@ -177,21 +118,7 @@ func (a *RecordAction[T]) Node(parent string) wire.Node {
 		kind = "url"
 	}
 
-	return wire.Node{
-		ID:   schema.ChildID(parent, a.name),
-		Type: "action",
-		Props: wire.ActionProps{
-			Name:                 a.name,
-			Label:                a.labelText(),
-			Icon:                 string(a.icon),
-			Color:                string(a.colorName()),
-			Kind:                 kind,
-			RequiresConfirmation: a.confirm,
-			ModalHeading:         a.modalHeading,
-			ModalDescription:     a.modalDescription,
-			ModalSubmitLabel:     a.modalSubmitLabel,
-		},
-	}
+	return a.node(parent, kind)
 }
 
 // Row returns the action's state for rec, and false when the action is
@@ -234,14 +161,12 @@ func (a *RecordAction[T]) Run(c Context, env Env[T], rec *T) (notify.Notificatio
 		return notify.Notification{}, err
 	}
 
-	if n, ok := c.Notification(); ok {
-		return n, nil
-	}
-	if a.success != nil {
-		return *a.success, nil
+	fallback := "Done"
+	if a.builtin == remove {
+		fallback = "Deleted"
 	}
 
-	return notify.Success(a.defaultSuccess()), nil
+	return a.notification(c, notify.Success(fallback)), nil
 }
 
 func (a *RecordAction[T]) allowed(c Context, env Env[T], rec *T) error {
@@ -263,28 +188,4 @@ func (a *RecordAction[T]) allowed(c Context, env Env[T], rec *T) error {
 	}
 
 	return nil
-}
-
-func (a *RecordAction[T]) labelText() string {
-	if a.label != "" {
-		return a.label
-	}
-
-	return schema.Headline(a.name)
-}
-
-func (a *RecordAction[T]) colorName() theme.Color {
-	if a.color != "" {
-		return a.color
-	}
-
-	return theme.Primary
-}
-
-func (a *RecordAction[T]) defaultSuccess() string {
-	if a.builtin == remove {
-		return "Deleted"
-	}
-
-	return "Done"
 }

@@ -455,21 +455,165 @@ type RepeaterProps struct {
 	Columns Grid `json:"columns"`
 }
 
-// TableProps are the props of a "table" node. Its children are the columns,
-// and its "recordActions" slot holds the row actions.
+// TableProps are the props of a "table" node. Its children are the columns.
+// Its slots hold the "filters", the "recordActions" of each row, the
+// "headerActions" above the table and the "bulkActions" for selected rows.
 type TableProps struct {
 	// TableID names the table's data prop: data.tables.<TableID>.
 	TableID        string `json:"tableId"`
 	PerPageOptions []int  `json:"perPageOptions"`
-	EmptyHeading   string `json:"emptyHeading"`
+	// Pagination is "length-aware", which counts the records, or "simple",
+	// which only knows whether another page follows.
+	Pagination Pagination `json:"pagination"`
+	// Searchable shows the global search box.
+	Searchable bool `json:"searchable"`
+	// Selectable shows row checkboxes, for the bulk actions.
+	Selectable bool `json:"selectable"`
+	// PollMS reloads the rows every PollMS milliseconds; 0 never.
+	PollMS int `json:"pollMs,omitzero"`
+	// Persist means the server keeps the table's last state in the session
+	// and restores it for a URL with no table parameters. The browser then
+	// sends "page=1" for the default state, so that it is kept too.
+	Persist    bool            `json:"persist,omitzero"`
+	EmptyState TableEmptyState `json:"emptyState"`
+	// Tabs are shown above the table; the first is the default.
+	Tabs []TableTab `json:"tabs,omitzero"`
 }
 
-// TextColumnProps are the props of a "column.text" node.
-type TextColumnProps struct {
+// Pagination is how a table pages its records.
+type Pagination string
+
+const (
+	PaginationLengthAware Pagination = "length-aware"
+	PaginationSimple      Pagination = "simple"
+)
+
+// TableEmptyState is what a table shows when it has no rows.
+type TableEmptyState struct {
+	Heading     string `json:"heading"`
+	Description string `json:"description,omitzero"`
+	Icon        string `json:"icon,omitzero"`
+}
+
+// TableTab is one tab above a table. A tab with a badge has its count in
+// the deferred data.tabs.<tableId> prop.
+type TableTab struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+	Icon  string `json:"icon,omitzero"`
+	Badge bool   `json:"badge,omitzero"`
+}
+
+// ColumnProps are the props every column shares.
+type ColumnProps struct {
 	// Name is the column's key in each row's cells.
 	Name     string `json:"name"`
 	Label    string `json:"label"`
 	Sortable bool   `json:"sortable"`
+	// Searchable is "global" for the search box, "individual" for a search
+	// box of its own, "both", or "" for neither.
+	Searchable SearchMode `json:"searchable,omitzero"`
+	// Toggleable columns can be hidden by the user; HiddenByDefault ones
+	// start hidden.
+	Toggleable      bool  `json:"toggleable,omitzero"`
+	HiddenByDefault bool  `json:"hiddenByDefault,omitzero"`
+	Align           Align `json:"align,omitzero"`
+	// Width is a CSS width, such as "10rem".
+	Width string `json:"width,omitzero"`
+	// VisibleFrom is the breakpoint from which the column shows, such as
+	// "md".
+	VisibleFrom string `json:"visibleFrom,omitzero"`
+	// Wrap lets the cell's text wrap instead of staying on one line.
+	Wrap bool `json:"wrap,omitzero"`
+	// NewTab opens the cells' URLs in a new tab.
+	NewTab bool `json:"newTab,omitzero"`
+}
+
+// SearchMode is how a column takes part in search.
+type SearchMode string
+
+const (
+	SearchGlobal     SearchMode = "global"
+	SearchIndividual SearchMode = "individual"
+	SearchBoth       SearchMode = "both"
+)
+
+// Align is a column's horizontal alignment.
+type Align string
+
+const (
+	AlignStart  Align = "start"
+	AlignCenter Align = "center"
+	AlignEnd    Align = "end"
+)
+
+// TextColumnProps are the props of a "column.text" or "column.badge" node.
+type TextColumnProps struct {
+	ColumnProps `json:",inline"`
+}
+
+// IconColumnProps are the props of a "column.icon" or "column.boolean"
+// node. Each cell carries its icon and colour.
+type IconColumnProps struct {
+	ColumnProps `json:",inline"`
+	// Size is "sm", "md" or "lg".
+	Size string `json:"size"`
+}
+
+// ImageColumnProps are the props of a "column.image" node. Each cell's
+// Image is the image's URL.
+type ImageColumnProps struct {
+	ColumnProps `json:",inline"`
+	Circular    bool `json:"circular"`
+	// Size is the image's height in pixels.
+	Size int `json:"size"`
+}
+
+// ColorColumnProps are the props of a "column.color" node. Each cell's Text
+// is a CSS colour.
+type ColorColumnProps struct {
+	ColumnProps `json:",inline"`
+}
+
+// FilterProps are the props every filter shares.
+type FilterProps struct {
+	// Name is the filter's key in the table state's filters.
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	// Live applies the filter as soon as it changes, rather than on the
+	// filters' Apply button.
+	Live bool `json:"live,omitzero"`
+}
+
+// SelectFilterProps are the props of a "filter.select" node. Its state is
+// an option value, or a list of them when Multiple is set.
+type SelectFilterProps struct {
+	FilterProps `json:",inline"`
+	Options     []Option `json:"options"`
+	Multiple    bool     `json:"multiple"`
+	Placeholder string   `json:"placeholder"`
+}
+
+// TernaryFilterProps are the props of a "filter.ternary" node. Its state is
+// "1", "0", or absent for no filtering.
+type TernaryFilterProps struct {
+	FilterProps `json:",inline"`
+	Placeholder string `json:"placeholder"`
+	TrueLabel   string `json:"trueLabel"`
+	FalseLabel  string `json:"falseLabel"`
+}
+
+// DateRangeFilterProps are the props of a "filter.date-range" node. Its
+// state is {from, until}, each a date such as "2026-12-03" or absent.
+type DateRangeFilterProps struct {
+	FilterProps `json:",inline"`
+}
+
+// FormFilterProps are the props of a "filter.form" node. Its children are
+// form fields whose paths start with the filter's name, and its state is an
+// object of their values.
+type FormFilterProps struct {
+	FilterProps `json:",inline"`
 }
 
 // ActionProps are the props of an "action" node.
@@ -489,6 +633,8 @@ type ActionProps struct {
 	ModalHeading         string `json:"modalHeading,omitzero"`
 	ModalDescription     string `json:"modalDescription,omitzero"`
 	ModalSubmitLabel     string `json:"modalSubmitLabel,omitzero"`
+	// DeselectAfter clears a bulk action's selection when it succeeds.
+	DeselectAfter bool `json:"deselectAfter,omitzero"`
 }
 
 // TableData is the data.tables.<id> prop: one page of rows and the state
@@ -501,7 +647,8 @@ type TableData struct {
 
 // Row is one record in a table, already formatted on the server.
 type Row struct {
-	Key   string          `json:"key"`
+	Key string `json:"key"`
+	// Cells holds the visible columns' cells by column name.
 	Cells map[string]Cell `json:"cells"`
 	// Actions holds the row's visible record actions by action name.
 	Actions map[string]RowAction `json:"actions"`
@@ -509,7 +656,16 @@ type Row struct {
 
 // Cell is one formatted table cell.
 type Cell struct {
-	Text string `json:"text"`
+	// Text is the formatted value; for a colour column, the colour.
+	Text        string `json:"text"`
+	Description string `json:"description,omitzero"`
+	// Color is a theme colour name, such as "success".
+	Color   string `json:"color,omitzero"`
+	Icon    string `json:"icon,omitzero"`
+	URL     string `json:"url,omitzero"`
+	Tooltip string `json:"tooltip,omitzero"`
+	// Image is the URL of an image column's image.
+	Image string `json:"image,omitzero"`
 }
 
 // RowAction is a record action's state for one row.
@@ -521,22 +677,52 @@ type RowAction struct {
 
 // TableMeta describes the page of rows.
 type TableMeta struct {
-	Page     int `json:"page"`
-	PerPage  int `json:"perPage"`
+	Page    int `json:"page"`
+	PerPage int `json:"perPage"`
+	// Total and LastPage are -1 under simple pagination, which doesn't
+	// count the records.
 	Total    int `json:"total"`
 	LastPage int `json:"lastPage"`
 	// From and To are the 1-based positions of the first and last rows, or 0
 	// on an empty page.
 	From int `json:"from"`
 	To   int `json:"to"`
+	// HasMore reports whether a page follows this one.
+	HasMore bool `json:"hasMore"`
 }
 
-// TableState is the table's query-string state.
+// TableState is the table's query-string state, after validation.
 type TableState struct {
 	// Sort is the sorted column, prefixed with "-" when descending, or empty.
 	Sort    string `json:"sort"`
 	Page    int    `json:"page"`
 	PerPage int    `json:"perPage"`
+	// Search is the global search term.
+	Search string `json:"search"`
+	// SearchColumns holds the per-column search terms by column name.
+	SearchColumns map[string]string `json:"searchColumns"`
+	// Filters holds the active filters' states by filter name.
+	Filters map[string]any `json:"filters"`
+	// Tab is the active tab's ID, or "" for a table without tabs.
+	Tab string `json:"tab,omitzero"`
+	// Columns lists the changes to the toggleable columns' default
+	// visibility, as sent in the "cols" parameter: "-name" hides a column,
+	// "name" shows one that is hidden by default.
+	Columns []string `json:"columns"`
+	// Hidden lists the names of the columns not shown.
+	Hidden []string `json:"hidden"`
+	// Indicators describe the active filters, for chips that remove them.
+	Indicators []FilterIndicator `json:"indicators"`
+}
+
+// FilterIndicator is a removable description of an active filter.
+type FilterIndicator struct {
+	// Filter is the filter's name.
+	Filter string `json:"filter"`
+	// Field is the path, inside a form filter's state, that removing the
+	// indicator clears; "" clears the whole filter.
+	Field string `json:"field,omitzero"`
+	Label string `json:"label"`
 }
 
 // PageRef identifies the page a request comes from. The signature binds it
@@ -588,6 +774,22 @@ type ActionRun struct {
 	// Action is the action's node ID, such as "table.main.record.delete".
 	Action string `json:"action"`
 	// RecordKey is the key of the row the action runs on.
-	RecordKey string         `json:"recordKey"`
+	RecordKey string `json:"recordKey"`
+	// Selection is the records a bulk action runs on.
+	Selection *Selection     `json:"selection,omitzero"`
 	Data      map[string]any `json:"data"`
+}
+
+// Selection is the records a bulk action runs on: the listed keys, or, when
+// All is set, every record the table's query matches except the listed
+// ones.
+type Selection struct {
+	Keys []string `json:"keys,omitzero"`
+	All  bool     `json:"all,omitzero"`
+	// Except lists keys left out of an "all matching" selection.
+	Except []string `json:"except,omitzero"`
+	// Query is the table's query string the selection was made under, such
+	// as "tab=drafts&search=go". The server parses it with the table's
+	// allowlist, as it parses the list page's URL.
+	Query string `json:"query,omitzero"`
 }

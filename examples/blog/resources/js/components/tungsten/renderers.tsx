@@ -21,6 +21,8 @@ import { GroupLayout } from '@/components/tungsten/layouts/group';
 import { Section } from '@/components/tungsten/layouts/section';
 import { TabLayout, TabsLayout } from '@/components/tungsten/layouts/tabs';
 import { StepLayout, WizardLayout } from '@/components/tungsten/layouts/wizard';
+import { BadgeCell, ColorCell, IconCell, ImageCell, TextCell } from '@/components/tungsten/table/cells';
+import { DateRangeFilter, FormFilter, SelectFilter, TernaryFilter } from '@/components/tungsten/table/filters';
 import { DataTable } from '@/components/tungsten/table/table';
 
 /** renderers maps each node type the server sends to the component that draws it. */
@@ -50,4 +52,14 @@ export const renderers: Record<string, AnyComponent> = {
   'field.hidden': HiddenField,
   'field.text': TextEntry,
   'field.repeater': RepeaterField,
+  'column.text': TextCell,
+  'column.badge': BadgeCell,
+  'column.icon': IconCell,
+  'column.boolean': IconCell,
+  'column.image': ImageCell,
+  'column.color': ColorCell,
+  'filter.select': SelectFilter,
+  'filter.ternary': TernaryFilter,
+  'filter.date-range': DateRangeFilter,
+  'filter.form': FormFilter,
 };

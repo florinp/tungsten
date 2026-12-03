@@ -28,7 +28,18 @@ type Values map[string]any
 type Query struct {
 	Page    int
 	PerPage int
-	Sort    []Sort
+	// Simple skips counting the records: the page only knows whether
+	// another page follows.
+	Simple bool
+	Sort   []Sort
+	// Search is the global search term, and Columns the per-column search
+	// terms by state key.
+	Search  string
+	Columns map[string]string
+	// Filters holds the active filters' decoded states by filter name.
+	Filters map[string]any
+	// Scopes holds the active tab's ID, if the table has tabs.
+	Scopes []string
 }
 
 // Sort orders by one column.
@@ -39,8 +50,10 @@ type Sort struct {
 
 // Page is one page of records.
 type Page[T any] struct {
-	Items   []T
+	Items []T
+	// Total is the number of matching records, or -1 for a simple page.
 	Total   int
 	Page    int
 	PerPage int
+	HasMore bool
 }

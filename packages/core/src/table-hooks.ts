@@ -1,23 +1,51 @@
-import { router } from '@inertiajs/react';
-import { useState } from 'react';
-import { useTableData } from './page.js';
-import { nextSort, sortDirection, tableQuery, type SortDirection, type TableChange } from './table.js';
-import type { Node, TableProps } from './wire.gen.js';
+import { router, usePoll } from '@inertiajs/react';
+import { useEffect, useMemo, useState } from 'react';
+import { useAdminPage, useTableData } from './page.js';
+import {
+  isSelected,
+  matchingQuery,
+  nextSort,
+  noSelection,
+  pageSelection,
+  selectAllMatching,
+  selectedCount,
+  selectPage,
+  selectRow,
+  sortDirection,
+  tableQuery,
+  toggleColumn,
+  wireSelection,
+  withoutIndicator,
+  type Filters,
+  type SortDirection,
+  type TableChange,
+  type TableDefaults,
+  type TableSelection,
+} from './table.js';
+import type { ColumnProps, FilterIndicator, Node, Selection, TableProps } from './wire.gen.js';
 
 /**
  * useTable reads a table node's data and changes its state with partial
  * reloads of data.tables.<id> only. The state stays in the URL, so a reload
- * or a shared link shows the same rows (ADR-006).
+ * or a shared link shows the same rows (ADR-006). A table with a poll
+ * interval reloads its rows on that interval.
  */
 export function useTable(node: Node) {
   const props = node.props as TableProps;
   const data = useTableData(props.tableId);
+  const tabCounts = useAdminPage().props.data?.tabs?.[props.tableId];
   const [loading, setLoading] = useState(false);
+  const only = [`data.tables.${props.tableId}`];
+  const defaults: TableDefaults = { perPage: props.perPageOptions[0] ?? 10, tab: props.tabs?.[0]?.id, persist: props.persist };
+  const state = data?.state;
+
+  usePoll(props.pollMs ?? 0, { only }, { autoStart: Boolean(props.pollMs) });
 
   const visit = (change: TableChange) => {
-    if (!data) return;
-    router.get(window.location.pathname, tableQuery(data.state, change, props.perPageOptions[0] ?? 10), {
-      only: [`data.tables.${props.tableId}`],
+    if (!state) return;
+    const query = tableQuery(state, change, defaults);
+    router.get(`${window.location.pathname}${query ? `?${query}` : ''}`, {}, {
+      only,
       preserveState: true,
       preserveScroll: true,
       replace: true,
@@ -26,13 +54,68 @@ export function useTable(node: Node) {
     });
   };
 
+  const filters: Filters = state?.filters ?? {};
+  const columns = (node.children ?? []).map((c) => c.props as ColumnProps);
+
   return {
     props,
     data,
     loading,
-    sortDirection: (column: string): SortDirection => sortDirection(data?.state.sort ?? '', column),
-    sortBy: (column: string) => visit({ sort: nextSort(data?.state.sort ?? '', column) }),
+    /** The record counts of the tabs that show one, once they have loaded. */
+    tabCounts,
+    /** The columns the table shows. */
+    visibleColumns: (node.children ?? []).filter((c) => !state?.hidden.includes((c.props as ColumnProps).name)),
+    /** The columns the user can show or hide. */
+    toggleableColumns: columns.filter((c) => c.toggleable),
+    isHidden: (column: string) => state?.hidden.includes(column) ?? false,
+    /** matchingQuery is the query string of every record the table matches. */
+    matchingQuery: () => (state ? matchingQuery(state, defaults) : ''),
+    sortDirection: (column: string): SortDirection => sortDirection(state?.sort ?? '', column),
+    sortBy: (column: string) => visit({ sort: nextSort(state?.sort ?? '', column) }),
     goToPage: (page: number) => visit({ page }),
     setPerPage: (perPage: number) => visit({ perPage }),
+    search: (term: string) => visit({ search: term }),
+    searchColumn: (column: string, term: string) => visit({ searchColumns: { ...state?.searchColumns, [column]: term } }),
+    setTab: (tab: string) => visit({ tab }),
+    setFilters: (next: Filters) => visit({ filters: next }),
+    setFilter: (name: string, value: unknown) => visit({ filters: { ...filters, [name]: value } }),
+    removeIndicator: (indicator: FilterIndicator) => visit({ filters: withoutIndicator(filters, indicator) }),
+    resetFilters: () => visit({ filters: {} }),
+    clearSearchAndFilters: () => visit({ filters: {}, search: '', searchColumns: {} }),
+    toggleColumn: (column: ColumnProps, shown: boolean) =>
+      visit({ columns: toggleColumn(state?.columns ?? [], column.name, shown, column.hiddenByDefault ?? false) }),
+  };
+}
+
+export type TableHandle = ReturnType<typeof useTable>;
+
+/**
+ * useTableSelection holds the rows selected for bulk actions. Selecting
+ * "all matching" covers every record the table's query matches, on every
+ * page. A change to the search, filters or tab clears the selection, since
+ * it was made for other records.
+ */
+export function useTableSelection(table: TableHandle) {
+  const [selection, setSelection] = useState<TableSelection>(noSelection);
+  const query = table.matchingQuery();
+  const keys = useMemo(() => table.data?.rows.map((r) => r.key) ?? [], [table.data]);
+
+  useEffect(() => setSelection(noSelection), [query]);
+
+  return {
+    selection,
+    isSelected: (key: string) => isSelected(selection, key),
+    selectRow: (key: string, selected: boolean) => setSelection((s) => selectRow(s, key, selected)),
+    selectPage: (selected: boolean) => setSelection((s) => selectPage(s, keys, selected)),
+    selectAllMatching: () => setSelection(selectAllMatching()),
+    clear: () => setSelection(noSelection),
+    /** page reports whether all, some or none of the page's rows are selected. */
+    page: pageSelection(selection, keys),
+    /** count is how many records are selected, or null when the table doesn't count them. */
+    count: selectedCount(selection, table.data?.meta.total ?? 0),
+    /** empty reports whether nothing is selected. */
+    empty: selection.all ? false : selection.keys.length === 0,
+    /** wire is the selection as a bulk action's run sends it. */
+    wire: (): Selection => wireSelection(selection, query),
   };
 }

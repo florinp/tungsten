@@ -86,13 +86,17 @@ func (s State) Bool(path string) bool {
 	return false
 }
 
-// Time returns the value at path parsed as an RFC 3339 time.
+// Time returns the value at path parsed as an RFC 3339 time, or as a date
+// such as "2026-12-03", which is midnight UTC.
 func (s State) Time(path string) (time.Time, bool) {
 	text := s.String(path)
 	if text == "" {
 		return time.Time{}, false
 	}
 	t, err := time.Parse(time.RFC3339, text)
+	if err != nil {
+		t, err = time.Parse(time.DateOnly, text)
+	}
 
 	return t, err == nil
 }

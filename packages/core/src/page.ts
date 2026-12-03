@@ -9,6 +9,8 @@ export interface AdminPageProps {
   data?: {
     record?: Record<string, unknown>;
     tables?: Record<string, TableData>;
+    /** Record counts of tabs, by table and tab ID; deferred. */
+    tabs?: Record<string, Record<string, number>>;
   };
 }
 

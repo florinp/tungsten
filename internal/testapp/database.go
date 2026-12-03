@@ -2,6 +2,7 @@ package testapp
 
 import (
 	"context"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/factory"
@@ -64,4 +65,11 @@ func Admin(u *User) { u.IsAdmin = true }
 // Posts makes draft posts.
 var Posts = factory.New(func(fake *factory.Faker) Post {
 	return Post{Title: fake.Sentence(), Body: fake.Paragraph(), Status: "draft", Tags: db.NewJSON([]string{}), Links: db.NewJSON([]Link{}), Aliases: db.NewJSON([]string{})}
+})
+
+// Events makes events a week from now.
+var Events = factory.New(func(fake *factory.Faker) Event {
+	starts := time.Now().UTC().Add(7 * 24 * time.Hour).Truncate(time.Second)
+
+	return Event{Name: fake.Sentence(), StartsAt: starts, EndsAt: starts.Add(time.Hour)}
 })

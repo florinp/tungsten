@@ -1,14 +1,23 @@
 package admin
 
 import (
+	"time"
+
+	"go.laravel.com/auth"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
 	"go.laravel.com/str"
 
+	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/layout"
+	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/table"
+	"github.com/florinp/tungsten/theme"
 
 	"app/models"
 )
@@ -37,10 +46,7 @@ func (PostResource) Form(s *schema.Schema) *schema.Schema {
 				Regex(`^[a-z0-9]+(?:-[a-z0-9]+)*$`).
 				ValidationMessage("regex", "The slug may only hold lowercase letters, digits and dashes.").
 				Prefix("/posts/"),
-			form.Select("status").Options(
-				form.Option{Value: string(models.PostDraft), Label: "Draft"},
-				form.Option{Value: string(models.PostPublished), Label: "Published"},
-			).Default(string(models.PostDraft)).Required(),
+			form.Select("status").Options(postStatuses...).Default(string(models.PostDraft)).Required(),
 			// Shown, required and saved only for published posts.
 			form.DateTimePicker("published_at").Label("Published at").
 				VisibleWhen(form.Field("status").Eq(string(models.PostPublished))).
@@ -51,21 +57,113 @@ func (PostResource) Form(s *schema.Schema) *schema.Schema {
 	)
 }
 
+var postStatuses = []form.Option{
+	{Value: string(models.PostDraft), Label: "Draft"},
+	{Value: string(models.PostPublished), Label: "Published"},
+}
+
 func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post] {
 	return t.
-		Columns(
-			t.Text("title").Sortable(),
-			t.Text("status").Sortable().FormatUsing(func(p models.Post) string {
-				if p.Status == models.PostPublished {
-					return "Published"
-				}
-				return "Draft"
-			}),
-			t.Text("featured"),
-			t.Text("created_at").Label("Created").Sortable().FormatUsing(func(p models.Post) string {
-				return p.CreatedAt.Format("Jan 2, 2006 15:04")
+		Tabs(
+			t.Tab("all", "All"),
+			t.Tab("drafts", "Drafts").Icon(icon.Pencil).CountBadge().Query(withStatus(models.PostDraft)),
+			t.Tab("published", "Published").Icon(icon.Send).CountBadge().Query(withStatus(models.PostPublished)),
+			t.Tab("featured", "Featured").Icon(icon.Star).Query(func(_ table.Context, q *model.Builder[models.Post]) *model.Builder[models.Post] {
+				return q.WhereEq("featured", true)
 			}),
 		).
+		Columns(
+			t.Text("title").Sortable().Searchable().Wrap().
+				Description(func(p models.Post) string { return "/posts/" + p.Slug }),
+			t.Badge("status").Sortable().
+				FormatUsing(func(p models.Post) string { return statusLabel(p.Status) }).
+				Color(func(p models.Post) theme.Color {
+					if p.Status == models.PostPublished {
+						return theme.Success
+					}
+					return theme.Gray
+				}),
+			t.Boolean("featured").Alignment(table.AlignCenter).Toggleable(false),
+			t.DateTime("published_at").Label("Published").Since().Sortable().Toggleable(false),
+			t.Text("body").Limit(60).Searchable(table.Individually(), table.NotGlobal()).Toggleable(true),
+			t.DateTime("created_at").Label("Created").Sortable().Toggleable(true).VisibleFrom("md"),
+		).
+		Filters(
+			t.SelectFilter("status").Options(postStatuses...),
+			t.TernaryFilter("featured"),
+			t.DateRangeFilter("created_at").Label("Created"),
+			t.Filter("published_between").Label("Published between").
+				Schema(form.DatePicker("from"), form.DatePicker("until")).
+				Query(func(q *model.Builder[models.Post], s schema.State) *model.Builder[models.Post] {
+					if from, ok := s.Time("from"); ok {
+						q = q.WhereDate("published_at", ">=", from)
+					}
+					if until, ok := s.Time("until"); ok {
+						q = q.WhereDate("published_at", "<=", until)
+					}
+					return q
+				}),
+		).
 		DefaultSort("-created_at").
-		RecordActions(t.EditAction(), t.DeleteAction())
+		PersistInSession().
+		Poll(30*time.Second).
+		EmptyState("No posts yet", "Posts you write show up here.", icon.FileText).
+		HeaderActions(
+			action.New("publish_drafts").Label("Publish all drafts").Icon(icon.Send).
+				RequiresConfirmation().
+				ModalDescription("Every draft goes live now.").
+				Handle(func(c action.Context) error {
+					drafts, err := model.Query[models.Post]().WhereEq("status", models.PostDraft).Get(c)
+					if err != nil {
+						return err
+					}
+					return publish(c, drafts)
+				}).
+				SuccessNotification(notify.Success("Drafts published")),
+		).
+		RecordActions(t.EditAction(), t.DeleteAction()).
+		BulkActions(
+			t.BulkAction("publish").Icon(icon.Send).Handle(publish).
+				SuccessNotification(notify.Success("Published")),
+			t.DeleteBulkAction().AuthorizeEach(),
+		)
+}
+
+// Can keeps featured posts from being deleted: they are on the home page.
+func (PostResource) Can(_ resource.Context, a resource.Ability, p *models.Post) error {
+	if a == resource.Delete && p != nil && p.Featured {
+		return auth.Deny("Unfeature the post before deleting it.")
+	}
+
+	return nil
+}
+
+func withStatus(status models.PostStatus) func(table.Context, *model.Builder[models.Post]) *model.Builder[models.Post] {
+	return func(_ table.Context, q *model.Builder[models.Post]) *model.Builder[models.Post] {
+		return q.WhereEq("status", status)
+	}
+}
+
+func statusLabel(status models.PostStatus) string {
+	if status == models.PostPublished {
+		return "Published"
+	}
+
+	return "Draft"
+}
+
+// publish makes drafts published now; published posts keep their date.
+func publish(c action.Context, posts []models.Post) error {
+	now := date.Now(c).UTC().Truncate(time.Second)
+	for i := range posts {
+		if posts[i].Status == models.PostPublished {
+			continue
+		}
+		err := model.Update(c, &posts[i], db.Values{"status": models.PostPublished, "published_at": now})
+		if err != nil {
+			return err
+		}
+	}
+
+	return nil
 }

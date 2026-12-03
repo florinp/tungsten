@@ -1,8 +1,16 @@
 package admin
 
 import (
+	"cmp"
+	"encoding/base64"
 	"fmt"
+	"html"
+	"strconv"
+	"strings"
 	"time"
+	"unicode/utf8"
+
+	"go.laravel.com/model"
 
 	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/icon"
@@ -146,13 +154,83 @@ func (KitchenSinkResource) Form(s *schema.Schema) *schema.Schema {
 	)
 }
 
+var (
+	categories = []form.Option{{Value: "tools", Label: "Tools"}, {Value: "garden", Label: "Garden"}, {Value: "kitchen", Label: "Kitchen"}}
+	priorities = []form.Option{{Value: "low", Label: "Low"}, {Value: "normal", Label: "Normal"}, {Value: "high", Label: "High"}}
+)
+
+// Table shows every column type, and filters of every kind.
 func (KitchenSinkResource) Table(t *table.Table[models.KitchenSink]) *table.Table[models.KitchenSink] {
 	return t.
 		Columns(
-			t.Text("name").Sortable(),
-			t.Text("category").Sortable(),
-			t.Text("rating").Sortable(),
+			t.Image("avatar").ImageUsing(avatar).Circular().Size(32).
+				Alt(func(k models.KitchenSink) string { return k.Name }),
+			t.Text("name").Sortable().Searchable(table.Individually()),
+			t.Text("email").Searchable().IconUsing(func(models.KitchenSink) icon.Icon { return icon.Mail }).
+				URL(func(k models.KitchenSink) string { return "mailto:" + k.Email }),
+			t.Text("website").Toggleable(true).OpenURLInNewTab().
+				URL(func(k models.KitchenSink) string { return k.Website }),
+			t.Badge("category").Sortable().Color(func(k models.KitchenSink) theme.Color {
+				switch k.Category {
+				case "tools":
+					return theme.Info
+				case "garden":
+					return theme.Success
+				}
+				return theme.Warning
+			}),
+			t.Icon("priority").Alignment(table.AlignCenter).
+				Icons(map[string]icon.Icon{"low": icon.ArrowDown, "normal": icon.ArrowRight, "high": icon.Flame}).
+				Colors(map[string]theme.Color{"low": theme.Gray, "normal": theme.Info, "high": theme.Danger}).
+				Tooltip(func(k models.KitchenSink) string { return k.Priority }),
+			t.Boolean("active"),
+			t.Color("color"),
+			t.Text("price").Sortable().Alignment(table.AlignEnd).
+				FormatUsing(func(k models.KitchenSink) string { return fmt.Sprintf("$%.2f", k.Price) }),
+			t.Text("tags").Toggleable(true),
+			t.DateTime("starts_at").Label("Starts").Date().Sortable(),
+			t.DateTime("created_at").Label("Created").Since().Toggleable(true),
 		).
+		Filters(
+			t.SelectFilter("category").Multiple().Options(categories...),
+			t.SelectFilter("priority").Options(priorities...),
+			t.TernaryFilter("active").TrueLabel("Active").FalseLabel("Inactive"),
+			t.TernaryFilter("ends_at").Label("Has an end").Nullable(),
+			t.DateRangeFilter("starts_at").Label("Starts"),
+			t.Filter("price_range").Label("Price").
+				Schema(form.TextInput("min").Numeric().Prefix("$"), form.TextInput("max").Numeric().Prefix("$")).
+				Query(func(q *model.Builder[models.KitchenSink], s schema.State) *model.Builder[models.KitchenSink] {
+					if s.String("min") != "" {
+						q = q.WhereGe("price", s.Float("min"))
+					}
+					if s.String("max") != "" {
+						q = q.WhereLe("price", s.Float("max"))
+					}
+					return q
+				}).
+				Indicate(func(s schema.State) []string {
+					return []string{fmt.Sprintf("Price: $%s to $%s", cmp.Or(s.String("min"), "0"), cmp.Or(s.String("max"), "∞"))}
+				}),
+		).
+		Pagination(table.Simple).
+		PerPageOptions(5, 10, 25).
 		DefaultSort("-created_at").
-		RecordActions(t.EditAction(), t.DeleteAction())
+		RecordActions(t.EditAction(), t.DeleteAction()).
+		BulkActions(t.DeleteBulkAction())
+}
+
+// avatar draws the record's initial on its colour, as an SVG data URL.
+func avatar(k models.KitchenSink) string {
+	color := k.Color
+	if _, err := strconv.ParseUint(strings.TrimPrefix(color, "#"), 16, 32); err != nil || !strings.HasPrefix(color, "#") {
+		color = "#64748b"
+	}
+	initial := "?"
+	if r, _ := utf8.DecodeRuneInString(k.Name); r != utf8.RuneError {
+		initial = html.EscapeString(strings.ToUpper(string(r)))
+	}
+	svg := `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" fill="` + color +
+		`"/><text x="16" y="21" font-family="sans-serif" font-size="15" fill="white" text-anchor="middle">` + initial + `</text></svg>`
+
+	return "data:image/svg+xml;base64," + base64.StdEncoding.EncodeToString([]byte(svg))
 }

@@ -1,5 +1,6 @@
 // Package table holds server-driven tables: the browser shows rows the
-// server has already sorted, paginated and formatted (ADR-006).
+// server has already searched, filtered, sorted, paginated and formatted
+// (ADR-006, subsystems/tables.md).
 package table
 
 import (
@@ -12,24 +13,56 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf8"
+
+	"go.laravel.com/model"
 
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/data"
+	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
 
-// Table is a table over records of type T. Columns and actions are created
-// through its methods, such as t.Text("title") and t.DeleteAction(), so
-// their callbacks are typed by T.
+// Context is what table callbacks that need the request receive.
+type Context struct {
+	context.Context
+	// Panel is the ID of the panel the table is on.
+	Panel string
+}
+
+// Pagination modes.
+const (
+	// LengthAware counts the records, to show page numbers and a total.
+	LengthAware = wire.PaginationLengthAware
+	// Simple only asks whether another page follows, which saves a count
+	// query on large tables.
+	Simple = wire.PaginationSimple
+)
+
+// maxSearch is the longest search term accepted, in characters.
+const maxSearch = 200
+
+// Table is a table over records of type T. Columns, filters and actions
+// are created through its methods, such as t.Text("title") and
+// t.DeleteAction(), so their callbacks are typed by T.
 type Table[T any] struct {
 	action.Factory[T]
 	id             string
 	columns        []Column[T]
+	filters        []Filter[T]
+	tabs           []*Tab[T]
 	defaultSort    string
 	perPageOptions []int
 	defaultPerPage int
+	pagination     wire.Pagination
+	poll           time.Duration
+	persist        bool
+	empty          wire.TableEmptyState
 	recordActions  []*action.RecordAction[T]
-	emptyHeading   string
+	headerActions  []*action.Action
+	bulkActions    []*action.BulkAction[T]
 }
 
 // New returns an empty table whose data travels as data.tables.<id>. The
@@ -39,25 +72,28 @@ func New[T any](id string) *Table[T] {
 		id:             id,
 		perPageOptions: []int{10, 25, 50},
 		defaultPerPage: 10,
-		emptyHeading:   "No records found",
+		pagination:     LengthAware,
+		empty:          wire.TableEmptyState{Heading: "No records found", Icon: string(icon.Inbox)},
 	}
-}
-
-// Column is one table column.
-type Column[T any] interface {
-	// Name is the column's state key, such as "title".
-	Name() string
-	// Node renders the column's header for the table whose ID is parent.
-	Node(parent string) wire.Node
-	// Cell formats rec for the column. raw is rec encoded as JSON.
-	Cell(rec T, raw map[string]any) wire.Cell
-	// IsSortable reports whether the user may sort by the column.
-	IsSortable() bool
 }
 
 // Columns sets the table's columns.
 func (t *Table[T]) Columns(cs ...Column[T]) *Table[T] {
 	t.columns = cs
+
+	return t
+}
+
+// Filters sets the table's filters.
+func (t *Table[T]) Filters(fs ...Filter[T]) *Table[T] {
+	t.filters = fs
+
+	return t
+}
+
+// Tabs sets the tabs shown above the table. The first is the default.
+func (t *Table[T]) Tabs(ts ...*Tab[T]) *Table[T] {
+	t.tabs = ts
 
 	return t
 }
@@ -81,6 +117,38 @@ func (t *Table[T]) PerPageOptions(sizes ...int) *Table[T] {
 	return t
 }
 
+// Pagination sets how the table pages: table.LengthAware (the default) or
+// table.Simple.
+func (t *Table[T]) Pagination(mode wire.Pagination) *Table[T] {
+	t.pagination = mode
+
+	return t
+}
+
+// Poll reloads the table's rows every d while the page is open.
+func (t *Table[T]) Poll(d time.Duration) *Table[T] {
+	t.poll = d
+
+	return t
+}
+
+// PersistInSession keeps the table's state, such as its filters and sort,
+// in the session, and restores it when the user comes back to the page
+// with no table parameters in the URL.
+func (t *Table[T]) PersistInSession() *Table[T] {
+	t.persist = true
+
+	return t
+}
+
+// EmptyState sets what the table shows when it has no rows. icon may be
+// empty.
+func (t *Table[T]) EmptyState(heading, description string, i icon.Icon) *Table[T] {
+	t.empty = wire.TableEmptyState{Heading: heading, Description: description, Icon: string(i)}
+
+	return t
+}
+
 // RecordActions sets the actions shown on each row.
 func (t *Table[T]) RecordActions(as ...*action.RecordAction[T]) *Table[T] {
 	t.recordActions = as
@@ -88,9 +156,17 @@ func (t *Table[T]) RecordActions(as ...*action.RecordAction[T]) *Table[T] {
 	return t
 }
 
-// EmptyHeading sets the text shown when there are no rows.
-func (t *Table[T]) EmptyHeading(text string) *Table[T] {
-	t.emptyHeading = text
+// HeaderActions sets the actions shown above the table.
+func (t *Table[T]) HeaderActions(as ...*action.Action) *Table[T] {
+	t.headerActions = as
+
+	return t
+}
+
+// BulkActions sets the actions the user can run on selected rows. A table
+// with bulk actions shows a checkbox on each row.
+func (t *Table[T]) BulkActions(as ...*action.BulkAction[T]) *Table[T] {
+	t.bulkActions = as
 
 	return t
 }
@@ -101,18 +177,35 @@ func (t *Table[T]) ID() string { return t.id }
 // NodeID returns the ID of the table's node, such as "table.main".
 func (t *Table[T]) NodeID() string { return "table." + t.id }
 
-// Check reports columns that the record type does not have.
+// Persists reports whether the table keeps its state in the session.
+func (t *Table[T]) Persists() bool { return t.persist }
+
+// HasTabBadges reports whether any tab shows a count.
+func (t *Table[T]) HasTabBadges() bool {
+	return slices.ContainsFunc(t.tabs, func(tb *Tab[T]) bool { return tb.badge })
+}
+
+// Check reports mistakes in the table: columns and filters that the record
+// type does not have, sorting or searching on computed columns, and
+// duplicate names.
 func (t *Table[T]) Check(fields *data.FieldMap) error {
 	var errs []error
 	seen := map[string]bool{}
-	for _, c := range t.columns {
-		name := c.Name()
-		if seen[name] {
-			errs = append(errs, fmt.Errorf("table %q has two columns named %q", t.id, name))
+	for _, col := range t.columns {
+		c := col.common()
+		if seen[c.name] {
+			errs = append(errs, fmt.Errorf("table %q has two columns named %q", t.id, c.name))
 		}
-		seen[name] = true
-		if _, ok := fields.Field(name); !ok && !strings.Contains(name, ".") {
-			errs = append(errs, fmt.Errorf("table %q: %s has no field with JSON name %q", t.id, fields.Type(), name))
+		seen[c.name] = true
+		_, isField := fields.Field(c.name)
+		switch {
+		case strings.Contains(c.name, ".") && (c.sortable || c.search != searchMode{}):
+			errs = append(errs, fmt.Errorf("table %q: column %q is a relation column, which can't be sorted or searched yet", t.id, c.name))
+		case strings.Contains(c.name, "."):
+		case !isField && !c.computed:
+			errs = append(errs, fmt.Errorf("table %q: %s has no field with JSON name %q; a computed column needs FormatUsing, IconUsing or ImageUsing", t.id, fields.Type(), c.name))
+		case !isField && (c.sortable || c.search != searchMode{}):
+			errs = append(errs, fmt.Errorf("table %q: column %q is not a field of %s, so it can't be sorted or searched", t.id, c.name, fields.Type()))
 		}
 	}
 	if sort := strings.TrimPrefix(t.defaultSort, "-"); sort != "" {
@@ -120,62 +213,287 @@ func (t *Table[T]) Check(fields *data.FieldMap) error {
 			errs = append(errs, fmt.Errorf("table %q: default sort %q is not a field of %s", t.id, sort, fields.Type()))
 		}
 	}
+	filters := map[string]bool{}
+	for _, f := range t.filters {
+		if filters[f.Name()] {
+			errs = append(errs, fmt.Errorf("table %q has two filters named %q", t.id, f.Name()))
+		}
+		filters[f.Name()] = true
+		if err := f.check(fields); err != nil {
+			errs = append(errs, fmt.Errorf("table %q: %w", t.id, err))
+		}
+	}
+	tabs := map[string]bool{}
+	for _, tb := range t.tabs {
+		if tb.id == "" || tabs[tb.id] {
+			errs = append(errs, fmt.Errorf("table %q: tab IDs must be unique and not empty; %q is not", t.id, tb.id))
+		}
+		tabs[tb.id] = true
+	}
+	if t.pagination != LengthAware && t.pagination != Simple {
+		errs = append(errs, fmt.Errorf("table %q: unknown pagination %q", t.id, t.pagination))
+	}
+	for _, a := range t.headerActions {
+		if err := a.Check(); err != nil {
+			errs = append(errs, fmt.Errorf("table %q: %w", t.id, err))
+		}
+	}
+	for _, a := range t.bulkActions {
+		if err := a.Check(); err != nil {
+			errs = append(errs, fmt.Errorf("table %q: %w", t.id, err))
+		}
+	}
 
 	return errors.Join(errs...)
 }
 
-// ErrBadQuery is returned for a table query that names a column the table
-// does not allow, which answers 400 Bad Request.
+// ErrBadQuery is returned for a table query that names a column, filter or
+// tab the table does not allow, which answers 400 Bad Request.
 type ErrBadQuery struct{ Message string }
 
 func (e *ErrBadQuery) Error() string   { return e.Message }
 func (e *ErrBadQuery) StatusCode() int { return http.StatusBadRequest }
 
-// Query reads the table's state from a URL query: sort, page and per_page.
-// A sort column must be a sortable column of the table, so no other name
-// ever reaches the database.
-func (t *Table[T]) Query(values url.Values, fields *data.FieldMap) (data.Query, wire.TableState, error) {
-	state := wire.TableState{Sort: values.Get("sort"), Page: 1, PerPage: t.defaultPerPage}
+func bad(format string, args ...any) error {
+	return &ErrBadQuery{Message: fmt.Sprintf(format, args...)}
+}
 
+// Parse reads the table's state from a URL query (subsystems/tables.md,
+// "URL state"). Every column, filter and tab it names must be declared on
+// the table, with the matching capability, so no other name ever reaches
+// the database; anything else is an *ErrBadQuery.
+func (t *Table[T]) Parse(values url.Values, fields *data.FieldMap) (data.Query, wire.TableState, error) {
+	state := wire.TableState{
+		Page:          1,
+		PerPage:       t.defaultPerPage,
+		SearchColumns: map[string]string{},
+		Filters:       map[string]any{},
+		Columns:       []string{},
+		Hidden:        []string{},
+		Indicators:    []wire.FilterIndicator{},
+	}
 	if page, err := strconv.Atoi(values.Get("page")); err == nil && page > 0 {
 		state.Page = page
 	}
 	if perPage, err := strconv.Atoi(values.Get("per_page")); err == nil && slices.Contains(t.perPageOptions, perPage) {
 		state.PerPage = perPage
 	}
+	q := data.Query{Page: state.Page, PerPage: state.PerPage, Simple: t.pagination == Simple, Columns: map[string]string{}, Filters: map[string]any{}}
 
-	q := data.Query{Page: state.Page, PerPage: state.PerPage}
-	sort, fromURL := state.Sort, true
+	// Sort.
+	sort, fromURL := values.Get("sort"), true
 	if sort == "" {
 		sort, fromURL = t.defaultSort, false
 	}
-	if sort == "" {
-		return q, state, nil
+	if sort != "" {
+		name, desc := strings.TrimPrefix(sort, "-"), strings.HasPrefix(sort, "-")
+		col, ok := t.column(name)
+		if fromURL && (!ok || !col.common().sortable) {
+			return q, state, bad("The table can't be sorted by %q.", name)
+		}
+		field, ok := fields.Field(name)
+		if !ok {
+			return q, state, bad("The table can't be sorted by %q.", name)
+		}
+		q.Sort = []data.Sort{{Column: field.Column, Desc: desc}}
+		if fromURL {
+			state.Sort = sort
+		}
 	}
 
-	name, desc := strings.TrimPrefix(sort, "-"), strings.HasPrefix(sort, "-")
-	if fromURL && !t.sortable(name) {
-		return q, state, &ErrBadQuery{Message: fmt.Sprintf("The table can't be sorted by %q.", name)}
+	// Search.
+	search := strings.TrimSpace(values.Get("search"))
+	if utf8.RuneCountInString(search) > maxSearch {
+		return q, state, bad("The search may hold at most %d characters.", maxSearch)
 	}
-	field, ok := fields.Field(name)
+	if search != "" && !t.searchable() {
+		return q, state, bad("The table can't be searched.")
+	}
+	state.Search, q.Search = search, search
+	columns, ok := nested(values, "search_cols")
 	if !ok {
-		return q, state, &ErrBadQuery{Message: fmt.Sprintf("The table can't be sorted by %q.", name)}
+		return q, state, bad("The column search is malformed.")
 	}
-	q.Sort = []data.Sort{{Column: field.Column, Desc: desc}}
+	for name, raw := range columns {
+		term, ok := raw.(string)
+		col, found := t.column(name)
+		if !ok || !found || !col.common().search.individual {
+			return q, state, bad("The column %q can't be searched.", name)
+		}
+		if term = strings.TrimSpace(term); term == "" {
+			continue
+		}
+		if utf8.RuneCountInString(term) > maxSearch {
+			return q, state, bad("The search may hold at most %d characters.", maxSearch)
+		}
+		state.SearchColumns[name], q.Columns[name] = term, term
+	}
+
+	// Filters.
+	filters, ok := nested(values, "filters")
+	if !ok {
+		return q, state, bad("The filters are malformed.")
+	}
+	for name, raw := range filters {
+		f, found := t.filter(name)
+		if !found {
+			return q, state, bad("The table has no filter %q.", name)
+		}
+		value, active, err := f.decode(raw)
+		if err != nil {
+			return q, state, err
+		}
+		if active {
+			q.Filters[name], state.Filters[name] = value, value
+		}
+	}
+	for _, f := range t.filters {
+		if value, ok := q.Filters[f.Name()]; ok {
+			state.Indicators = append(state.Indicators, f.indicators(value)...)
+		}
+	}
+
+	// Tab.
+	if len(t.tabs) > 0 {
+		tab := values.Get("tab")
+		if tab == "" {
+			tab = t.tabs[0].id
+		}
+		if _, ok := t.tab(tab); !ok {
+			return q, state, bad("The table has no tab %q.", tab)
+		}
+		state.Tab, q.Scopes = tab, []string{tab}
+	}
+
+	// Column visibility.
+	changes := map[string]bool{}
+	if cols := values.Get("cols"); cols != "" {
+		for change := range strings.SplitSeq(cols, ",") {
+			name := strings.TrimPrefix(change, "-")
+			col, ok := t.column(name)
+			if !ok || !col.common().toggleable {
+				return q, state, bad("The column %q can't be hidden or shown.", name)
+			}
+			changes[name] = !strings.HasPrefix(change, "-")
+			state.Columns = append(state.Columns, change)
+		}
+	}
+	for _, col := range t.columns {
+		c := col.common()
+		shown, changed := changes[c.name]
+		if !changed {
+			shown = !c.hiddenByDefault
+		}
+		if !shown {
+			state.Hidden = append(state.Hidden, c.name)
+		}
+	}
 
 	return q, state, nil
 }
 
-// Node renders the table's structure: its columns and its row actions.
-func (t *Table[T]) Node() wire.Node {
+// Apply narrows b to the records q asks for: the active tab, the filters and
+// the search. Sorting and paging are the source's (data.Models.ListFrom).
+func (t *Table[T]) Apply(c Context, fields *data.FieldMap, q data.Query, b *model.Builder[T]) *model.Builder[T] {
+	for _, id := range q.Scopes {
+		if tb, ok := t.tab(id); ok && tb.query != nil {
+			b = tb.query(c, b)
+		}
+	}
+	for _, f := range t.filters {
+		if state, ok := q.Filters[f.Name()]; ok {
+			b = f.apply(b, state, fields)
+		}
+	}
+	if terms := strings.Fields(q.Search); len(terms) > 0 {
+		var cols []string
+		for _, col := range t.columns {
+			if c := col.common(); c.search.global {
+				field, _ := fields.Field(c.name)
+				cols = append(cols, field.Column)
+			}
+		}
+		// Every term must match some searchable column.
+		for _, term := range terms {
+			pattern := "%" + term + "%"
+			b = b.WhereGroup(func(g *model.Builder[T]) *model.Builder[T] {
+				for _, col := range cols {
+					g = g.OrWhereLike(col, pattern, false)
+				}
+				return g
+			})
+		}
+	}
+	for _, col := range t.columns {
+		c := col.common()
+		if term, ok := q.Columns[c.name]; ok {
+			field, _ := fields.Field(c.name)
+			b = b.WhereLike(field.Column, "%"+term+"%", false)
+		}
+	}
+
+	return b
+}
+
+// TabCounts counts the records of each tab that shows a count badge. Only
+// the tabs' queries apply, not the filters or the search.
+func (t *Table[T]) TabCounts(c Context, base func() *model.Builder[T]) (map[string]int, error) {
+	counts := map[string]int{}
+	for _, tb := range t.tabs {
+		if !tb.badge {
+			continue
+		}
+		b := base()
+		if tb.query != nil {
+			b = tb.query(c, b)
+		}
+		n, err := b.Count(c)
+		if err != nil {
+			return nil, err
+		}
+		counts[tb.id] = n
+	}
+
+	return counts, nil
+}
+
+// Node renders the table's structure: its columns, its filters and the
+// actions the user may see.
+func (t *Table[T]) Node(c Context, env action.Env[T]) (wire.Node, error) {
 	id := t.NodeID()
 	columns := make([]wire.Node, len(t.columns))
-	for i, c := range t.columns {
-		columns[i] = c.Node(id + ".column")
+	for i, col := range t.columns {
+		columns[i] = col.Node(id + ".column")
 	}
-	actions := make([]wire.Node, len(t.recordActions))
+	filters := make([]wire.Node, 0, len(t.filters))
+	sc := schema.Context{Context: c}
+	for _, f := range t.filters {
+		node, err := f.node(sc, id+".filter")
+		if err != nil {
+			return wire.Node{}, err
+		}
+		filters = append(filters, node)
+	}
+	records := make([]wire.Node, len(t.recordActions))
 	for i, a := range t.recordActions {
-		actions[i] = a.Node(id + ".record")
+		records[i] = a.Node(id + ".record")
+	}
+	ac := action.NewContext(c, nil)
+	header := []wire.Node{}
+	for _, a := range t.headerActions {
+		if node, ok := a.Node(ac, id+".header", env); ok {
+			header = append(header, node)
+		}
+	}
+	bulk := []wire.Node{}
+	for _, a := range t.bulkActions {
+		if node, ok := a.Node(ac, id+".bulk", env); ok {
+			bulk = append(bulk, node)
+		}
+	}
+	tabs := make([]wire.TableTab, len(t.tabs))
+	for i, tb := range t.tabs {
+		tabs[i] = tb.wire()
 	}
 
 	return wire.Node{
@@ -184,14 +502,26 @@ func (t *Table[T]) Node() wire.Node {
 		Props: wire.TableProps{
 			TableID:        t.id,
 			PerPageOptions: t.perPageOptions,
-			EmptyHeading:   t.emptyHeading,
+			Pagination:     t.pagination,
+			Searchable:     t.searchable(),
+			Selectable:     len(bulk) > 0,
+			PollMS:         int(t.poll.Milliseconds()),
+			Persist:        t.persist,
+			EmptyState:     t.empty,
+			Tabs:           tabs,
 		},
 		Children: columns,
-		Slots:    map[string][]wire.Node{"recordActions": actions},
-	}
+		Slots: map[string][]wire.Node{
+			"filters":       filters,
+			"recordActions": records,
+			"headerActions": header,
+			"bulkActions":   bulk,
+		},
+	}, nil
 }
 
-// Rows formats a page of records as the table's data prop.
+// Rows formats a page of records as the table's data prop. Hidden columns
+// get no cells.
 func (t *Table[T]) Rows(ctx context.Context, env action.Env[T], key func(T) string, page data.Page[T], state wire.TableState) (wire.TableData, error) {
 	rows := make([]wire.Row, 0, len(page.Items))
 	for _, rec := range page.Items {
@@ -201,7 +531,9 @@ func (t *Table[T]) Rows(ctx context.Context, env action.Env[T], key func(T) stri
 		}
 		row := wire.Row{Key: key(rec), Cells: map[string]wire.Cell{}, Actions: map[string]wire.RowAction{}}
 		for _, c := range t.columns {
-			row.Cells[c.Name()] = c.Cell(rec, raw)
+			if !slices.Contains(state.Hidden, c.Name()) {
+				row.Cells[c.Name()] = c.Cell(ctx, rec, raw)
+			}
 		}
 		for _, a := range t.recordActions {
 			if state, ok := a.Row(ctx, env, rec); ok {
@@ -211,8 +543,8 @@ func (t *Table[T]) Rows(ctx context.Context, env action.Env[T], key func(T) stri
 		rows = append(rows, row)
 	}
 
-	meta := wire.TableMeta{Page: page.Page, PerPage: page.PerPage, Total: page.Total}
-	if page.PerPage > 0 {
+	meta := wire.TableMeta{Page: page.Page, PerPage: page.PerPage, Total: page.Total, LastPage: -1, HasMore: page.HasMore}
+	if page.Total >= 0 && page.PerPage > 0 {
 		meta.LastPage = max(1, (page.Total+page.PerPage-1)/page.PerPage)
 	}
 	if len(rows) > 0 {
@@ -223,24 +555,68 @@ func (t *Table[T]) Rows(ctx context.Context, env action.Env[T], key func(T) stri
 	return wire.TableData{Rows: rows, Meta: meta, State: state}, nil
 }
 
-// RecordAction returns the record action whose node ID is id, such as
+// FindRecordAction returns the record action whose node ID is id, such as
 // "table.main.record.delete".
-func (t *Table[T]) RecordAction(id string) (*action.RecordAction[T], bool) {
-	name, ok := strings.CutPrefix(id, t.NodeID()+".record.")
+func (t *Table[T]) FindRecordAction(id string) (*action.RecordAction[T], bool) {
+	return find(t.recordActions, t.NodeID()+".record.", id)
+}
+
+// FindHeaderAction returns the header action whose node ID is id, such as
+// "table.main.header.export".
+func (t *Table[T]) FindHeaderAction(id string) (*action.Action, bool) {
+	return find(t.headerActions, t.NodeID()+".header.", id)
+}
+
+// FindBulkAction returns the bulk action whose node ID is id, such as
+// "table.main.bulk.delete".
+func (t *Table[T]) FindBulkAction(id string) (*action.BulkAction[T], bool) {
+	return find(t.bulkActions, t.NodeID()+".bulk.", id)
+}
+
+func find[A interface{ Name() string }](as []A, prefix, id string) (A, bool) {
+	var zero A
+	name, ok := strings.CutPrefix(id, prefix)
 	if !ok {
-		return nil, false
+		return zero, false
 	}
-	for _, a := range t.recordActions {
+	for _, a := range as {
 		if a.Name() == name {
 			return a, true
 		}
 	}
 
-	return nil, false
+	return zero, false
 }
 
-func (t *Table[T]) sortable(name string) bool {
-	return slices.ContainsFunc(t.columns, func(c Column[T]) bool { return c.Name() == name && c.IsSortable() })
+func (t *Table[T]) column(name string) (Column[T], bool) {
+	i := slices.IndexFunc(t.columns, func(c Column[T]) bool { return c.Name() == name })
+	if i < 0 {
+		return nil, false
+	}
+
+	return t.columns[i], true
+}
+
+func (t *Table[T]) filter(name string) (Filter[T], bool) {
+	i := slices.IndexFunc(t.filters, func(f Filter[T]) bool { return f.Name() == name })
+	if i < 0 {
+		return nil, false
+	}
+
+	return t.filters[i], true
+}
+
+func (t *Table[T]) tab(id string) (*Tab[T], bool) {
+	i := slices.IndexFunc(t.tabs, func(tb *Tab[T]) bool { return tb.id == id })
+	if i < 0 {
+		return nil, false
+	}
+
+	return t.tabs[i], true
+}
+
+func (t *Table[T]) searchable() bool {
+	return slices.ContainsFunc(t.columns, func(c Column[T]) bool { return c.common().search.global })
 }
 
 func encode(rec any) (map[string]any, error) {

@@ -162,3 +162,8 @@ t.Action("publish").
 - **Cost:** two endpoints (`mount` as JSON, `run` as an Inertia visit), plus `validate-step` for wizards.
 - **Cost:** stable action IDs are part of the protocol. Renaming an action breaks open tabs; they get a "this page changed; reload" notification.
 - **Cost:** deep links are opt-in per action (`.DeepLinkable()`), because a URL that names an action and a record leaks intent into browser history and logs.
+
+## Milestone 3 result (2026-12-03)
+
+`ActionRun` gained `selection` (`{keys}` or `{all, except, query}`), and `ActionProps` gained `deselectAfter`. Header and bulk actions use the M1 run path and confirmation dialog, with no mount step and no modal form. The bulk limit is `panel.BulkLimit(n)` (default 10,000). The details are in `subsystems/actions.md`.
+

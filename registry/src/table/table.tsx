@@ -1,6 +1,31 @@
-import { useTable, type Node, type TextColumnProps } from '@tungsten-admin/core';
-import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon } from 'lucide-react';
+import {
+  TableFiltersProvider,
+  useRegistry,
+  useTable,
+  useTableFilters,
+  useTableSelection,
+  type ActionProps,
+  type ColumnProps,
+  type Node,
+  type TableHandle,
+  type TableMeta,
+} from '@tungsten-admin/core';
+import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, Columns3Icon, FilterIcon, SearchIcon, XIcon } from 'lucide-react';
+import { useEffect, useState, type CSSProperties } from 'react';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu,
+  DropdownMenuCheckboxItem,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuLabel,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Empty, EmptyContent, EmptyDescription, EmptyHeader, EmptyMedia, EmptyTitle } from '@/components/ui/empty';
+import { Input } from '@/components/ui/input';
+import { InputGroup, InputGroupAddon, InputGroupInput } from '@/components/ui/input-group';
 import {
   Pagination,
   PaginationContent,
@@ -9,58 +34,220 @@ import {
   PaginationNext,
   PaginationPrevious,
 } from '@/components/ui/pagination';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Icon } from '@/components/tungsten/lib/icons';
+import { checkedProps, indeterminateProps, selectRoot, slot, tabsProps } from '@/components/tungsten/lib/slot';
+import { ActionButton } from '@/components/tungsten/table/action-button';
 import { RecordActions } from '@/components/tungsten/table/record-actions';
-import { selectRoot } from '@/components/tungsten/lib/slot';
+import { cn } from '@/lib/utils';
 
-/** DataTable renders a server-driven table: the rows arrive sorted, paginated and formatted. */
+// Written out in full so Tailwind finds them.
+const shownFrom: Record<string, string> = {
+  sm: 'hidden sm:table-cell',
+  md: 'hidden md:table-cell',
+  lg: 'hidden lg:table-cell',
+  xl: 'hidden xl:table-cell',
+  '2xl': 'hidden 2xl:table-cell',
+};
+const aligned: Record<string, string> = { center: 'text-center', end: 'text-right' };
+
+function columnClasses(props: ColumnProps): string {
+  return cn(props.visibleFrom && shownFrom[props.visibleFrom], props.align && aligned[props.align], props.wrap && 'whitespace-normal');
+}
+
+function columnStyle(props: ColumnProps): CSSProperties | undefined {
+  return props.width ? { width: props.width } : undefined;
+}
+
+/**
+ * DataTable renders a server-driven table. The rows arrive sorted,
+ * filtered, paginated and formatted; the table's state lives in the URL.
+ */
 export function DataTable({ node }: { node: Node }) {
   const table = useTable(node);
-  const columns = (node.children ?? []).map((column) => ({ node: column, props: column.props as TextColumnProps }));
-  const actions = node.slots?.recordActions ?? [];
+  const selection = useTableSelection(table);
+  const filters = useTableFilters(table, node);
+  const registry = useRegistry();
   const data = table.data;
   if (!data) return null;
 
-  const { meta } = data;
+  const { props } = table;
+  const columns = table.visibleColumns;
+  const recordActions = node.slots?.recordActions ?? [];
+  const headerActions = node.slots?.headerActions ?? [];
+  const bulkActions = node.slots?.bulkActions ?? [];
+  const selectable = props.selectable && bulkActions.length > 0;
+  const columnSearch = columns.some((c) => ['individual', 'both'].includes((c.props as ColumnProps).searchable ?? ''));
+  const span = columns.length + (selectable ? 1 : 0) + (recordActions.length > 0 ? 1 : 0);
+  const keys = data.rows.map((r) => r.key);
+  const filtered = data.state.indicators.length > 0 || data.state.search !== '' || Object.values(data.state.searchColumns ?? {}).some(Boolean);
+  const reload = [`data.tables.${props.tableId}`, `data.tabs.${props.tableId}`];
 
   return (
     <div className="flex flex-col gap-4">
+      {props.tabs && props.tabs.length > 1 && (
+        <Tabs {...tabsProps(data.state.tab ?? props.tabs[0]!.id, table.setTab)}>
+          <TabsList>
+            {props.tabs.map((tab) => (
+              <TabsTrigger key={tab.id} value={tab.id}>
+                <Icon name={tab.icon} />
+                {tab.label}
+                {tab.badge && table.tabCounts?.[tab.id] !== undefined && <Badge variant="secondary">{table.tabCounts[tab.id]}</Badge>}
+              </TabsTrigger>
+            ))}
+          </TabsList>
+        </Tabs>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {props.searchable && <SearchInput value={data.state.search} onSearch={table.search} />}
+        {filters.nodes.length > 0 && (
+          <TableFiltersProvider value={filters}>
+            <FiltersPopover nodes={filters.nodes} active={filters.active} onApply={filters.apply} onReset={filters.reset} />
+          </TableFiltersProvider>
+        )}
+        {table.toggleableColumns.length > 0 && <ColumnsMenu table={table} />}
+        {headerActions.length > 0 && (
+          <div className="ml-auto flex items-center gap-2">
+            {headerActions.map((action) => (
+              <ActionButton key={action.id} action={action} variant="outline" />
+            ))}
+          </div>
+        )}
+      </div>
+
+      {data.state.indicators.length > 0 && (
+        <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
+          {data.state.indicators.map((indicator) => (
+            <Badge key={`${indicator.filter}.${indicator.field ?? ''}`} variant="secondary" className="gap-1 pr-1">
+              {indicator.label}
+              <button type="button" className="rounded-sm opacity-70 hover:opacity-100" aria-label={`Remove filter: ${indicator.label}`} onClick={() => table.removeIndicator(indicator)}>
+                <XIcon className="size-3" />
+              </button>
+            </Badge>
+          ))}
+          <Button variant="ghost" size="sm" onClick={table.resetFilters}>
+            Reset
+          </Button>
+        </div>
+      )}
+
+      {selectable && !selection.empty && (
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm" role="region" aria-label="Selection">
+          <span className="font-medium">{selection.count === null ? 'All matching records selected' : `${selection.count} selected`}</span>
+          {!selection.selection.all && selection.page === 'all' && (data.meta.hasMore || data.meta.total > data.rows.length) && (
+            <Button variant="link" size="sm" onClick={selection.selectAllMatching}>
+              {data.meta.total > 0 ? `Select all ${data.meta.total}` : 'Select all matching'}
+            </Button>
+          )}
+          <Button variant="ghost" size="sm" onClick={selection.clear}>
+            Clear
+          </Button>
+          <div className="ml-auto flex items-center gap-2">
+            {bulkActions.map((action) => (
+              <ActionButton
+                key={action.id}
+                action={action}
+                variant="outline"
+                options={{
+                  selection: selection.wire(),
+                  only: reload,
+                  onSuccess: () => (action.props as ActionProps).deselectAfter && selection.clear(),
+                }}
+              />
+            ))}
+          </div>
+        </div>
+      )}
+
       <div className="overflow-hidden rounded-lg border" aria-busy={table.loading}>
         <Table>
           <TableHeader>
             <TableRow>
-              {columns.map(({ node: column, props }) => (
-                <TableHead key={column.id}>
-                  {props.sortable ? (
-                    <Button variant="ghost" size="sm" className="-ml-2" onClick={() => table.sortBy(props.name)} aria-label={`Sort by ${props.label}`}>
-                      {props.label}
-                      <SortIcon direction={table.sortDirection(props.name)} />
-                    </Button>
-                  ) : (
-                    props.label
-                  )}
+              {selectable && (
+                <TableHead className="w-0">
+                  <Checkbox aria-label="Select all rows on this page" disabled={keys.length === 0} {...indeterminateProps(selection.page, selection.selectPage)} />
                 </TableHead>
-              ))}
-              {actions.length > 0 && <TableHead className="w-0" />}
+              )}
+              {columns.map((column) => {
+                const c = column.props as ColumnProps;
+                return (
+                  <TableHead key={column.id} className={columnClasses(c)} style={columnStyle(c)}>
+                    {c.sortable ? (
+                      <Button variant="ghost" size="sm" className={cn(c.align === 'end' ? '-mr-2' : '-ml-2')} onClick={() => table.sortBy(c.name)} aria-label={`Sort by ${c.label}`}>
+                        {c.label}
+                        <SortIcon direction={table.sortDirection(c.name)} />
+                      </Button>
+                    ) : (
+                      c.label
+                    )}
+                  </TableHead>
+                );
+              })}
+              {recordActions.length > 0 && <TableHead className="w-0" />}
             </TableRow>
+            {columnSearch && (
+              <TableRow className="hover:bg-transparent">
+                {selectable && <TableHead />}
+                {columns.map((column) => {
+                  const c = column.props as ColumnProps;
+                  return (
+                    <TableHead key={column.id} className={cn(columnClasses(c), 'py-2')}>
+                      {(c.searchable === 'individual' || c.searchable === 'both') && (
+                        <ColumnSearch label={c.label} value={data.state.searchColumns?.[c.name] ?? ''} onSearch={(term) => table.searchColumn(c.name, term)} />
+                      )}
+                    </TableHead>
+                  );
+                })}
+                {recordActions.length > 0 && <TableHead />}
+              </TableRow>
+            )}
           </TableHeader>
           <TableBody>
             {data.rows.length === 0 ? (
-              <TableRow>
-                <TableCell colSpan={columns.length + 1} className="h-24 text-center text-muted-foreground">
-                  {table.props.emptyHeading}
+              <TableRow className="hover:bg-transparent">
+                <TableCell colSpan={span}>
+                  <Empty>
+                    <EmptyHeader>
+                      <EmptyMedia variant="icon">
+                        <Icon name={props.emptyState.icon} />
+                      </EmptyMedia>
+                      <EmptyTitle>{props.emptyState.heading}</EmptyTitle>
+                      {props.emptyState.description && <EmptyDescription>{props.emptyState.description}</EmptyDescription>}
+                    </EmptyHeader>
+                    {filtered && (
+                      <EmptyContent>
+                        <Button variant="outline" size="sm" onClick={() => table.clearSearchAndFilters()}>
+                          Clear search and filters
+                        </Button>
+                      </EmptyContent>
+                    )}
+                  </Empty>
                 </TableCell>
               </TableRow>
             ) : (
               data.rows.map((row) => (
-                <TableRow key={row.key}>
-                  {columns.map(({ node: column, props }) => (
-                    <TableCell key={column.id}>{row.cells[props.name]?.text}</TableCell>
-                  ))}
-                  {actions.length > 0 && (
+                <TableRow key={row.key} data-state={selection.isSelected(row.key) ? 'selected' : undefined}>
+                  {selectable && (
                     <TableCell>
-                      <RecordActions actions={actions} row={row} tableId={table.props.tableId} />
+                      <Checkbox aria-label="Select row" {...checkedProps(selection.isSelected(row.key), (checked) => selection.selectRow(row.key, checked))} />
+                    </TableCell>
+                  )}
+                  {columns.map((column) => {
+                    const c = column.props as ColumnProps;
+                    const Cell = registry.resolve(column);
+                    return (
+                      <TableCell key={column.id} className={columnClasses(c)} style={columnStyle(c)}>
+                        {Cell ? <Cell node={column} cell={row.cells[c.name]} /> : row.cells[c.name]?.text}
+                      </TableCell>
+                    );
+                  })}
+                  {recordActions.length > 0 && (
+                    <TableCell>
+                      <RecordActions actions={recordActions} row={row} tableId={props.tableId} />
                     </TableCell>
                   )}
                 </TableRow>
@@ -70,71 +257,185 @@ export function DataTable({ node }: { node: Node }) {
         </Table>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-muted-foreground">
-        <p>{meta.total === 0 ? 'No results' : `Showing ${meta.from} to ${meta.to} of ${meta.total} results`}</p>
-        <div className="flex items-center gap-4">
-          <div className="flex items-center gap-2">
-            <span>Per page</span>
-            <Select
-              {...selectRoot(table.props.perPageOptions.map((n) => ({ value: String(n), label: String(n) })))}
-              value={String(meta.perPage)}
-              onValueChange={(value: unknown) => table.setPerPage(Number(value))}
+      <Footer table={table} meta={data.meta} />
+    </div>
+  );
+}
+
+/** SearchInput searches the table once typing pauses. */
+function SearchInput({ value, onSearch }: { value: string; onSearch: (term: string) => void }) {
+  const [term, setTerm] = useDebounced(value, onSearch);
+
+  return (
+    <InputGroup className="w-full sm:w-64">
+      <InputGroupAddon>
+        <SearchIcon />
+      </InputGroupAddon>
+      <InputGroupInput type="search" placeholder="Search" aria-label="Search" value={term} onChange={(e) => setTerm(e.target.value)} />
+    </InputGroup>
+  );
+}
+
+function ColumnSearch({ label, value, onSearch }: { label: string; value: string; onSearch: (term: string) => void }) {
+  const [term, setTerm] = useDebounced(value, onSearch);
+
+  return <Input type="search" className="h-8 font-normal" placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label}`} value={term} onChange={(e) => setTerm(e.target.value)} />;
+}
+
+/**
+ * useDebounced keeps what the user types, calls onChange once typing
+ * pauses, and follows value when the table's state changes it.
+ */
+function useDebounced(value: string, onChange: (term: string) => void, delay = 400): [string, (term: string) => void] {
+  const [term, setTerm] = useState(value);
+  useEffect(() => setTerm(value), [value]);
+  useEffect(() => {
+    if (term === value) return;
+    const timer = setTimeout(() => onChange(term), delay);
+    return () => clearTimeout(timer);
+    // onChange is a new function on every render.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [term, value, delay]);
+
+  return [term, setTerm];
+}
+
+function FiltersPopover({ nodes, active, onApply, onReset }: { nodes: Node[]; active: number; onApply: () => void; onReset: () => void }) {
+  const [open, setOpen] = useState(false);
+  const live = nodes.every((n) => (n.props as { live?: boolean }).live);
+
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        {...slot(
+          <Button variant="outline" size="sm" />,
+          <>
+            <FilterIcon />
+            Filters
+            {active > 0 && <Badge variant="secondary">{active}</Badge>}
+          </>,
+        )}
+      />
+      <PopoverContent align="start" className="w-80">
+        <form
+          className="flex flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            onApply();
+            setOpen(false);
+          }}
+        >
+          {nodes.map((filter) => (
+            <FilterNode key={filter.id} node={filter} />
+          ))}
+          <div className="flex justify-between gap-2">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                onReset();
+                setOpen(false);
+              }}
             >
-              <SelectTrigger size="sm" aria-label="Rows per page">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {table.props.perPageOptions.map((n) => (
-                  <SelectItem key={n} value={String(n)}>
-                    {n}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              Reset
+            </Button>
+            {!live && (
+              <Button type="submit" size="sm">
+                Apply filters
+              </Button>
+            )}
           </div>
-          {meta.lastPage > 1 && (
-            <Pagination className="mx-0 w-auto">
-              <PaginationContent>
-                <PaginationItem>
-                  <PaginationPrevious
-                    href="#"
-                    aria-disabled={meta.page <= 1}
-                    className={meta.page <= 1 ? 'pointer-events-none opacity-50' : undefined}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      table.goToPage(meta.page - 1);
-                    }}
-                  />
-                </PaginationItem>
-                {pages(meta.page, meta.lastPage).map((page) => (
+        </form>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
+function FilterNode({ node }: { node: Node }) {
+  const Component = useRegistry().resolve(node);
+
+  return Component ? <Component node={node} /> : null;
+}
+
+function ColumnsMenu({ table }: { table: TableHandle }) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        {...slot(
+          <Button variant="outline" size="sm" />,
+          <>
+            <Columns3Icon />
+            Columns
+          </>,
+        )}
+      />
+      <DropdownMenuContent align="start">
+        <DropdownMenuGroup>
+          <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+          {table.toggleableColumns.map((column) => (
+            <DropdownMenuCheckboxItem key={column.name} checked={!table.isHidden(column.name)} onCheckedChange={(checked: boolean) => table.toggleColumn(column, checked)}>
+              {column.label || column.name}
+            </DropdownMenuCheckboxItem>
+          ))}
+        </DropdownMenuGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+function Footer({ table, meta }: { table: TableHandle; meta: TableMeta }) {
+  const simple = table.props.pagination === 'simple';
+  const summary = meta.from === 0 ? 'No results' : simple ? `Showing ${meta.from} to ${meta.to}` : `Showing ${meta.from} to ${meta.to} of ${meta.total} results`;
+  const hasNext = simple ? meta.hasMore : meta.page < meta.lastPage;
+  const go = (page: number) => (event: { preventDefault(): void }) => {
+    event.preventDefault();
+    table.goToPage(page);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 text-sm text-muted-foreground">
+      <p>{summary}</p>
+      <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2">
+          <span>Per page</span>
+          <Select
+            {...selectRoot(table.props.perPageOptions.map((n) => ({ value: String(n), label: String(n) })))}
+            value={String(meta.perPage)}
+            onValueChange={(value: unknown) => table.setPerPage(Number(value))}
+          >
+            <SelectTrigger size="sm" aria-label="Rows per page">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {table.props.perPageOptions.map((n) => (
+                <SelectItem key={n} value={String(n)}>
+                  {n}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+        {(meta.page > 1 || hasNext) && (
+          <Pagination className="mx-0 w-auto">
+            <PaginationContent>
+              <PaginationItem>
+                <PaginationPrevious href="#" aria-disabled={meta.page <= 1} className={meta.page <= 1 ? 'pointer-events-none opacity-50' : undefined} onClick={go(meta.page - 1)} />
+              </PaginationItem>
+              {!simple &&
+                pages(meta.page, meta.lastPage).map((page) => (
                   <PaginationItem key={page}>
-                    <PaginationLink
-                      href="#"
-                      isActive={page === meta.page}
-                      onClick={(event) => {
-                        event.preventDefault();
-                        table.goToPage(page);
-                      }}
-                    >
+                    <PaginationLink href="#" isActive={page === meta.page} onClick={go(page)}>
                       {page}
                     </PaginationLink>
                   </PaginationItem>
                 ))}
-                <PaginationItem>
-                  <PaginationNext
-                    href="#"
-                    aria-disabled={meta.page >= meta.lastPage}
-                    className={meta.page >= meta.lastPage ? 'pointer-events-none opacity-50' : undefined}
-                    onClick={(event) => {
-                      event.preventDefault();
-                      table.goToPage(meta.page + 1);
-                    }}
-                  />
-                </PaginationItem>
-              </PaginationContent>
-            </Pagination>
-          )}
-        </div>
+              <PaginationItem>
+                <PaginationNext href="#" aria-disabled={!hasNext} className={!hasNext ? 'pointer-events-none opacity-50' : undefined} onClick={go(meta.page + 1)} />
+              </PaginationItem>
+            </PaginationContent>
+          </Pagination>
+        )}
       </div>
     </div>
   );

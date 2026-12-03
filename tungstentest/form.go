@@ -254,21 +254,29 @@ func (f *FormTester) AssertNotified(title string) *FormTester {
 func assertNotified(t testing.TB, res *webtest.Response, title string) {
 	t.Helper()
 
-	var page struct {
-		Flash map[string]wire.Flash `json:"flash"`
-	}
-	if err := json.Unmarshal([]byte(res.Body), &page); err != nil {
-		t.Errorf("tungstentest: the response isn't an Inertia page (status %d): %v", res.Status, err)
-		return
-	}
 	var titles []string
-	for _, n := range page.Flash[notify.FlashKey].Notifications {
+	for _, n := range notifications(t, res) {
 		if n.Title == title {
 			return
 		}
 		titles = append(titles, n.Title)
 	}
 	t.Errorf("tungstentest: no notification titled %q; the notifications are %q", title, titles)
+}
+
+// notifications returns the notifications res flashed.
+func notifications(t testing.TB, res *webtest.Response) []wire.Notification {
+	t.Helper()
+
+	var page struct {
+		Flash map[string]wire.Flash `json:"flash"`
+	}
+	if err := json.Unmarshal([]byte(res.Body), &page); err != nil {
+		t.Errorf("tungstentest: the response isn't an Inertia page (status %d): %v", res.Status, err)
+		return nil
+	}
+
+	return page.Flash[notify.FlashKey].Notifications
 }
 
 func sameJSON(a, b any) bool {

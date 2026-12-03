@@ -6,13 +6,20 @@ package icon
 type Icon string
 
 const (
+	ArrowDown       Icon = "arrow-down"
+	ArrowRight      Icon = "arrow-right"
+	ArrowUp         Icon = "arrow-up"
 	Calendar        Icon = "calendar"
 	Check           Icon = "check"
+	CircleCheck     Icon = "circle-check"
+	CircleX         Icon = "circle-x"
 	Clock           Icon = "clock"
 	Eye             Icon = "eye"
 	FileText        Icon = "file-text"
+	Flame           Icon = "flame"
 	Globe           Icon = "globe"
 	Image           Icon = "image"
+	Inbox           Icon = "inbox"
 	LayoutDashboard Icon = "layout-dashboard"
 	Link            Icon = "link"
 	Lock            Icon = "lock"
@@ -22,6 +29,7 @@ const (
 	Phone           Icon = "phone"
 	Plus            Icon = "plus"
 	Search          Icon = "search"
+	Send            Icon = "send"
 	Settings        Icon = "settings"
 	Star            Icon = "star"
 	Tag             Icon = "tag"

@@ -279,3 +279,20 @@ No TanStack Table in v1 (ADR-006 §4). Gap: none.
 2. **How does a custom `data.Source[T]` declare which filters, sorts and searches it supports?** Recommended: an optional `data.Capabilities` interface returning the supported column names. The startup check fails when a table declares more than the source supports.
 3. **Should global search across relation columns be allowed by default?** Recommended: yes, through `OrWhereRelation`. It adds a subquery per relation column, which `tungsten:doctor` lists for large tables.
 4. **Should `Count(relation)` require a model field?** Recommended: yes (ADR-006 §5). The startup error prints the exact field to add.
+
+## Milestone 3 result (2026-12-03)
+
+Built as sketched, with these decisions:
+
+- **URL state.** `page`, `per_page`, `sort`, `search`, `search_cols[col]`, `filters[name]` (with `[]` or numeric indexes for lists and `[field]` for date range and form filters), `tab`, and `cols`. `cols` lists changes from the defaults: `body` shows a column hidden by default, `-status` hides one. `table.Parse` checks every part against the definition and answers `400` for anything unknown: a column that isn't sortable or searchable on its own, a filter or option the table lacks, a bad date, a field a form filter doesn't have, an unknown tab, a column that isn't toggleable. A search is capped at 200 characters. The parsed state comes back in `TableState`, so the browser builds URLs from what the server accepted.
+- **Search.** Each search term must match at least one globally searchable column (one `WhereGroup` of `OrWhereLike` per term). Per-column search is a `WhereLike` per column. `Searchable(table.Individually(), table.NotGlobal())` picks the modes.
+- **Filters** are deferred (an "Apply filters" button), as recommended. `.Live()` applies one at once, and a live form filter applies 500 ms after typing stops. A custom filter (`t.Filter(name).Schema(...).Query(...)`) renders its fields in one form with the other filters (`useTableFilters`); its state is read with `schema.State` getters and is not rule-validated. Its default indicators are "Label: value" per field, with dates as "Jan 2, 2006"; `Indicate` replaces them. Removing an indicator clears its field, or the whole filter.
+- **Computed columns** (`FormatUsing`, `IconUsing`, `ImageUsing`) need not be model fields, and can't be sorted or searched. `Check` fails at startup for a sortable or searchable column that isn't a field.
+- **Relation columns** (`author.name`) can't be sorted or searched yet; `Check` says so. Open question 3 waits for M6.
+- **Open question 2 (S7) is deferred.** Resources list only `data.Models`; `data.Capabilities` comes with the first custom source in a resource.
+- **Tabs.** The first tab is the default and stays out of the URL. A tab's query applies before filters and search. `CountBadge()` counts the tab's own query, without filters or search, in the deferred prop `data.tabs.<table id>`. Actions reload it with the table.
+- **Simple pagination** uses `SimplePaginate`: `meta.total` and `meta.lastPage` are `-1`, and `meta.hasMore` drives the Next button.
+- **`PersistInSession`** saves the table's query string under `tungsten.tables.<route>.<table id>` once it parses, and restores it for a URL with no table parameters. A saved state that no longer parses is dropped. The browser sends `page=1` for the default view, so resetting doesn't bring the saved one back.
+- **Polling** reloads `data.tables.<id>` with Inertia's `usePoll`.
+- **Selection** is cleared when the search, filters or tab change. "Select all" sends `{all, except, query}`, where `query` is the state's matching query (tab, search, filters), not the address bar. A persisted table's address bar may be empty.
+

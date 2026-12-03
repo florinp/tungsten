@@ -1,5 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { nextSort, sortDirection, tableQuery } from './table.js';
+import {
+  matchingQuery,
+  nextSort,
+  noSelection,
+  pageSelection,
+  selectAllMatching,
+  selectedCount,
+  selectPage,
+  selectRow,
+  sortDirection,
+  tableQuery,
+  toggleColumn,
+  wireSelection,
+  withoutIndicator,
+} from './table.js';
+import type { TableState } from './wire.gen.js';
 
 describe('nextSort', () => {
   it('cycles a column through ascending, descending and unsorted', () => {
@@ -21,19 +36,113 @@ describe('sortDirection', () => {
   });
 });
 
+const empty: TableState = {
+  sort: '',
+  page: 1,
+  perPage: 10,
+  search: '',
+  searchColumns: {},
+  filters: {},
+  tab: 'all',
+  columns: [],
+  hidden: [],
+  indicators: [],
+};
+const defaults = { perPage: 10, tab: 'all' };
+
 describe('tableQuery', () => {
-  const state = { sort: 'title', page: 3, perPage: 25 };
+  const state: TableState = { ...empty, sort: 'title', page: 3, perPage: 25 };
 
   it('keeps the current state and applies the change', () => {
-    expect(tableQuery(state, { page: 4 }, 10)).toEqual({ sort: 'title', page: '4', per_page: '25' });
+    expect(tableQuery(state, { page: 4 }, defaults)).toBe('sort=title&page=4&per_page=25');
   });
 
-  it('goes back to the first page when the sort or page size changes', () => {
-    expect(tableQuery(state, { sort: '-title' }, 10)).toEqual({ sort: '-title', per_page: '25' });
-    expect(tableQuery(state, { perPage: 50 }, 10)).toEqual({ sort: 'title', per_page: '50' });
+  it('goes back to the first page when the matching records or their order change', () => {
+    expect(tableQuery(state, { sort: '-title' }, defaults)).toBe('sort=-title&per_page=25');
+    expect(tableQuery(state, { perPage: 50 }, defaults)).toBe('sort=title&per_page=50');
+    expect(tableQuery(state, { search: 'go' }, defaults)).toBe('search=go&sort=title&per_page=25');
+    expect(tableQuery(state, { tab: 'drafts' }, defaults)).toBe('tab=drafts&sort=title&per_page=25');
+    expect(tableQuery(state, { filters: { featured: '1' } }, defaults)).toBe('filters[featured]=1&sort=title&per_page=25');
+  });
+
+  it('keeps the page when only columns change', () => {
+    expect(tableQuery(state, { columns: ['body'] }, defaults)).toBe('sort=title&page=3&per_page=25&cols=body');
   });
 
   it('leaves defaults out of the URL', () => {
-    expect(tableQuery({ sort: '', page: 1, perPage: 10 }, {}, 10)).toEqual({});
+    expect(tableQuery(empty, {}, defaults)).toBe('');
+  });
+
+  it('sends page=1 for the default state of a persisted table', () => {
+    expect(tableQuery(empty, {}, { ...defaults, persist: true })).toBe('page=1');
+  });
+
+  it('encodes every kind of filter state and column search', () => {
+    const filters = {
+      status: ['draft', 'published'],
+      featured: false,
+      created_at: { from: '2026-01-01', until: '' },
+      words: { min: 3 },
+      empty: '',
+      none: null,
+    };
+    const query = tableQuery(empty, { filters, searchColumns: { body: 'a b&c' } }, defaults);
+    expect(query).toBe(
+      'search_cols[body]=a%20b%26c&filters[status][]=draft&filters[status][]=published&filters[featured]=0&filters[created_at][from]=2026-01-01&filters[words][min]=3',
+    );
+    expect(new URLSearchParams(query).get('search_cols[body]')).toBe('a b&c');
+  });
+});
+
+describe('matchingQuery', () => {
+  it('keeps what decides which records match, and drops paging, order and columns', () => {
+    const state = { ...empty, tab: 'drafts', search: 'go', page: 4, sort: 'title', perPage: 50, columns: ['body'], filters: { featured: '1' } };
+    expect(matchingQuery(state, defaults)).toBe('tab=drafts&search=go&filters[featured]=1');
+  });
+});
+
+describe('toggleColumn', () => {
+  it('records changes from the defaults only', () => {
+    expect(toggleColumn([], 'body', true, true)).toEqual(['body']);
+    expect(toggleColumn(['body'], 'body', false, true)).toEqual([]);
+    expect(toggleColumn(['body'], 'status', false, false)).toEqual(['body', '-status']);
+    expect(toggleColumn(['-status'], 'status', true, false)).toEqual([]);
+  });
+});
+
+describe('withoutIndicator', () => {
+  const filters = { status: ['draft'], range: { from: '2026-01-01', until: '2026-02-01' } };
+
+  it('clears a whole filter', () => {
+    expect(withoutIndicator(filters, { filter: 'status', label: '' })).toEqual({ range: filters.range });
+  });
+
+  it('clears one field of a filter, and the filter with its last field', () => {
+    const once = withoutIndicator(filters, { filter: 'range', field: 'from', label: '' });
+    expect(once).toEqual({ status: ['draft'], range: { until: '2026-02-01' } });
+    expect(withoutIndicator(once, { filter: 'range', field: 'until', label: '' })).toEqual({ status: ['draft'] });
+  });
+});
+
+describe('selection', () => {
+  it('selects and deselects rows and pages', () => {
+    let s = selectRow(noSelection, 'a', true);
+    s = selectPage(s, ['a', 'b', 'c'], true);
+    expect(s).toEqual({ all: false, keys: ['a', 'b', 'c'] });
+    expect(pageSelection(s, ['a', 'b', 'c'])).toBe('all');
+    s = selectRow(s, 'b', false);
+    expect(pageSelection(s, ['a', 'b', 'c'])).toBe('some');
+    expect(pageSelection(selectPage(s, ['a', 'c'], false), ['a', 'b', 'c'])).toBe('none');
+    expect(selectedCount(s, 100)).toBe(2);
+  });
+
+  it('selects every matching record, leaving some out', () => {
+    const s = selectRow(selectAllMatching(), 'b', false);
+    expect(s).toEqual({ all: true, except: ['b'] });
+    expect(selectedCount(s, 100)).toBe(99);
+    expect(selectedCount(s, -1)).toBe(null);
+    expect(pageSelection(s, ['a', 'b'])).toBe('some');
+    expect(wireSelection(s, 'tab=drafts')).toEqual({ all: true, except: ['b'], query: 'tab=drafts' });
+    expect(wireSelection({ all: false, keys: ['a'] }, 'x')).toEqual({ keys: ['a'] });
   });
 });

@@ -32,9 +32,22 @@ func NewModels[T any](scope func(ctx context.Context, q *model.Builder[T]) *mode
 func (m *Models[T]) Fields() *FieldMap { return m.fields }
 
 // List returns one page of records, sorted as q asks with the primary key as
-// a tiebreaker so pages are stable.
+// a tiebreaker so pages are stable. It applies q's paging and sort only:
+// tables that search and filter build the query with Builder and page it
+// with ListFrom.
 func (m *Models[T]) List(ctx context.Context, q Query) (Page[T], error) {
-	query := m.query(ctx)
+	return m.ListFrom(ctx, m.Builder(ctx), q)
+}
+
+// Builder returns the query every lookup starts from: all records, within
+// the scope.
+func (m *Models[T]) Builder(ctx context.Context) *model.Builder[T] {
+	return m.query(ctx)
+}
+
+// ListFrom returns one page of the records query matches, sorted and paged
+// as q asks.
+func (m *Models[T]) ListFrom(ctx context.Context, query *model.Builder[T], q Query) (Page[T], error) {
 	for _, s := range q.Sort {
 		direction := db.Asc
 		if s.Desc {
@@ -43,8 +56,23 @@ func (m *Models[T]) List(ctx context.Context, q Query) (Page[T], error) {
 		query = query.OrderByDirection(s.Column, direction)
 	}
 	query = query.OrderBy(m.fields.key.Column)
+	page := pagination.Page{Number: q.Page, Size: q.PerPage}
 
-	paginator, err := query.Paginate(ctx, pagination.Page{Number: q.Page, Size: q.PerPage})
+	if q.Simple {
+		paginator, err := query.SimplePaginate(ctx, page)
+		if err != nil {
+			return Page[T]{}, err
+		}
+		return Page[T]{
+			Items:   paginator.Items(),
+			Total:   -1,
+			Page:    paginator.CurrentPage(),
+			PerPage: paginator.PerPage(),
+			HasMore: paginator.HasMorePages(),
+		}, nil
+	}
+
+	paginator, err := query.Paginate(ctx, page)
 	if err != nil {
 		return Page[T]{}, err
 	}
@@ -54,7 +82,34 @@ func (m *Models[T]) List(ctx context.Context, q Query) (Page[T], error) {
 		Total:   paginator.Total(),
 		Page:    paginator.CurrentPage(),
 		PerPage: paginator.PerPage(),
+		HasMore: paginator.HasMorePages(),
 	}, nil
+}
+
+// WhereKeys narrows query to the records whose keys are in keys. Keys that
+// aren't valid for the key's type match nothing.
+func (m *Models[T]) WhereKeys(query *model.Builder[T], keys []string) *model.Builder[T] {
+	return query.WhereIn(m.fields.key.Column, m.parseKeys(keys))
+}
+
+// WhereNotKeys leaves the records whose keys are in keys out of query.
+func (m *Models[T]) WhereNotKeys(query *model.Builder[T], keys []string) *model.Builder[T] {
+	if len(keys) == 0 {
+		return query
+	}
+
+	return query.WhereNotIn(m.fields.key.Column, m.parseKeys(keys))
+}
+
+func (m *Models[T]) parseKeys(keys []string) []any {
+	values := make([]any, 0, len(keys))
+	for _, key := range keys {
+		if value, err := m.parseKey(key); err == nil {
+			values = append(values, value)
+		}
+	}
+
+	return values
 }
 
 // Find returns the record whose key is key, within the scope.

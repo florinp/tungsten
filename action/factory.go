@@ -13,28 +13,69 @@ type Factory[T any] struct{}
 
 // Action returns a custom record action named name.
 func (Factory[T]) Action(name string) *RecordAction[T] {
-	return &RecordAction[T]{name: name}
+	a := &RecordAction[T]{}
+	a.ActionBase = newBase(a, name)
+
+	return a
 }
 
 // EditAction returns a link to the record's edit page, shown only when the
 // user may update the record.
-func (Factory[T]) EditAction() *RecordAction[T] {
-	return &RecordAction[T]{name: "edit", builtin: edit, icon: icon.Pencil, color: theme.Gray}
+func (f Factory[T]) EditAction() *RecordAction[T] {
+	a := f.Action("edit").Icon(icon.Pencil).Color(theme.Gray)
+	a.builtin = edit
+
+	return a
 }
 
 // DeleteAction returns an action that deletes the record after the user
 // confirms, shown only when the user may delete the record.
-func (Factory[T]) DeleteAction() *RecordAction[T] {
-	return &RecordAction[T]{
-		name:             "delete",
-		builtin:          remove,
-		icon:             icon.Trash,
-		color:            theme.Danger,
-		confirm:          true,
-		modalHeading:     "Delete record",
-		modalDescription: "Are you sure you would like to do this? This can't be undone.",
-		modalSubmitLabel: "Delete",
-	}
+func (f Factory[T]) DeleteAction() *RecordAction[T] {
+	a := f.Action("delete").
+		Icon(icon.Trash).
+		Color(theme.Danger).
+		RequiresConfirmation().
+		ModalHeading("Delete record").
+		ModalDescription("Are you sure you would like to do this? This can't be undone.").
+		ModalSubmitLabel("Delete")
+	a.builtin = remove
+
+	return a
+}
+
+// BulkAction returns a custom bulk action named name.
+func (Factory[T]) BulkAction(name string) *BulkAction[T] {
+	a := &BulkAction[T]{}
+	a.ActionBase = newBase(a, name)
+
+	return a
+}
+
+// DeleteBulkAction returns an action that deletes the selected records
+// after the user confirms, one by one so model hooks run, in one
+// transaction. It is shown only when the user may delete any record
+// (DeleteAny); add AuthorizeEach to check each record too.
+func (f Factory[T]) DeleteBulkAction() *BulkAction[T] {
+	a := f.BulkAction("delete").
+		Label("Delete selected").
+		Icon(icon.Trash).
+		Color(theme.Danger).
+		RequiresConfirmation().
+		ModalHeading("Delete selected records").
+		ModalDescription("Are you sure you would like to do this? This can't be undone.").
+		ModalSubmitLabel("Delete")
+	a.builtin = remove
+
+	return a
+}
+
+// CreateAction returns a link to the resource's create page, shown only
+// when the user may create records.
+func (Factory[T]) CreateAction() *Action {
+	a := New("create").Icon(icon.Plus)
+	a.builtin = create
+
+	return a
 }
 
 // Error is an action failure with an HTTP status.

@@ -484,22 +484,169 @@ export interface RepeaterProps extends FieldProps {
 }
 
 /**
- * TableProps are the props of a "table" node. Its children are the columns,
- * and its "recordActions" slot holds the row actions.
+ * TableProps are the props of a "table" node. Its children are the columns.
+ * Its slots hold the "filters", the "recordActions" of each row, the
+ * "headerActions" above the table and the "bulkActions" for selected rows.
  */
 export interface TableProps {
   /** TableID names the table's data prop: data.tables.<TableID>. */
   tableId: string;
   perPageOptions: number[];
-  emptyHeading: string;
+  /**
+   * Pagination is "length-aware", which counts the records, or "simple",
+   * which only knows whether another page follows.
+   */
+  pagination: Pagination;
+  /** Searchable shows the global search box. */
+  searchable: boolean;
+  /** Selectable shows row checkboxes, for the bulk actions. */
+  selectable: boolean;
+  /** PollMS reloads the rows every PollMS milliseconds; 0 never. */
+  pollMs?: number;
+  /**
+   * Persist means the server keeps the table's last state in the session
+   * and restores it for a URL with no table parameters. The browser then
+   * sends "page=1" for the default state, so that it is kept too.
+   */
+  persist?: boolean;
+  emptyState: TableEmptyState;
+  /** Tabs are shown above the table; the first is the default. */
+  tabs?: TableTab[];
 }
 
-/** TextColumnProps are the props of a "column.text" node. */
-export interface TextColumnProps {
+/** Pagination is how a table pages its records. */
+export type Pagination = "length-aware" | "simple";
+
+/** TableEmptyState is what a table shows when it has no rows. */
+export interface TableEmptyState {
+  heading: string;
+  description?: string;
+  icon?: string;
+}
+
+/**
+ * TableTab is one tab above a table. A tab with a badge has its count in
+ * the deferred data.tabs.<tableId> prop.
+ */
+export interface TableTab {
+  id: string;
+  label: string;
+  icon?: string;
+  badge?: boolean;
+}
+
+/** ColumnProps are the props every column shares. */
+export interface ColumnProps {
   /** Name is the column's key in each row's cells. */
   name: string;
   label: string;
   sortable: boolean;
+  /**
+   * Searchable is "global" for the search box, "individual" for a search
+   * box of its own, "both", or "" for neither.
+   */
+  searchable?: SearchMode;
+  /**
+   * Toggleable columns can be hidden by the user; HiddenByDefault ones
+   * start hidden.
+   */
+  toggleable?: boolean;
+  hiddenByDefault?: boolean;
+  align?: Align;
+  /** Width is a CSS width, such as "10rem". */
+  width?: string;
+  /**
+   * VisibleFrom is the breakpoint from which the column shows, such as
+   * "md".
+   */
+  visibleFrom?: string;
+  /** Wrap lets the cell's text wrap instead of staying on one line. */
+  wrap?: boolean;
+  /** NewTab opens the cells' URLs in a new tab. */
+  newTab?: boolean;
+}
+
+/** SearchMode is how a column takes part in search. */
+export type SearchMode = "global" | "individual" | "both";
+
+/** Align is a column's horizontal alignment. */
+export type Align = "start" | "center" | "end";
+
+/** TextColumnProps are the props of a "column.text" or "column.badge" node. */
+export interface TextColumnProps extends ColumnProps {
+}
+
+/**
+ * IconColumnProps are the props of a "column.icon" or "column.boolean"
+ * node. Each cell carries its icon and colour.
+ */
+export interface IconColumnProps extends ColumnProps {
+  /** Size is "sm", "md" or "lg". */
+  size: string;
+}
+
+/**
+ * ImageColumnProps are the props of a "column.image" node. Each cell's
+ * Image is the image's URL.
+ */
+export interface ImageColumnProps extends ColumnProps {
+  circular: boolean;
+  /** Size is the image's height in pixels. */
+  size: number;
+}
+
+/**
+ * ColorColumnProps are the props of a "column.color" node. Each cell's Text
+ * is a CSS colour.
+ */
+export interface ColorColumnProps extends ColumnProps {
+}
+
+/** FilterProps are the props every filter shares. */
+export interface FilterProps {
+  /** Name is the filter's key in the table state's filters. */
+  name: string;
+  label: string;
+  /**
+   * Live applies the filter as soon as it changes, rather than on the
+   * filters' Apply button.
+   */
+  live?: boolean;
+}
+
+/**
+ * SelectFilterProps are the props of a "filter.select" node. Its state is
+ * an option value, or a list of them when Multiple is set.
+ */
+export interface SelectFilterProps extends FilterProps {
+  options: Option[];
+  multiple: boolean;
+  placeholder: string;
+}
+
+/**
+ * TernaryFilterProps are the props of a "filter.ternary" node. Its state is
+ * "1", "0", or absent for no filtering.
+ */
+export interface TernaryFilterProps extends FilterProps {
+  placeholder: string;
+  trueLabel: string;
+  falseLabel: string;
+}
+
+/**
+ * DateRangeFilterProps are the props of a "filter.date-range" node. Its
+ * state is {from, until}, each a date such as "2026-12-03" or absent.
+ */
+export interface DateRangeFilterProps extends FilterProps {
+}
+
+/**
+ * FormFilterProps are the props of a "filter.form" node. Its children are
+ * form fields whose paths start with the filter's name, and its state is an
+ * object of their values.
+ */
+export interface FormFilterProps extends FilterProps {
 }
 
 /** ActionProps are the props of an "action" node. */
@@ -523,6 +670,8 @@ export interface ActionProps {
   modalHeading?: string;
   modalDescription?: string;
   modalSubmitLabel?: string;
+  /** DeselectAfter clears a bulk action's selection when it succeeds. */
+  deselectAfter?: boolean;
 }
 
 /**
@@ -538,6 +687,7 @@ export interface TableData {
 /** Row is one record in a table, already formatted on the server. */
 export interface Row {
   key: string;
+  /** Cells holds the visible columns' cells by column name. */
   cells: Record<string, Cell>;
   /** Actions holds the row's visible record actions by action name. */
   actions: Record<string, RowAction>;
@@ -545,7 +695,16 @@ export interface Row {
 
 /** Cell is one formatted table cell. */
 export interface Cell {
+  /** Text is the formatted value; for a colour column, the colour. */
   text: string;
+  description?: string;
+  /** Color is a theme colour name, such as "success". */
+  color?: string;
+  icon?: string;
+  url?: string;
+  tooltip?: string;
+  /** Image is the URL of an image column's image. */
+  image?: string;
 }
 
 /** RowAction is a record action's state for one row. */
@@ -559,6 +718,10 @@ export interface RowAction {
 export interface TableMeta {
   page: number;
   perPage: number;
+  /**
+   * Total and LastPage are -1 under simple pagination, which doesn't
+   * count the records.
+   */
   total: number;
   lastPage: number;
   /**
@@ -567,14 +730,46 @@ export interface TableMeta {
    */
   from: number;
   to: number;
+  /** HasMore reports whether a page follows this one. */
+  hasMore: boolean;
 }
 
-/** TableState is the table's query-string state. */
+/** TableState is the table's query-string state, after validation. */
 export interface TableState {
   /** Sort is the sorted column, prefixed with "-" when descending, or empty. */
   sort: string;
   page: number;
   perPage: number;
+  /** Search is the global search term. */
+  search: string;
+  /** SearchColumns holds the per-column search terms by column name. */
+  searchColumns: Record<string, string>;
+  /** Filters holds the active filters' states by filter name. */
+  filters: Record<string, unknown>;
+  /** Tab is the active tab's ID, or "" for a table without tabs. */
+  tab?: string;
+  /**
+   * Columns lists the changes to the toggleable columns' default
+   * visibility, as sent in the "cols" parameter: "-name" hides a column,
+   * "name" shows one that is hidden by default.
+   */
+  columns: string[];
+  /** Hidden lists the names of the columns not shown. */
+  hidden: string[];
+  /** Indicators describe the active filters, for chips that remove them. */
+  indicators: FilterIndicator[];
+}
+
+/** FilterIndicator is a removable description of an active filter. */
+export interface FilterIndicator {
+  /** Filter is the filter's name. */
+  filter: string;
+  /**
+   * Field is the path, inside a form filter's state, that removing the
+   * indicator clears; "" clears the whole filter.
+   */
+  field?: string;
+  label: string;
 }
 
 /**
@@ -635,7 +830,27 @@ export interface ActionRun {
   action: string;
   /** RecordKey is the key of the row the action runs on. */
   recordKey: string;
+  /** Selection is the records a bulk action runs on. */
+  selection?: Selection | null;
   data: Record<string, unknown>;
+}
+
+/**
+ * Selection is the records a bulk action runs on: the listed keys, or, when
+ * All is set, every record the table's query matches except the listed
+ * ones.
+ */
+export interface Selection {
+  keys?: string[];
+  all?: boolean;
+  /** Except lists keys left out of an "all matching" selection. */
+  except?: string[];
+  /**
+   * Query is the table's query string the selection was made under, such
+   * as "tab=drafts&search=go". The server parses it with the table's
+   * allowlist, as it parses the list page's URL.
+   */
+  query?: string;
 }
 
 /** Op is a condition's operator. */

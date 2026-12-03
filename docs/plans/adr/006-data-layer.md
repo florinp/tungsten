@@ -162,3 +162,10 @@ They are not in the ORM, so the framework does not invent them in v1. A resource
 - **A client table library (TanStack Table) with server-side mode in v1:** it adds bundle weight and an abstraction that duplicates the server-side query model, for no feature v1 needs.
 - **Generic "fill struct from map" by reflection only, without JSON:** it would re-implement `encoding/json`'s type conversions for every Laravel for Go field type.
 - **Inferring searchable and sortable columns automatically from the database (`schema.Columns`):** too implicit. Exposure must be declared (fixed decision 6, explicitness). `make:tungsten-resource` uses schema inspection to *generate* the declarations instead (`subsystems/console-generators.md`).
+
+## Milestone 3 result (2026-12-03)
+
+- `data.Models` gained `Builder(ctx)` (the scoped base query), `ListFrom(ctx, b, q)` (sorts with the key as a tiebreak, then `Paginate` or `SimplePaginate`), `WhereKeys` and `WhereNotKeys`. The table narrows the scoped builder with its tab, filters and search (`table.Apply`), and the source pages it. Bulk "all matching" selections reuse the same `Apply`, so a bulk action sees exactly the records the list shows.
+- `data.Query` gained `Simple`, `Columns` (per-column search), `Filters` and `Scopes` (the tab). A simple page reports `Total` as `-1`.
+- The optional `data.Capabilities` interface (S7) is not built. Resources list only models in M3; see `subsystems/tables.md`.
+

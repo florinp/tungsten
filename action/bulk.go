@@ -1,0 +1,169 @@
+package action
+
+import (
+	"fmt"
+	"iter"
+
+	"github.com/florinp/tungsten/notify"
+	"github.com/florinp/tungsten/wire"
+)
+
+// BulkAction is an action on the records selected in a table.
+type BulkAction[T any] struct {
+	ActionBase[*BulkAction[T]]
+	builtin       builtin
+	authorize     func(c Context) error
+	authorizeEach bool
+	chunk         int
+	keep          bool
+	handle        func(c Context, recs []T) error
+}
+
+// Authorize sets a check that must pass before the action is shown or run.
+// For DeleteBulkAction it replaces the resource's DeleteAny check.
+func (a *BulkAction[T]) Authorize(fn func(c Context) error) *BulkAction[T] {
+	a.authorize = fn
+
+	return a
+}
+
+// AuthorizeEach also checks each selected record, and skips those the user
+// may not change: the resource's Delete ability for DeleteBulkAction, and
+// its Update ability for other bulk actions. The notification says how many
+// were skipped.
+func (a *BulkAction[T]) AuthorizeEach() *BulkAction[T] {
+	a.authorizeEach = true
+
+	return a
+}
+
+// Chunked processes the selection in chunks of size records, ordered by
+// key, so Handle is called once per chunk. A chunked action may run on any
+// number of records; others refuse a selection over the panel's bulk limit.
+func (a *BulkAction[T]) Chunked(size int) *BulkAction[T] {
+	a.chunk = size
+
+	return a
+}
+
+// KeepSelection keeps the records selected after the action succeeds.
+func (a *BulkAction[T]) KeepSelection() *BulkAction[T] {
+	a.keep = true
+
+	return a
+}
+
+// Handle sets the code the action runs on the selected records.
+func (a *BulkAction[T]) Handle(fn func(c Context, recs []T) error) *BulkAction[T] {
+	a.handle = fn
+
+	return a
+}
+
+// Check reports a bulk action with nothing to run.
+func (a *BulkAction[T]) Check() error {
+	if a.builtin != remove && a.handle == nil {
+		return fmt.Errorf("bulk action %q has no Handle", a.Name())
+	}
+
+	return nil
+}
+
+// ChunkSize returns the size of the action's chunks, or 0 when it handles
+// the whole selection at once.
+func (a *BulkAction[T]) ChunkSize() int { return a.chunk }
+
+// Node renders the action's button as a child of parent, and reports false
+// when the user may not run it.
+func (a *BulkAction[T]) Node(c Context, parent string, env Env[T]) (wire.Node, bool) {
+	if a.allowed(c, env) != nil {
+		return wire.Node{}, false
+	}
+	node := a.node(parent, "run")
+	props := node.Props.(wire.ActionProps)
+	props.DeselectAfter = !a.keep
+	node.Props = props
+
+	return node, true
+}
+
+// Allowed checks whether the user may run the action at all, before any
+// record is loaded. The error's status is 403.
+func (a *BulkAction[T]) Allowed(c Context, env Env[T]) error { return a.allowed(c, env) }
+
+// Run runs the action over the selected records, which chunks yields, and
+// returns the notification to show. Call Allowed first.
+func (a *BulkAction[T]) Run(c Context, env Env[T], chunks iter.Seq2[[]T, error]) (notify.Notification, error) {
+	total, skipped := 0, 0
+	for recs, err := range chunks {
+		if err != nil {
+			return notify.Notification{}, err
+		}
+		total += len(recs)
+		if a.authorizeEach {
+			allowed := recs[:0:0]
+			for i := range recs {
+				if a.allowedFor(c, env, &recs[i]) == nil {
+					allowed = append(allowed, recs[i])
+				}
+			}
+			skipped += len(recs) - len(allowed)
+			recs = allowed
+		}
+		if len(recs) == 0 {
+			continue
+		}
+		if err := a.runOn(c, env, recs); err != nil {
+			return notify.Notification{}, err
+		}
+	}
+
+	if skipped > 0 && skipped == total {
+		return notify.Warning("Nothing changed").Body("You may not change any of the selected records."), nil
+	}
+	fallback := "Done"
+	if a.builtin == remove {
+		fallback = "Deleted"
+	}
+	n := a.notification(c, notify.Success(fallback))
+	if skipped > 0 {
+		n = n.Body(fmt.Sprintf("%d of %d selected records were skipped: you may not change them.", skipped, total))
+	}
+
+	return n, nil
+}
+
+func (a *BulkAction[T]) runOn(c Context, env Env[T], recs []T) error {
+	if a.builtin == remove && a.handle == nil {
+		for i := range recs {
+			if err := env.Delete(c, &recs[i]); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
+	if a.handle != nil {
+		return a.handle(c, recs)
+	}
+
+	return nil
+}
+
+func (a *BulkAction[T]) allowed(c Context, env Env[T]) error {
+	if a.authorize != nil {
+		return a.authorize(c)
+	}
+	if a.builtin == remove {
+		return env.CanDeleteAny(c)
+	}
+
+	return nil
+}
+
+func (a *BulkAction[T]) allowedFor(c Context, env Env[T], rec *T) error {
+	if a.builtin == remove {
+		return env.CanDelete(c, rec)
+	}
+
+	return env.CanUpdate(c, rec)
+}

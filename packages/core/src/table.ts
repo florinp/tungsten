@@ -1,4 +1,4 @@
-import type { TableState } from './wire.gen.js';
+import type { FilterIndicator, Selection as WireSelection, TableState } from './wire.gen.js';
 
 export type SortDirection = 'asc' | 'desc' | null;
 
@@ -18,27 +18,173 @@ export function sortDirection(sort: string, column: string): SortDirection {
   return null;
 }
 
+/** Filters are the table's filter states by filter name, as TableState has them. */
+export type Filters = Record<string, unknown>;
+
 export interface TableChange {
   sort?: string;
   page?: number;
   perPage?: number;
+  search?: string;
+  /** searchColumns replaces the per-column search terms. */
+  searchColumns?: Record<string, string>;
+  /** filters replaces the filter states. */
+  filters?: Filters;
+  tab?: string;
+  /** columns replaces the column visibility changes, such as ["body", "-status"]. */
+  columns?: string[];
+}
+
+export interface TableDefaults {
+  perPage: number;
+  /** The first tab's ID, which the URL leaves out. */
+  tab?: string;
+  /**
+   * persist is set for a table that keeps its state in the session. The
+   * server restores the saved state for a URL with no table parameters,
+   * so the default state is sent as page=1.
+   */
+  persist?: boolean;
 }
 
 /**
- * tableQuery is the URL query for the table state after change. Changing the
- * sort or page size returns to the first page, and default values are left
- * out so URLs stay short.
+ * tableQuery is the URL query string for the table state after change.
+ * Anything that changes which records match, or their order, returns to the
+ * first page. Default values are left out so URLs stay short.
  */
-export function tableQuery(state: TableState, change: TableChange, defaultPerPage: number): Record<string, string> {
-  const resetsPage = change.sort !== undefined || change.perPage !== undefined;
-  const sort = change.sort ?? state.sort;
-  const page = change.page ?? (resetsPage ? 1 : state.page);
-  const perPage = change.perPage ?? state.perPage;
+export function tableQuery(state: TableState, change: TableChange, defaults: TableDefaults): string {
+  const { page: changedPage, columns, ...rest } = change;
+  const resetsPage = Object.values(rest).some((v) => v !== undefined);
+  const next: TableState = {
+    ...state,
+    ...Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined)),
+    columns: columns ?? state.columns,
+    page: changedPage ?? (resetsPage ? 1 : state.page),
+  };
+  const query = encodeQuery(stateParams(next, defaults));
 
-  const query: Record<string, string> = {};
-  if (sort) query.sort = sort;
-  if (page > 1) query.page = String(page);
-  if (perPage !== defaultPerPage) query.per_page = String(perPage);
+  return query === '' && defaults.persist ? 'page=1' : query;
+}
 
-  return query;
+/**
+ * stateParams lists the query parameters of a table state, in the format
+ * the server parses: search_cols[name], filters[name], filters[name][] and
+ * filters[name][field]. Empty values are left out.
+ */
+export function stateParams(state: TableState, defaults: TableDefaults): [string, string][] {
+  const params: [string, string][] = [];
+  if (state.tab && state.tab !== defaults.tab) params.push(['tab', state.tab]);
+  if (state.search) params.push(['search', state.search]);
+  for (const [column, term] of Object.entries(state.searchColumns ?? {})) {
+    if (term) params.push([`search_cols[${column}]`, term]);
+  }
+  for (const [name, value] of Object.entries(state.filters ?? {})) {
+    params.push(...filterParams(`filters[${name}]`, value));
+  }
+  if (state.sort) params.push(['sort', state.sort]);
+  if (state.page > 1) params.push(['page', String(state.page)]);
+  if (state.perPage !== defaults.perPage) params.push(['per_page', String(state.perPage)]);
+  if (state.columns?.length) params.push(['cols', state.columns.join(',')]);
+
+  return params;
+}
+
+function filterParams(key: string, value: unknown): [string, string][] {
+  if (value === null || value === undefined || value === '') return [];
+  if (Array.isArray(value)) return value.filter((v) => v !== '' && v != null).map((v) => [`${key}[]`, String(v)]);
+  if (typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>).flatMap(([field, v]) => filterParams(`${key}[${field}]`, v));
+  }
+  if (typeof value === 'boolean') return [[key, value ? '1' : '0']];
+
+  return [[key, String(value)]];
+}
+
+/** encodeQuery encodes params as a query string, keeping brackets readable. */
+export function encodeQuery(params: [string, string][]): string {
+  const encode = (s: string) => encodeURIComponent(s).replace(/%5B/g, '[').replace(/%5D/g, ']');
+
+  return params.map(([k, v]) => `${encode(k)}=${encode(v)}`).join('&');
+}
+
+/** matchingQuery is the query string of the records the state matches, whatever page or order. */
+export function matchingQuery(state: TableState, defaults: TableDefaults): string {
+  return encodeQuery(stateParams({ ...state, page: 1, sort: '', perPage: defaults.perPage, columns: [] }, defaults));
+}
+
+/**
+ * toggleColumn returns the column visibility changes after showing or
+ * hiding column. A change back to the column's default is dropped.
+ */
+export function toggleColumn(changes: string[], column: string, shown: boolean, hiddenByDefault: boolean): string[] {
+  const rest = changes.filter((c) => c.replace(/^-/, '') !== column);
+  if (shown === !hiddenByDefault) return rest;
+
+  return [...rest, shown ? column : `-${column}`];
+}
+
+/** withoutIndicator returns the filters after removing what indicator shows. */
+export function withoutIndicator(filters: Filters, indicator: FilterIndicator): Filters {
+  const { [indicator.filter]: value, ...rest } = filters;
+  if (!indicator.field || value === null || typeof value !== 'object' || Array.isArray(value)) return rest;
+  const { [indicator.field]: _removed, ...fields } = value as Record<string, unknown>;
+
+  return Object.values(fields).some((v) => v !== '' && v != null) ? { ...rest, [indicator.filter]: fields } : rest;
+}
+
+/**
+ * TableSelection is the rows a bulk action runs on: some keys, or every
+ * record the table's query matches except some.
+ */
+export type TableSelection = { all: false; keys: string[] } | { all: true; except: string[] };
+
+export const noSelection: TableSelection = { all: false, keys: [] };
+
+/** selectAllMatching selects every record the table's query matches. */
+export function selectAllMatching(): TableSelection {
+  return { all: true, except: [] };
+}
+
+export function isSelected(selection: TableSelection, key: string): boolean {
+  return selection.all ? !selection.except.includes(key) : selection.keys.includes(key);
+}
+
+/** selectRow selects or deselects the row with key. */
+export function selectRow(selection: TableSelection, key: string, selected: boolean): TableSelection {
+  if (selection.all) {
+    const except = selection.except.filter((k) => k !== key);
+    return { all: true, except: selected ? except : [...except, key] };
+  }
+  const keys = selection.keys.filter((k) => k !== key);
+
+  return { all: false, keys: selected ? [...keys, key] : keys };
+}
+
+/** selectPage selects or deselects every row on the page. */
+export function selectPage(selection: TableSelection, keys: string[], selected: boolean): TableSelection {
+  return keys.reduce((s, key) => selectRow(s, key, selected), selection);
+}
+
+/** pageSelection reports whether all, some or none of the page's rows are selected. */
+export function pageSelection(selection: TableSelection, keys: string[]): 'all' | 'some' | 'none' {
+  const count = keys.filter((k) => isSelected(selection, k)).length;
+  if (count === 0) return 'none';
+
+  return count === keys.length ? 'all' : 'some';
+}
+
+/**
+ * selectedCount is how many records are selected. total is the number of
+ * records the query matches, or -1 when the table doesn't count them; an
+ * "all matching" selection then has no count.
+ */
+export function selectedCount(selection: TableSelection, total: number): number | null {
+  if (!selection.all) return selection.keys.length;
+
+  return total < 0 ? null : Math.max(0, total - selection.except.length);
+}
+
+/** wireSelection is the selection as the action endpoint reads it. */
+export function wireSelection(selection: TableSelection, query: string): WireSelection {
+  return selection.all ? { all: true, except: selection.except, query } : { keys: selection.keys };
 }

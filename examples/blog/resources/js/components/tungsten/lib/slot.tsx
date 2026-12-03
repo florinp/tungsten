@@ -33,6 +33,11 @@ export function checkedProps(checked: boolean, onChange: (checked: boolean) => v
   return { checked, readOnly, onCheckedChange: (next: boolean) => onChange(next) };
 }
 
+/** indeterminateProps returns a Checkbox's controlled state when it can be partly checked. */
+export function indeterminateProps(state: 'all' | 'some' | 'none', onChange: (checked: boolean) => void) {
+  return { checked: state === 'all', indeterminate: state === 'some', onCheckedChange: (next: boolean) => onChange(next) };
+}
+
 /** radioProps returns a RadioGroup's controlled value. */
 export function radioProps(value: string, onChange: (value: string) => void, readOnly = false) {
   return { value, readOnly, onValueChange: (next: unknown) => onChange(next == null ? '' : String(next)) };

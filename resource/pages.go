@@ -9,13 +9,16 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
+	"go.laravel.com/model"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
 	"github.com/florinp/tungsten/action"
+	"github.com/florinp/tungsten/data"
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
+	"github.com/florinp/tungsten/table"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
 )
@@ -33,6 +36,9 @@ type Host interface {
 	Path() string
 	// Sign returns the signature of a page for the signed-in user.
 	Sign(ctx context.Context, route, recordKey string, op schema.Operation) string
+	// BulkLimit is the most records a bulk action that isn't chunked may
+	// run on.
+	BulkLimit() int
 }
 
 // Any is a resource of any record type, as a panel holds it. Its methods are
@@ -96,18 +102,24 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 	}
 
 	t := r.table()
-	q, state, err := t.Query(req.URL.Query(), r.source.Fields())
+	route := r.routeName("index")
+	fields := r.source.Fields()
+	q, state, err := r.parseTable(req, t, route)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	route := r.routeName("index")
+	env := r.env(c)
+	node, err := t.Node(table.Context{Context: req, Panel: r.host.ID()}, env)
+	if err != nil {
+		return web.Fail(err)
+	}
 	page := wire.Page{
 		Kind:        string(ListPage),
 		Title:       r.config.PluralLabel,
 		Breadcrumbs: []wire.Crumb{{Label: r.config.PluralLabel}},
 		Actions:     []wire.Node{},
-		Body:        []wire.Node{t.Node()},
+		Body:        []wire.Node{node},
 		Route:       route,
 		Signature:   r.host.Sign(req, route, "", ""),
 	}
@@ -126,19 +138,57 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 		})
 	}
 
-	env := r.env(c)
-
-	return inertia.Render(Component, inertia.Props{
+	props := inertia.Props{
 		"page": page,
-		"data.tables.main": func(ctx context.Context) (wire.TableData, error) {
-			records, err := r.source.List(ctx, q)
+		"data.tables." + t.ID(): func(ctx context.Context) (wire.TableData, error) {
+			tc := table.Context{Context: ctx, Panel: r.host.ID()}
+			records, err := r.source.ListFrom(ctx, t.Apply(tc, fields, q, r.source.Builder(ctx)), q)
 			if err != nil {
 				return wire.TableData{}, err
 			}
 
 			return t.Rows(ctx, env, r.source.Key, records, state)
 		},
-	})
+	}
+	if t.HasTabBadges() {
+		props["data.tabs."+t.ID()] = inertia.Defer(func(ctx context.Context) (map[string]int, error) {
+			tc := table.Context{Context: ctx, Panel: r.host.ID()}
+			return t.TabCounts(tc, func() *model.Builder[T] { return r.source.Builder(ctx) })
+		}, "tabs")
+	}
+
+	return inertia.Render(Component, props)
+}
+
+// parseTable reads the table's state from the URL. A table that persists
+// its state saves it in the session after it parses, and restores it when
+// the URL has none; a saved state that no longer parses, say after a filter
+// was removed, is dropped.
+func (r *Resource[T]) parseTable(req *web.Request, t *table.Table[T], route string) (data.Query, wire.TableState, error) {
+	values := req.URL.Query()
+	fields := r.source.Fields()
+	if !t.Persists() || !req.HasSession() {
+		return t.Parse(values, fields)
+	}
+
+	key := "tungsten.tables." + route + "." + t.ID()
+	if table.HasParams(values) {
+		q, state, err := t.Parse(values, fields)
+		if err == nil {
+			req.Session().Put(key, table.Params(values).Encode())
+		}
+		return q, state, err
+	}
+	if saved, ok := req.Session().Value[string](key); ok {
+		if restored, err := url.ParseQuery(saved); err == nil {
+			if q, state, err := t.Parse(restored, fields); err == nil {
+				return q, state, nil
+			}
+		}
+		req.Session().Forget(key)
+	}
+
+	return t.Parse(values, fields)
 }
 
 func (r *Resource[T]) create(req *web.Request) *web.Response {
@@ -287,10 +337,11 @@ func (r *Resource[T]) update(req *web.Request) *web.Response {
 	return web.Redirect(r.editURL(key))
 }
 
-// RunAction runs a record action from the list page's table. The panel has
-// already checked the access gate and the page signature; this checks that
-// the action exists on that page, loads the record through the scope, and
-// lets the action authorize itself again.
+// RunAction runs an action from the list page's table: a record action, a
+// header action or a bulk action. The panel has already checked the access
+// gate and the page signature; this checks that the action exists on that
+// page, loads its records through the scope, and lets the action authorize
+// itself again.
 func (r *Resource[T]) RunAction(req *web.Request, run wire.ActionRun) *web.Response {
 	if run.Route != r.routeName("index") {
 		return web.Fail(errUnknownAction)
@@ -300,20 +351,44 @@ func (r *Resource[T]) RunAction(req *web.Request, run wire.ActionRun) *web.Respo
 		return web.Fail(err)
 	}
 
-	a, ok := r.table().RecordAction(run.Action)
-	if !ok {
-		return web.Fail(errUnknownAction)
+	t := r.table()
+	if a, ok := t.FindRecordAction(run.Action); ok {
+		return r.runRecordAction(req, c, a, run)
 	}
+	if a, ok := t.FindHeaderAction(run.Action); ok {
+		return r.runHeaderAction(req, c, a, run)
+	}
+	if a, ok := t.FindBulkAction(run.Action); ok {
+		return r.runBulkAction(req, c, t, a, run)
+	}
+
+	return web.Fail(errUnknownAction)
+}
+
+func (r *Resource[T]) runRecordAction(req *web.Request, c Context, a *action.RecordAction[T], run wire.ActionRun) *web.Response {
 	rec, err := r.source.Find(req, run.RecordKey)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	var n notify.Notification
-	err = db.Transaction(req, func(ctx context.Context) error {
+	return r.runInTransaction(req, func(ctx context.Context) (notify.Notification, error) {
 		c.Context = ctx
+		return a.Run(action.NewContext(ctx, run.Data), r.env(c), &rec)
+	})
+}
+
+func (r *Resource[T]) runHeaderAction(req *web.Request, c Context, a *action.Action, run wire.ActionRun) *web.Response {
+	return r.runInTransaction(req, func(ctx context.Context) (notify.Notification, error) {
+		c.Context = ctx
+		return a.Run(action.NewContext(ctx, run.Data), r.env(c))
+	})
+}
+
+func (r *Resource[T]) runInTransaction(req *web.Request, fn func(ctx context.Context) (notify.Notification, error)) *web.Response {
+	var n notify.Notification
+	err := db.Transaction(req, func(ctx context.Context) error {
 		var err error
-		n, err = a.Run(action.NewContext(ctx, run.Data), r.env(c), &rec)
+		n, err = fn(ctx)
 
 		return err
 	})
@@ -328,7 +403,7 @@ func (r *Resource[T]) RunAction(req *web.Request, run wire.ActionRun) *web.Respo
 
 var errUnknownAction error = &action.Error{Status: 403, Message: "This action is unavailable."}
 
-// env lets record actions reach the resource.
+// env lets actions reach the resource.
 func (r *Resource[T]) env(c Context) action.Env[T] {
 	return env[T]{r: r, c: c}
 }
@@ -338,22 +413,25 @@ type env[T any] struct {
 	c Context
 }
 
+func (e env[T]) CreateURL() string { return e.r.createURL() }
+
 func (e env[T]) EditURL(rec T) string { return e.r.editURL(e.r.source.Key(rec)) }
 
 func (e env[T]) Delete(ctx context.Context, rec *T) error { return e.r.source.Delete(ctx, rec) }
 
-func (e env[T]) CanUpdate(ctx context.Context, rec *T) error {
+func (e env[T]) CanCreate(ctx context.Context) error { return e.can(ctx, Create, nil) }
+
+func (e env[T]) CanUpdate(ctx context.Context, rec *T) error { return e.can(ctx, Update, rec) }
+
+func (e env[T]) CanDelete(ctx context.Context, rec *T) error { return e.can(ctx, Delete, rec) }
+
+func (e env[T]) CanDeleteAny(ctx context.Context) error { return e.can(ctx, DeleteAny, nil) }
+
+func (e env[T]) can(ctx context.Context, a Ability, rec *T) error {
 	c := e.c
 	c.Context = ctx
 
-	return e.r.can(c, Update, rec)
-}
-
-func (e env[T]) CanDelete(ctx context.Context, rec *T) error {
-	c := e.c
-	c.Context = ctx
-
-	return e.r.can(c, Delete, rec)
+	return e.r.can(c, a, rec)
 }
 
 func (r *Resource[T]) recordTitle(rec T, state schema.State) string {

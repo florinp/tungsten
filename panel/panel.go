@@ -39,12 +39,13 @@ type Panel[U any] struct {
 	access     func(ctx context.Context, u *U) error
 	resources  []resource.Any
 	loginRoute string
+	bulkLimit  int
 	signer     sign.Signer
 }
 
 // New returns a panel with ID id, served at "/" + id.
 func New[U any](id string) *Panel[U] {
-	return &Panel[U]{id: id, path: "/" + id, brand: "Admin", loginRoute: "login"}
+	return &Panel[U]{id: id, path: "/" + id, brand: "Admin", loginRoute: "login", bulkLimit: 10000}
 }
 
 // Path sets the panel's URL path, such as "/admin".
@@ -80,6 +81,14 @@ func (p *Panel[U]) Resources(rs ...resource.Any) *Panel[U] {
 // routeName, instead of a panel login page.
 func (p *Panel[U]) UseAppLogin(routeName string) *Panel[U] {
 	p.loginRoute = routeName
+
+	return p
+}
+
+// BulkLimit sets the most records a bulk action may run on, unless the
+// action is chunked. The default is 10,000.
+func (p *Panel[U]) BulkLimit(n int) *Panel[U] {
+	p.bulkLimit = n
 
 	return p
 }
@@ -246,6 +255,7 @@ func (h host[U]) Path() string { return h.p.path }
 func (h host[U]) Sign(ctx context.Context, route, recordKey string, op schema.Operation) string {
 	return h.p.sign(ctx, route, recordKey, op)
 }
+func (h host[U]) BulkLimit() int { return h.p.bulkLimit }
 
 // authenticate sends guests to the login route. Requests that expect JSON
 // get 401.

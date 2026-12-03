@@ -2,11 +2,13 @@ import { router } from '@inertiajs/react';
 import { useState } from 'react';
 import { useShared, useWirePage } from './page.js';
 import type { RequestPayload } from '@inertiajs/core';
-import type { ActionRun, Node } from './wire.gen.js';
+import type { ActionRun, Node, Selection } from './wire.gen.js';
 
 export interface RunActionOptions {
   /** The record the action runs on, for record actions. */
   recordKey?: string;
+  /** The records a bulk action runs on. */
+  selection?: Selection;
   /** The state of the action's modal form. */
   data?: Record<string, unknown>;
   /** Props to reload afterwards, such as ["data.tables.main"]; all when omitted. */
@@ -32,6 +34,7 @@ export function useRunAction() {
       signature: page.signature,
       action: action.id,
       recordKey: options.recordKey ?? '',
+      selection: options.selection,
       data: options.data ?? {},
     };
     router.post(`${shared.panel.path}/-/actions/run`, body as unknown as RequestPayload, {

@@ -302,3 +302,15 @@ Each helper posts to the real endpoint with the signature read from the page pro
 2. **Bulk "all matching" cap?** Recommended: 10,000 without `Chunked()` (ADR-007), configurable per panel.
 3. **Does `Replace` (chaining) need server state?** Recommended: no. The outcome carries `{replace: {id, arguments}}` and the client mounts the next action. Implement when it leaves "later".
 4. **Should the run endpoint be JSON (`useHttp`) instead of an Inertia visit?** Recommended: keep the Inertia visit (ADR-007). It gives one channel for errors, flash, redirects and refreshed table data.
+
+## Milestone 3 result (2026-12-03)
+
+Header and bulk actions run on the M1 path: `POST /-/actions/run` as an Inertia visit, with an optional `AlertDialog` confirmation and no modal form (M4 adds those).
+
+- **Header actions** (`action.New(name)`) have `URL`, `VisibleUsing`, `Authorize` and `Handle`. A hidden or unauthorized one is left out of the page and answers `403` when run. `CreateAction` is a header link.
+- **Bulk actions** (`t.BulkAction(name)`, `t.DeleteBulkAction()`) get a `Selection`: `{keys}` or `{all, except, query}`. The server checks the action first (`403`): `DeleteAny` for `DeleteBulkAction`, or the action's own `Authorize`. Keys are looked up through the resource's scope, so keys outside it are dropped. An "all matching" query is parsed with the table's allowlist (`400` on anything unknown) and applied over the scope, minus `except`.
+- **Limit (open question 2).** Without `Chunked(n)`, more than `panel.BulkLimit(n)` records (default 10,000) are refused with a danger notification, "Too many records selected", and nothing runs. Chunked actions walk the selection with `ChunkByID`, which is safe while deleting.
+- **`AuthorizeEach()`** checks each record (`Delete` for delete, `Update` otherwise) and skips the ones the user may not change. The success notification then says how many were skipped; when every record is skipped, a warning says nothing changed.
+- **Startup check.** A bulk action other than delete needs `Handle`, and a header action needs `URL` or `Handle`.
+- A bulk action runs in one transaction. `DeselectAfter` (the default) clears the browser's selection after success; `KeepSelection()` keeps it.
+

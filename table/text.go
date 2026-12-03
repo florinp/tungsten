@@ -1,76 +1,219 @@
 package table
 
 import (
+	"context"
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
+	"unicode/utf8"
 
-	"github.com/florinp/tungsten/schema"
+	"go.laravel.com/date"
+
+	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
 )
 
 // Text returns a column showing the field name as text.
 func (t *Table[T]) Text(name string) *TextColumn[T] {
-	return &TextColumn[T]{name: name}
+	c := &TextColumn[T]{kind: "column.text"}
+	c.ColumnBase = newColumnBase[T](c, name)
+
+	return c
 }
 
-// TextColumn shows a value as text.
+// Badge returns a column showing the field name as a badge, coloured by
+// Color.
+func (t *Table[T]) Badge(name string) *TextColumn[T] {
+	return t.Text(name).badge()
+}
+
+// DateTime returns a column showing a time field, such as "Dec 3, 2026
+// 14:30". Date, Time, DateTimeFormat and Since change the format.
+func (t *Table[T]) DateTime(name string) *TextColumn[T] {
+	return t.Text(name).DateTimeFormat("Jan 2, 2006 15:04")
+}
+
+// TextColumn shows a value as text, or as a badge.
 type TextColumn[T any] struct {
-	name     string
-	label    string
-	sortable bool
-	format   func(rec T) string
+	ColumnBase[T, *TextColumn[T]]
+	kind        string
+	format      func(rec T) string
+	description func(rec T) string
+	color       func(rec T) theme.Color
+	icon        func(rec T) icon.Icon
+	limit       int
+	layout      string
+	since       bool
 }
 
-// Label sets the column's header. The default is the name in words.
-func (c *TextColumn[T]) Label(label string) *TextColumn[T] {
-	c.label = label
+func (c *TextColumn[T]) badge() *TextColumn[T] {
+	c.kind = "column.badge"
 
 	return c
 }
 
-// Sortable lets the user sort the table by the column.
-func (c *TextColumn[T]) Sortable() *TextColumn[T] {
-	c.sortable = true
-
-	return c
-}
-
-// FormatUsing sets the text shown for each record.
+// FormatUsing sets the text shown for each record. A column whose name is
+// not a field of T needs it.
 func (c *TextColumn[T]) FormatUsing(fn func(rec T) string) *TextColumn[T] {
 	c.format = fn
+	c.c.computed = true
 
 	return c
 }
 
-// Name returns the column's state key.
-func (c *TextColumn[T]) Name() string { return c.name }
+// Description sets a line of smaller text shown under each cell's text.
+func (c *TextColumn[T]) Description(fn func(rec T) string) *TextColumn[T] {
+	c.description = fn
 
-// IsSortable reports whether the user may sort by the column.
-func (c *TextColumn[T]) IsSortable() bool { return c.sortable }
+	return c
+}
+
+// Color sets each cell's colour, such as theme.Success.
+func (c *TextColumn[T]) Color(fn func(rec T) theme.Color) *TextColumn[T] {
+	c.color = fn
+
+	return c
+}
+
+// IconUsing sets an icon shown before each cell's text.
+func (c *TextColumn[T]) IconUsing(fn func(rec T) icon.Icon) *TextColumn[T] {
+	c.icon = fn
+
+	return c
+}
+
+// Limit cuts text longer than chars characters, ending it with "…". The
+// full text shows as the cell's tooltip.
+func (c *TextColumn[T]) Limit(chars int) *TextColumn[T] {
+	c.limit = chars
+
+	return c
+}
+
+// DateTimeFormat formats a time value with a Go layout, such as
+// "2006-01-02". Times are shown in UTC.
+func (c *TextColumn[T]) DateTimeFormat(layout string) *TextColumn[T] {
+	c.layout = layout
+
+	return c
+}
+
+// dayLayout shows a date, in cells and filter indicators.
+const dayLayout = "Jan 2, 2006"
+
+// Date formats a time value as a date, such as "Dec 3, 2026".
+func (c *TextColumn[T]) Date() *TextColumn[T] { return c.DateTimeFormat(dayLayout) }
+
+// Time formats a time value as a time of day, such as "14:30".
+func (c *TextColumn[T]) Time() *TextColumn[T] { return c.DateTimeFormat("15:04") }
+
+// Since shows a time value relative to now, such as "3 days ago", with the
+// time itself as the tooltip.
+func (c *TextColumn[T]) Since() *TextColumn[T] {
+	if c.layout == "" {
+		c.layout = "Jan 2, 2006 15:04"
+	}
+	c.since = true
+
+	return c
+}
 
 // Node renders the column's header.
 func (c *TextColumn[T]) Node(parent string) wire.Node {
-	label := c.label
-	if label == "" {
-		label = schema.Headline(c.name)
-	}
-
-	return wire.Node{
-		ID:    schema.ChildID(parent, c.name),
-		Type:  "column.text",
-		Props: wire.TextColumnProps{Name: c.name, Label: label, Sortable: c.sortable},
-	}
+	return wire.Node{ID: c.c.id(parent), Type: c.kind, Props: wire.TextColumnProps{ColumnProps: c.c.props()}}
 }
 
 // Cell formats rec for the column.
-func (c *TextColumn[T]) Cell(rec T, raw map[string]any) wire.Cell {
-	if c.format != nil {
-		return wire.Cell{Text: c.format(rec)}
+func (c *TextColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wire.Cell {
+	var cell wire.Cell
+	switch value := c.c.value(raw); {
+	case c.format != nil:
+		cell.Text = c.format(rec)
+	case c.layout != "":
+		cell = c.timeCell(ctx, value)
+	default:
+		cell.Text = text(value)
 	}
-	value, _ := schema.State(raw).Path(c.name)
+	if c.limit > 0 && utf8.RuneCountInString(cell.Text) > c.limit {
+		cell.Tooltip = cell.Text
+		cell.Text = strings.TrimSpace(string([]rune(cell.Text)[:c.limit])) + "…"
+	}
+	if c.description != nil {
+		cell.Description = c.description(rec)
+	}
+	if c.color != nil {
+		cell.Color = string(c.color(rec))
+	}
+	if c.icon != nil {
+		cell.Icon = string(c.icon(rec))
+	}
 
-	return wire.Cell{Text: text(value)}
+	return c.c.finish(rec, cell)
+}
+
+func (c *TextColumn[T]) timeCell(ctx context.Context, value any) wire.Cell {
+	at, ok := parseTime(value)
+	if !ok {
+		return wire.Cell{Text: text(value)}
+	}
+	formatted := at.UTC().Format(c.layout)
+	if c.since {
+		return wire.Cell{Text: since(at, date.Now(ctx)), Tooltip: formatted}
+	}
+
+	return wire.Cell{Text: formatted}
+}
+
+// parseTime reads a time from its JSON form: an RFC 3339 timestamp or a
+// date such as "2026-12-03".
+func parseTime(value any) (time.Time, bool) {
+	s, ok := value.(string)
+	if !ok || s == "" {
+		return time.Time{}, false
+	}
+	for _, layout := range []string{time.RFC3339Nano, time.DateOnly, time.DateTime} {
+		if t, err := time.Parse(layout, s); err == nil {
+			return t, true
+		}
+	}
+
+	return time.Time{}, false
+}
+
+// since describes how long before now at is, such as "3 days ago", or how
+// long after, such as "in 2 hours".
+func since(at, now time.Time) string {
+	d := now.Sub(at)
+	future := d < 0
+	if future {
+		d = -d
+	}
+	var n int
+	var unit string
+	switch {
+	case d < time.Minute:
+		return "just now"
+	case d < time.Hour:
+		n, unit = int(d/time.Minute), "minute"
+	case d < 24*time.Hour:
+		n, unit = int(d/time.Hour), "hour"
+	case d < 30*24*time.Hour:
+		n, unit = int(d/(24*time.Hour)), "day"
+	case d < 365*24*time.Hour:
+		n, unit = int(d/(30*24*time.Hour)), "month"
+	default:
+		n, unit = int(d/(365*24*time.Hour)), "year"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	if future {
+		return fmt.Sprintf("in %d %s", n, unit)
+	}
+
+	return fmt.Sprintf("%d %s ago", n, unit)
 }
 
 func text(value any) string {

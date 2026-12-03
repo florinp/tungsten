@@ -36,6 +36,11 @@
           "path": "src/lib/color.ts",
           "type": "registry:component",
           "target": "@components/tungsten/lib/color.ts"
+        },
+        {
+          "path": "src/lib/theme.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/lib/theme.ts"
         }
       ],
       "registryDependencies": [
@@ -222,6 +227,16 @@
         "select",
         "button",
         "alert-dialog",
+        "badge",
+        "checkbox",
+        "dropdown-menu",
+        "empty",
+        "field",
+        "input",
+        "input-group",
+        "popover",
+        "tabs",
+        "tooltip",
         "@tungsten/lib"
       ],
       "files": [
@@ -234,6 +249,21 @@
           "path": "src/table/record-actions.tsx",
           "type": "registry:component",
           "target": "@components/tungsten/table/record-actions.tsx"
+        },
+        {
+          "path": "src/table/action-button.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/table/action-button.tsx"
+        },
+        {
+          "path": "src/table/cells.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/table/cells.tsx"
+        },
+        {
+          "path": "src/table/filters.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/table/filters.tsx"
         }
       ]
     },
