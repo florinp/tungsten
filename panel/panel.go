@@ -36,7 +36,7 @@ import (
 )
 
 // Version is the framework's version, sent to the browser in shared props.
-const Version = "0.1.0"
+const Version = "1.0.0-rc.1"
 
 // Panel is an admin panel for users of type U.
 type Panel[U any] struct {
@@ -716,4 +716,6 @@ type Any interface {
 	Unauthorized() []string
 	StagingDisk() string
 	PluginList() []Plugin
+	CreateUser(ctx context.Context, name, email, password string) (denied, err error)
+	Inventory(ctx context.Context) Inventory
 }

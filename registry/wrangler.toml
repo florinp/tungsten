@@ -1,0 +1,7 @@
+# Cloudflare Pages project for the hosted @tungsten registry (Q5), served at
+# https://registry.tungsten-admin.dev/v<version>/{style}/{name}.json.
+# registry/deploy.sh stages the site into pages_build_output_dir and deploys
+# it; see that script. Nothing here is deployed by CI.
+name = "tungsten-registry"
+pages_build_output_dir = "./public/_site"
+compatibility_date = "2026-12-01"

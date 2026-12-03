@@ -277,4 +277,19 @@ None directly. The commands install and diff registry items (research/shadcn.md 
 - **Lock shape.** `{version, files: {path: sha256}, plugins?: {"@ns": {url, items, files}}}`. `tungsten:install` keeps `plugins` when it rewrites the lock.
 - **What `tungsten:doctor` can read:** `Panel.PluginList()` for plugins; `Panel.Check()` errors; the custom keys in nodes (`type: "custom"`, `component`, `props.kind` of `field`, `column`, `entry`, `layout`, `widget`, `page`), including render hook nodes in `tungsten.hooks`; the lock's `files` and `plugins`.
 - **Generator targets.** The APIs that `make:tungsten-*` should emit are in the roadmap's M8 status paragraph.
-- **Not built:** every `make:tungsten-*` generator, `tungsten:upgrade` and `tungsten:doctor`.
+- **Not built in the first half:** every `make:tungsten-*` generator, `tungsten:upgrade` and `tungsten:doctor`. They came in the second half, below.
+
+## As built (M8, second half, 2026-12-04)
+
+The user-facing reference is `docs/site/commands.md` and `docs/site/upgrading.md`.
+
+- **Generators** (`make.go`, `internal/gen`). Templates are embedded and every Go file goes through `go/format`; a template that produces invalid Go is a bug the command reports. Models are read with `go/parser` from `models/` (`--models`), so the app does not need to compile: struct fields, embedded structs, `TableName`, `db` and `json` tags, `model:` relation tags, and typed string constants as enums. Files are created with `O_EXCL`; `--force` replaces them.
+- **Deviation: `--empty` instead of `--generate`.** Generating the form and table from the model is the default, because an empty resource is rarely what anyone wants. `--empty` writes TODO bodies.
+- **Q8 as built.** No generator edits `bootstrap/app.go`. Each prints the line to add. `--register` adds the resource to `var Resources = []resource.Any{...}` in `admin/resources.go` through `go/ast` (creating the file, and adding imports, as needed), and `make:tungsten-panel` writes a panel that calls `.Resources(Resources...)`.
+- **Q3 as built.** Generated resources have no `Can` method, so the resource is allow-by-default and the startup warning about resources without `Can` stays visible. The file ends with a commented `Can` example. Generating `Can` returning nil would hide that warning.
+- **Smoke test.** `make:tungsten-resource` writes `tests/feature/<name>_resource_test.go` when the app has `tests.New` and `factories.User` (the starter's), else it says why it skipped. The test opens the list and submits an empty create form expecting an error on the first required field (not with `--simple`, whose create is a modal).
+- **`--db`** reads `schema.Columns` for string lengths and text columns.
+- **`make:tungsten-user`** goes through `panel.Any.CreateUser`, which sets string `Name`, `Email` and `Password` fields by reflection, hashes with `hash.Make`, saves with `model.Create`, and reports whether the panel's Access gate admits the user.
+- **`tungsten:doctor`** needs `panel.Any.Inventory`: each resource's form, infolist, table and widgets (`resource.Any.Nodes`), custom pages, the dashboard and render hooks are rendered without a request, with a blank record, through `schema.Inspect`, which recovers per component. A part that cannot render that way is a WARN, not a crash. The custom-key check reads string keys from `tungsten.tsx` and the plugins' installed files. The tested Laravel for Go range is v0.1.1 to below v0.2.0 (R1).
+- **U16.** No command calls another app command; see the risks file.
+- **Tests.** `make_test.go` (the acceptance test copies `testdata/genapp`, runs the generators, then `go build`, `go vet` and `go test` on the result; plus overwrite, `--register` and `make:tungsten-user` tests), `upgrade_test.go` (builds the registry at M7's commit and at the working tree, installs from the first, edits and deletes files, upgrades with a Go fake of `npx tungsten sync`; plus dry run and doctor tests) and `internal/gen/model_test.go`. The registry test skips under `-short` or without git, node and npx.

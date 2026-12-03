@@ -1,0 +1,129 @@
+# Installation
+
+## Requirements
+
+- Go 1.27 or later.
+- Node.js and npm, for the app's Vite frontend.
+- A Laravel for Go app with a React frontend, made with `laravel new --go`.
+
+The current version is `1.0.0-rc.1`. It is the value of `panel.Version`, and the installer pins the npm package and the registry to it.
+
+## Add the Go module
+
+```sh
+go get github.com/florinp/tungsten
+```
+
+## Register a panel
+
+Panels are served by one Laravel for Go package, `tungsten.New`. List it in `Packages` in `bootstrap/app.go`:
+
+```go
+import (
+	"github.com/florinp/tungsten"
+	"github.com/florinp/tungsten/panel"
+	"github.com/florinp/tungsten/resource"
+
+	"app/admin"
+	"app/models"
+)
+
+func Options() laravel.Options {
+	return laravel.Options{
+		// ...
+		Packages: []laravel.Package{
+			tungsten.New(
+				panel.New[models.User]("admin").
+					Resources(resource.New[models.Post](admin.PostResource{})),
+			),
+		},
+	}
+}
+```
+
+`tungsten.New` takes any number of panels. The blog passes two: `tungsten.New(admin.Panel(), writer.Panel())`.
+
+The package checks every panel when the app starts. A form field that is not a column of the model, a table filter on a missing column or a resource without `Can` under `StrictAuthorization` stops the app with a list of every problem.
+
+The user type, here `models.User`, is the model your app signs in with `auth.Session[models.User]`. See [Authentication](./auth.md) for who may open a panel.
+
+## Install the admin UI
+
+```sh
+laravel tungsten:install
+```
+
+The command asks no questions. It:
+
+1. Runs `shadcn init` if the app has no `components.json`.
+2. Adds the `@tungsten` registry to `components.json`.
+3. Installs `@tungsten-admin/core` at the framework's exact version.
+4. Runs `npx tungsten sync @tungsten/panel`, which installs the registry items and never overwrites a file that exists.
+5. Writes `resources/js/components/tungsten/.tungsten-lock.json`.
+
+Its flags:
+
+| Flag | Default | Use |
+|---|---|---|
+| `--dry-run` | off | Print each step's command without running it. |
+| `--skip-npm` | off | Only check that the app has a frontend; run no npm or npx command. |
+| `--base` | `base` | The component library `shadcn init` sets up when the app has none: `base` or `radix`. |
+| `--preset` | `nova` | The shadcn preset `shadcn init` uses when the app has none. |
+| `--registry` | `https://registry.tungsten-admin.dev/v1.0.0-rc.1/{style}/{name}.json` | The `@tungsten` registry URL, with `{style}` and `{name}` placeholders. |
+| `--core` | `@tungsten-admin/core@1.0.0-rc.1` | The npm package spec of the core package, such as a path to a packed `.tgz`. |
+
+See [Commands](./commands.md) for every command.
+
+## Add the head script
+
+Paste the script `tungsten:install` prints into `resources/views/app.html`, right after <code v-pre>{{.Head}}</code>. It sets dark mode, text direction and language before the first paint, so a dark panel does not flash white on reload. On pages outside a panel it does nothing.
+
+```html
+<head>
+    {{viteReactRefresh}}
+    {{vite "resources/js/app.tsx" (print "resources/js/pages/" .Component ".tsx")}}
+    {{.Head}}
+    <script>
+    (function () {
+        var d = document.documentElement;
+        function meta(name) {
+            var el = document.querySelector('meta[name="' + name + '"]');
+            return el && el.content;
+        }
+        var policy = meta('tungsten-dark-mode');
+        if (!policy) return;
+        if (meta('tungsten-dir')) d.dir = meta('tungsten-dir');
+        if (meta('tungsten-locale')) d.lang = meta('tungsten-locale');
+        var mode = policy === 'off' ? 'light' : policy;
+        if (policy !== 'off') {
+            try { mode = localStorage.getItem('tungsten.appearance') || mode; } catch (e) {}
+        }
+        var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+        d.classList.toggle('dark', dark);
+    })();
+    </script>
+</head>
+```
+
+The same script is the Go constant `tungsten.HeadScript`.
+
+## Create an admin user
+
+```sh
+laravel make:tungsten-user
+```
+
+See [Commands](./commands.md#make-tungsten-user) for its options. Any existing user works too, as long as the panel's [Access gate](./auth.md#who-may-open-a-panel) lets them in.
+
+## Run the app
+
+```sh
+laravel migrate
+laravel dev
+```
+
+`laravel dev` starts the app, a queue worker and Vite. Open `/admin` and sign in.
+
+## Scheduled tasks
+
+The package schedules `tungsten:prune-uploads` hourly. It deletes files that [file uploads](./forms.md#file-uploads) staged more than a day ago and no form saved. Run the app's scheduler in production for it to run.

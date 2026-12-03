@@ -1,0 +1,160 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # The Node the repo is developed on; the starter's engines field accepts
+  # ^22.18.0, ^24.11.0 and >=26.0.0.
+  NODE_VERSION: '26'
+
+jobs:
+  go:
+    name: Go (fmt, vet, test)
+    runs-on: ubuntu-latest
+    steps:
+      # Full history: a test builds registry snapshots of older commits with
+      # git archive and runs `node registry/build.mjs` on them (needs node, npx).
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            examples/blog/go.sum
+            examples/plugins/announcements/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "These files need gofmt:"
+            echo "$unformatted"
+            exit 1
+          fi
+      - name: go vet and go test (root)
+        run: |
+          go vet ./...
+          go test ./...
+      - name: go vet and go test (examples/blog)
+        working-directory: examples/blog
+        run: |
+          go vet ./...
+          go test ./...
+      - name: go vet and go test (examples/plugins/announcements)
+        working-directory: examples/plugins/announcements
+        run: |
+          go vet ./...
+          go test ./...
+
+  core:
+    name: packages/core
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/core
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: packages/core/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx vitest run
+      - run: npx tsc --noEmit
+      - run: npm run build
+      - name: npm pack
+        run: |
+          mkdir -p "$RUNNER_TEMP/core"
+          npm pack --pack-destination "$RUNNER_TEMP/core"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: core-tgz
+          path: ${{ runner.temp }}/core/*.tgz
+          if-no-files-found: error
+
+  registry:
+    name: Registry build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: node registry/build.mjs
+      - uses: actions/upload-artifact@v7
+        with:
+          name: registry-public
+          path: registry/public
+          if-no-files-found: error
+
+  docs:
+    name: Documentation site
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: docs/site
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: docs/site/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      # Fails on dead links and on Vue syntax in the Markdown.
+      - run: npm run build
+
+  fixture:
+    name: Fixture (${{ matrix.base }}-${{ matrix.preset }})
+    needs: [core, registry]
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # The bases the registry is built for (registry/build.mjs), on nova,
+        # plus one style with another icon library (maia: Hugeicons), since
+        # the CLI rewrites icon imports at install time.
+        base: [base, radix]
+        preset: [nova]
+        include:
+          - base: base
+            preset: maia
+    steps:
+      # scripts/fixture.sh reads the starter's files from an older commit.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: examples/blog/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/download-artifact@v8
+        with:
+          name: registry-public
+          path: registry/public
+      - uses: actions/download-artifact@v8
+        with:
+          name: core-tgz
+          path: ${{ runner.temp }}/core
+      - name: Install the admin UI into a fresh starter, then types:check and build
+        run: |
+          CORE=$(ls "$RUNNER_TEMP"/core/tungsten-admin-core-*.tgz) PRESET="${{ matrix.preset }}" \
+            scripts/fixture.sh "${{ matrix.base }}" "$RUNNER_TEMP/fixture"

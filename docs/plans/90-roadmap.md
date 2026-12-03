@@ -241,7 +241,9 @@ flowchart LR
 
 **Dependencies:** M5, M6, M7. **Size:** L. **Release:** v1.0.0 after a release-candidate period.
 
-**Status (2026-12-04): first half done.** Built:
+**Status (2026-12-04): done, as v1.0.0-rc.1.** All four acceptance criteria are met locally; the CI one is met by running the fixture matrix by hand, since the workflow has not run on GitHub. Go, npm and the registry are at `1.0.0-rc.1`.
+
+**First half** (ca6acfd). Built:
 
 - **Plugins.** `plugin.Plugin` (an alias of `panel.Plugin`), `plugin.Booter`, `panel.Registrar` (resources, pages, widgets, navigation groups and items, user-menu items, render hooks, middleware, translations, `Plugin(id)`), `Panel.Plugins` and `PluginList`. Registration rebuilds from scratch on each `Check`, and `Boot` runs once per plugin ID before the panels are checked. Error pages stay in panel middleware; there is no `Registrar.Errors`.
 - **Render hooks.** `hook.Name` for every slot in the doc except `HeadEnd` (use `head.Merge`), with resource, page-kind and route scopes, guests limited to the `auth.*` slots, and `HookSlot` in the registry's shell, page, table and modal files.
@@ -259,17 +261,25 @@ Deviations:
 - `panel.Defaults` is not built.
 - Typing through the browser tool did not reach inputs in this session, so form input was set through the DOM.
 
-**Remaining for the second half:** the `make:tungsten-*` generators, `tungsten:upgrade`, `tungsten:doctor`, per-version registry publishing with the base fixtures in CI, and the documentation site. Generators should emit:
+**Second half.** Built:
 
-- `resource.New[T](Def)`, where `Def` has `Configure`, `Form`, `Table` and optionally `Infolist`, `HeaderWidgets` and `FooterWidgets`, `Source`, `Can` and `Relations`;
-- `panel.New[U](id)` with `Resources`, `Pages`, `Dashboard`, `Plugins` and `RenderHook`;
-- `panel.Page(slug)` with `Title`, `Navigation`, `Can` and one body (`Content`, `Form`/`State`/`Save`, `Component`/`Props`/`Data`, `Widgets`, `Handle` plus `tungsten.Render`);
-- React pages with `Page.layout = [AdminLayout, { config }]` and `PageHeader` from `@/components/tungsten/page`;
-- `widget.Stats`, `Chart` (with `Filter`), `Table` and `Custom`;
-- `layout.Custom(key)`, `form.Custom`, `entry.Custom` and `table.Custom`, registered in `defineAdmin` with a kind;
-- plugins implementing `ID`/`Register` (and `Boot`), with a registry whose `register.ts` exports `components`.
+- **Generators.** `make:tungsten-resource`, `make:tungsten-page` (content, `--form`, `--react`), `make:tungsten-widget` (stats, `--chart`, `--table=Model`, `--react`), `make:tungsten-panel` and `make:tungsten-user` (`make.go`, `internal/gen`). The resource generator reads the model with `go/parser` and maps strings, text, numbers, bools, times, enums, JSON maps and lists, `belongs_to` and `belongs_to_many` to fields, columns, filters and entries; `--db` adds `schema.Columns` lengths. It writes a smoke test. No generator edits `bootstrap/app.go` (Q8); `--register` adds the resource to `admin/resources.go` through `go/ast`. Resources have no `Can`, so they are allow-by-default (Q3). `TestTheGeneratedResourceCompilesAndPassesItsSmokeTest` copies `testdata/genapp`, runs the panel, resource (`Post --register --view`), three page and four widget generators, wires the pages and widgets into the panel, then runs `go build`, `go vet` and `go test` on the copy, and the generated smoke test passes. That meets the second criterion.
+- **`tungsten:upgrade`** (`upgrade.go`, `internal/udiff`). It classifies the lock's files as pristine, modified or missing, replaces pristine ones through `npx tungsten sync`, keeps modified ones and writes `<path>.diff`, `<path>.upstream` and `PROMPT.md` under `storage/framework/tungsten-upgrade/<version>/` (S21), leaves deleted files deleted unless `--restore`, rewrites the lock with the version, protocol and new hashes, and runs the doctor. `--dry-run` runs nothing; `--force` replaces named modified files. `TestUpgradingFromM7ReplacesPristineFilesAndDiffsModifiedOnes` builds the registry at f616355 and at the working tree, installs from the first, edits `shell.tsx` and deletes `widgets.tsx`, and upgrades: `page.tsx` and `table.tsx` become the new version, the shell keeps its edit with a diff that adds `HookSlot`, and the widgets file stays deleted. By hand, on a scratch copy of the blog with M7's files and lock and an edited shell, the upgrade against the registry served locally replaced `modals.tsx`, `page.tsx`, `table.tsx` and `widgets.tsx`, kept the shell with its diff, and `types:check` and `build` passed. That meets the third criterion. The blog itself was upgraded the same way and is now on `1.0.0-rc.1`.
+- **`tungsten:doctor`** (`doctor.go`). Checks the Laravel for Go version against the tested range v0.1.1 to below v0.2.0 (R1), the lock's version and protocol, installed files, the core package version, the registry entry, semantic tokens, node types against the installed renderers, custom keys against `tungsten.tsx` and plugin files, and plugins. It runs no subprocess, so `--dry-run` paths never meet a shadcn prompt (U4). `--strict` fails on warnings. The panels are rendered for it through `panel.Any.Inventory`, `resource.Any.Nodes` and `schema.Inspect`.
+- **Registry publishing.** `registry/build.mjs` builds `v<version>/<base>-<style>/` for the bases `base` and `radix` and all eight shadcn 4.24.0 styles (Q11), with `_headers` and an index (Q5). `registry/wrangler.toml` and `registry/deploy.sh` target Cloudflare Pages at `registry.tungsten-admin.dev`. Nothing was deployed.
+- **CI.** `.github/workflows/ci.yml`: Go tests for the root, the blog and the plugin, Vitest and `tsc` for the core, the registry build, the docs site build (VitePress, which fails on dead links), and a fixture matrix (base-nova, radix-nova, base-maia) through `scripts/fixture.sh`. All three fixtures passed locally with the real installer. The workflow has not run on GitHub.
+- **Documentation site.** `docs/site` (VitePress 1.6.4 and 19 pages: installation, panels, resources, forms, tables, actions, infolists, widgets, auth, theming, i18n, plugins, custom pages, custom components, data sources, testing, commands, upgrading), written from the code.
+- **U16** is resolved by never calling another app command. **U29** was checked; `tungsten.dev` is taken, so the registry domain is `registry.tungsten-admin.dev`. Nothing was registered.
 
-`tungsten:doctor` can read `Panel.PluginList()`, node `component` keys and `props.kind` (hooks included), and the lock's `files` and `plugins` (`readLock`, `hashTree` in `plugincmd.go`).
+Deviations:
+
+- **Two bases, not three.** shadcn's `aria` base uses react-aria-components APIs that `slot.tsx` cannot adapt; 21 of 43 files fail `tsc` (ADR-003). The fourth criterion is therefore "green on both base fixtures", plus a second style.
+- `make:tungsten-resource` generates by default; `--empty` replaces the planned `--generate`.
+- Upgrade diffs are computed in Go, not with `shadcn add --diff`, and the lock stores the new upstream hash instead of an `"upstream"` field.
+- The doctor does not check the `password.reset` route, translation completeness or stock primitive drift, and there is no `/-/doctor` endpoint.
+- `table.Custom` does not exist; custom table cells are not supported yet.
+
+**What v1.0.0 still needs:** a release-candidate period with the generators and the upgrade used on real apps; real hosting (register the npm scope, the GitHub repository and `tungsten-admin.dev`, deploy the registry with `registry/deploy.sh`, publish `@tungsten-admin/core`, and deploy the docs site); a green run of the CI workflow on GitHub, including the fixture matrix; and a release script that tags Go, npm and the registry together.
 
 ---
 

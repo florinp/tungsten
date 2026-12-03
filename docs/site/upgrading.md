@@ -1,0 +1,80 @@
+# Upgrading
+
+An upgrade has three parts: the Go module, the npm package, and the registry files in your app. The first two belong to the framework. The third is yours, so the upgrade must not lose your edits.
+
+```sh
+go get github.com/florinp/tungsten@latest
+laravel tungsten:upgrade
+```
+
+`tungsten:upgrade` moves the installed UI to the Go module's version. It:
+
+1. reads the lock file and stops with "up to date" when the lock is at this version;
+2. points `@tungsten` in `components.json` at the new version's registry;
+3. runs `npm install --save-exact @tungsten-admin/core@<version>`;
+4. sets your modified files aside, deletes the pristine ones, and runs `npx tungsten sync @tungsten/panel`, which writes the new version of each file (and files new in this version) without prompting;
+5. writes a diff for each modified file, puts your copy back, rewrites the lock file, and runs `tungsten:doctor`.
+
+| Flag | Effect |
+|---|---|
+| `--dry-run` | List each file with what would happen to it. Runs nothing and changes nothing. |
+| `--restore` | Recreate installed files you deleted. Without it, a deleted file stays deleted. |
+| `--force a.tsx,b.tsx` | Replace these modified files with the new version anyway. Your copy is saved as `<path>.yours` next to the diff. |
+| `--registry <url>` | The registry URL, with `{style}` and `{name}`. Defaults to the hosted registry of this version. |
+| `--core <spec>` | The npm spec of `@tungsten-admin/core`, such as a path to a packed `.tgz`. |
+
+Then run `npm run types:check` and `npm run build`.
+
+The sync also installs the npm dependencies of the stock shadcn items the registry uses, as `shadcn add` does. That can turn an exact version you pinned in `package.json` back into a caret range; check the `package.json` diff.
+
+## The lock file
+
+`tungsten:install` writes `resources/js/components/tungsten/.tungsten-lock.json`. It records the version that was installed and the SHA-256 of each file as it was written:
+
+```json
+{
+  "files": {
+    "resources/js/components/tungsten/page.tsx": "3f9a…",
+    "resources/js/pages/tungsten/Page.tsx": "b07c…",
+    "resources/js/tungsten.tsx": "e41d…"
+  },
+  "plugins": {
+    "@announcements": {
+      "files": { "resources/js/components/announcements/banner.tsx": "9a2e…" },
+      "items": ["@announcements/banner"],
+      "url": "https://example.com/r/{name}.json"
+    }
+  },
+  "protocol": 1,
+  "version": "1.0.0-rc.1"
+}
+```
+
+It covers everything under `resources/js/components/tungsten/`, plus `resources/js/pages/tungsten/Page.tsx` and `resources/js/tungsten.tsx`. [`tungsten:plugin`](./commands.md#tungsten-plugin) adds each plugin's files under `plugins`. Commit the lock file with the rest of your frontend.
+
+## Pristine and modified files
+
+The upgrade compares each installed file with its hash in the lock file:
+
+- **Pristine** files match their hash: you have not edited them. The upgrade replaces them with the new version's files.
+- **Modified** files differ: you have edited them. The upgrade leaves them as they are and writes a diff from your file to the new version instead.
+- **Missing** files are in the lock but not on disk: you deleted them. The upgrade leaves them deleted unless you pass `--restore`.
+
+`resources/js/tungsten.tsx` is yours after the install, and the upgrade never touches it.
+
+## Diffs and the agent prompt
+
+For each modified file, the upgrade writes two files under `storage/framework/tungsten-upgrade/<version>/`, at the file's path:
+
+- `<path>.diff`, a unified diff that turns your file into the new version;
+- `<path>.upstream`, the new version itself.
+
+It also writes `PROMPT.md` there, and prints it: a prompt for a coding agent that lists each file with its diff and asks for the upstream changes to be merged in while keeping yours. `storage/` is outside `resources/`, so Vite never picks these files up.
+
+After the upgrade, the lock file records the new version, the wire protocol, and the new version's hash for every file the sync wrote, including the modified ones. A modified file that you later merge up to the new version therefore counts as pristine again at the next upgrade. Deleted files keep their old record, so the next upgrade leaves them deleted too.
+
+The lock file's `plugins` records let the upgrade and the doctor tell plugin files from the framework's.
+
+## Checking an install
+
+`laravel tungsten:doctor` checks an install after an upgrade. See [Commands](./commands.md#tungsten-doctor).

@@ -1,10 +1,12 @@
 package schema
 
 import (
+	"fmt"
 	"slices"
 	"strconv"
 
 	"github.com/florinp/tungsten/cond"
+	"github.com/florinp/tungsten/wire"
 )
 
 // Placed is a component at a concrete place in the form state.
@@ -174,4 +176,34 @@ func simple(r Repeating) bool {
 	f, ok := components[0].(Field)
 
 	return ok && f.FieldInfo(Context{}).Name == ""
+}
+
+// Inspect renders each component of the schema on its own, repeater item
+// templates included, for tungsten:doctor's list of node types. A
+// component whose Node fails or panics without real state, such as an
+// entry formatter that expects a value, is left out and reported. A
+// container that renders its children is left out silently when a child
+// fails, since the children are inspected on their own.
+func (s *Schema) Inspect(c Context) ([]wire.Node, []error) {
+	var nodes []wire.Node
+	var errs []error
+	s.Template(func(component Component, at Location) {
+		defer func() {
+			if v := recover(); v != nil {
+				_, container := component.(Container)
+				_, repeating := component.(Repeating)
+				if !container && !repeating {
+					errs = append(errs, fmt.Errorf("%s panicked: %v", component.ID(at), v))
+				}
+			}
+		}()
+		node, err := component.Node(c, at)
+		if err != nil {
+			errs = append(errs, fmt.Errorf("%s: %w", component.ID(at), err))
+			return
+		}
+		nodes = append(nodes, node)
+	})
+
+	return nodes, errs
 }

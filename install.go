@@ -22,6 +22,7 @@ import (
 	"go.laravel.com/process"
 
 	"github.com/florinp/tungsten/panel"
+	"github.com/florinp/tungsten/wire"
 )
 
 // The versions the installer pins. The shadcn CLI's commands are not part of
@@ -29,7 +30,7 @@ import (
 // tested with (ADR-003).
 const (
 	shadcnCLI       = "shadcn@4.24.0"
-	defaultRegistry = "https://registry.tungsten.dev/v" + panel.Version + "/{style}/{name}.json"
+	defaultRegistry = "https://registry.tungsten-admin.dev/v" + panel.Version + "/{style}/{name}.json"
 	defaultCore     = "@tungsten-admin/core@" + panel.Version
 )
 
@@ -240,14 +241,16 @@ const lockPath = "resources/js/components/tungsten/.tungsten-lock.json"
 // lock records the SHA-256 of each installed file as it was written, so
 // tungsten:upgrade can tell files the developer changed from pristine ones.
 type lock struct {
-	Version string            `json:"version"`
-	Files   map[string]string `json:"files"`
+	Version string `json:"version"`
+	// Protocol is the wire protocol of the installed files (ADR-001).
+	Protocol int               `json:"protocol,omitzero"`
+	Files    map[string]string `json:"files"`
 	// Plugins holds what tungsten:plugin installed, by registry namespace.
 	Plugins map[string]pluginLock `json:"plugins,omitzero"`
 }
 
 func writeLock(dir string) error {
-	l := lock{Version: panel.Version, Files: map[string]string{}}
+	l := lock{Version: panel.Version, Protocol: wire.Protocol, Files: map[string]string{}}
 	// Installing again keeps the plugins' records.
 	if old, err := readLock(dir); err == nil {
 		l.Plugins = old.Plugins

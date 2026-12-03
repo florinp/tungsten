@@ -39,8 +39,8 @@ func New(panels ...panel.Any) *Package {
 	return &Package{panels: panels}
 }
 
-// Register checks every panel and adds their routes and the tungsten:install
-// command. A mistake in any panel stops the app from starting.
+// Register checks every panel and adds their routes and the tungsten:* and
+// make:tungsten-* commands. A mistake in any panel stops the app from starting.
 func (p *Package) Register(app *laravel.Registrar) error {
 	ids := map[string]bool{}
 	var errs []error
@@ -98,7 +98,10 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			}
 		})
 	}
-	app.Commands(&InstallCommand{}, &PluginCommand{})
+	app.Commands(
+		&InstallCommand{}, &PluginCommand{}, &UpgradeCommand{doctor: &DoctorCommand{panels: p.panels}}, &DoctorCommand{panels: p.panels},
+		&MakeResourceCommand{}, &MakePanelCommand{}, &MakePageCommand{}, &MakeWidgetCommand{}, &MakeUserCommand{panels: p.panels},
+	)
 	app.Schedule(func(_ context.Context, s *schedule.Schedule) {
 		s.Call(PruneUploadsTask, p.PruneUploads).Hourly()
 	})

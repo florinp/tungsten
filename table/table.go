@@ -837,3 +837,14 @@ func (t *Table[T]) ExposeToWidgets() *Table[T] {
 
 // ExposesToWidgets reports whether ExposeToWidgets was called.
 func (t *Table[T]) ExposesToWidgets() bool { return t.exposed }
+
+// ColumnNodes renders the table's column headers alone, without a
+// request, for tungsten:doctor's inventory of node types.
+func (t *Table[T]) ColumnNodes() []wire.Node {
+	nodes := make([]wire.Node, len(t.columns))
+	for i, col := range t.columns {
+		nodes[i] = col.Node(t.NodeID() + ".column")
+	}
+
+	return nodes
+}

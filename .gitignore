@@ -6,6 +6,8 @@
 node_modules/
 packages/core/dist/
 registry/public/
+docs/site/.vitepress/cache/
+docs/site/.vitepress/dist/
 
 # Sample app
 examples/blog/.env

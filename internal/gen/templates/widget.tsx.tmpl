@@ -1,0 +1,22 @@
+import { useWidget, type Node } from '@tungsten-admin/core';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Skeleton } from '@/components/ui/skeleton';
+
+/**
+ * {{.Name}} draws the Go widget widget.Custom("{{.ID}}", "{{.Key}}"). Register
+ * it in resources/js/tungsten.tsx:
+ *
+ *   '{{.Key}}': { kind: 'widget', component: {{.Name}} },
+ */
+export function {{.Name}}({ node }: { node: Node }) {
+  const { props, data } = useWidget<{ message: string }>(node);
+
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>{props.heading}</CardTitle>
+      </CardHeader>
+      <CardContent>{data ? <p className="text-sm text-muted-foreground">{data.message}</p> : <Skeleton className="h-6 w-full" />}</CardContent>
+    </Card>
+  );
+}

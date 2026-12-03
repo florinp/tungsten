@@ -84,6 +84,9 @@ type Any interface {
 	// scope, selecting their key, or nil for a resource with its own
 	// source.
 	SelectQuery(ctx context.Context) *db.Query
+	// Nodes renders the resource's form, infolist, table columns and
+	// widgets without a request, for tungsten:doctor.
+	Nodes(ctx context.Context) (map[string][]wire.Node, error)
 	// Authorizes reports whether the definition has a Can method.
 	Authorizes() bool
 	// HasNavigationBadge reports whether the definition has a navigation

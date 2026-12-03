@@ -1,0 +1,17 @@
+package {{.Package}}
+
+import (
+	"github.com/florinp/tungsten/resource"
+{{- if .ModelsImport}}
+
+	{{quote .ModelsImport}}
+{{- end}}
+)
+
+// Resources lists the panel's resources: pass them to the panel with
+// .Resources(Resources...). make:tungsten-resource --register adds to it.
+var Resources = []resource.Any{
+{{- if .Entry}}
+	{{.Entry}},
+{{- end}}
+}
