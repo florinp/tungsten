@@ -14,5 +14,6 @@ examples/blog/public/build/
 examples/blog/public/hot
 examples/blog/storage/framework/air/
 examples/blog/storage/framework/air-queue/
-examples/blog/storage/*.sqlite
+examples/blog/storage/*.sqlite*
 examples/blog/.vite/
+packages/core/*.tgz

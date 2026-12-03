@@ -1,0 +1,106 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry.json",
+  "name": "tungsten",
+  "homepage": "https://github.com/florinp/tungsten",
+  "items": [
+    {
+      "name": "lib",
+      "type": "registry:component",
+      "title": "Tungsten helpers",
+      "description": "The base adapter and the icon map.",
+      "dependencies": ["lucide-react"],
+      "files": [
+        { "path": "src/lib/slot.tsx", "type": "registry:component", "target": "@components/tungsten/lib/slot.tsx" },
+        { "path": "src/lib/icons.tsx", "type": "registry:component", "target": "@components/tungsten/lib/icons.tsx" }
+      ]
+    },
+    {
+      "name": "fields",
+      "type": "registry:component",
+      "title": "Tungsten form fields",
+      "registryDependencies": ["field", "input", "textarea", "select", "switch", "@tungsten/lib"],
+      "files": [
+        { "path": "src/fields/text-input.tsx", "type": "registry:component", "target": "@components/tungsten/fields/text-input.tsx" },
+        { "path": "src/fields/textarea.tsx", "type": "registry:component", "target": "@components/tungsten/fields/textarea.tsx" },
+        { "path": "src/fields/select.tsx", "type": "registry:component", "target": "@components/tungsten/fields/select.tsx" },
+        { "path": "src/fields/toggle.tsx", "type": "registry:component", "target": "@components/tungsten/fields/toggle.tsx" }
+      ]
+    },
+    {
+      "name": "layouts",
+      "type": "registry:component",
+      "title": "Tungsten layouts",
+      "registryDependencies": ["card"],
+      "files": [
+        { "path": "src/layouts/section.tsx", "type": "registry:component", "target": "@components/tungsten/layouts/section.tsx" }
+      ]
+    },
+    {
+      "name": "form",
+      "type": "registry:component",
+      "title": "Tungsten page form",
+      "dependencies": ["react-hook-form"],
+      "registryDependencies": ["button", "alert", "@tungsten/lib"],
+      "files": [
+        { "path": "src/form.tsx", "type": "registry:component", "target": "@components/tungsten/form.tsx" }
+      ]
+    },
+    {
+      "name": "table",
+      "type": "registry:component",
+      "title": "Tungsten table",
+      "registryDependencies": ["table", "pagination", "select", "button", "alert-dialog", "@tungsten/lib"],
+      "files": [
+        { "path": "src/table/table.tsx", "type": "registry:component", "target": "@components/tungsten/table/table.tsx" },
+        { "path": "src/table/record-actions.tsx", "type": "registry:component", "target": "@components/tungsten/table/record-actions.tsx" }
+      ]
+    },
+    {
+      "name": "shell",
+      "type": "registry:component",
+      "title": "Tungsten shell",
+      "description": "Sidebar, header with breadcrumbs, and toasts.",
+      "dependencies": ["sonner"],
+      "registryDependencies": ["sidebar", "breadcrumb", "separator", "sonner", "tooltip", "@tungsten/lib"],
+      "files": [
+        { "path": "src/shell.tsx", "type": "registry:component", "target": "@components/tungsten/shell.tsx" }
+      ]
+    },
+    {
+      "name": "admin",
+      "type": "registry:component",
+      "title": "Tungsten page renderer",
+      "registryDependencies": ["button", "@tungsten/shell", "@tungsten/form", "@tungsten/table", "@tungsten/fields", "@tungsten/layouts", "@tungsten/lib"],
+      "files": [
+        { "path": "src/page.tsx", "type": "registry:component", "target": "@components/tungsten/page.tsx" },
+        { "path": "src/renderers.tsx", "type": "registry:component", "target": "@components/tungsten/renderers.tsx" }
+      ]
+    },
+    {
+      "name": "config",
+      "type": "registry:file",
+      "title": "Tungsten app config",
+      "description": "resources/js/tungsten.tsx, where the app registers custom components. Installed once.",
+      "files": [
+        { "path": "src/config.tsx", "type": "registry:file", "target": "~/resources/js/tungsten.tsx" }
+      ]
+    },
+    {
+      "name": "page",
+      "type": "registry:file",
+      "title": "Tungsten Inertia page",
+      "registryDependencies": ["@tungsten/admin", "@tungsten/config"],
+      "files": [
+        { "path": "src/pages/Page.tsx", "type": "registry:file", "target": "~/resources/js/pages/tungsten/Page.tsx" }
+      ]
+    },
+    {
+      "name": "panel",
+      "type": "registry:item",
+      "title": "Tungsten panel",
+      "description": "Everything a panel needs: the page, the shell and every built-in renderer.",
+      "registryDependencies": ["@tungsten/page"],
+      "files": []
+    }
+  ]
+}

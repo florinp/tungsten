@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <title>Sign in · {{(config).App.Name}}</title>
+        <style>
+            body { font-family: ui-sans-serif, system-ui, sans-serif; background: #fafafa; color: #0a0a0a; display: grid; place-items: center; min-height: 100vh; margin: 0; }
+            form { background: #fff; border: 1px solid #e5e5e5; border-radius: 12px; padding: 2rem; width: 100%; max-width: 22rem; display: grid; gap: 1rem; }
+            h1 { font-size: 1.25rem; margin: 0; }
+            label { display: grid; gap: .375rem; font-size: .875rem; font-weight: 500; }
+            input[type=email], input[type=password] { border: 1px solid #e5e5e5; border-radius: 8px; padding: .5rem .75rem; font: inherit; }
+            .remember { display: flex; gap: .5rem; align-items: center; font-weight: 400; }
+            .error { color: #dc2626; font-size: .875rem; margin: 0; }
+            button { background: #171717; color: #fff; border: 0; border-radius: 8px; padding: .625rem; font: inherit; font-weight: 500; cursor: pointer; }
+        </style>
+    </head>
+    <body>
+        <form method="POST" action="{{route "login.store"}}">
+            {{csrfField}}
+            <h1>Sign in</h1>
+            <label>Email
+                <input type="email" name="email" value="{{old "email"}}" required autofocus>
+            </label>
+            {{with error "email"}}<p class="error">{{.}}</p>{{end}}
+            <label>Password
+                <input type="password" name="password" required>
+            </label>
+            {{with error "password"}}<p class="error">{{.}}</p>{{end}}
+            <label class="remember"><input type="checkbox" name="remember" value="1"> Remember me</label>
+            <button type="submit">Sign in</button>
+        </form>
+    </body>
+</html>

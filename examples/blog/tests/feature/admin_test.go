@@ -1,0 +1,134 @@
+package feature_test
+
+import (
+	"net/http"
+	"testing"
+
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+
+	"github.com/florinp/tungsten/tungstentest"
+
+	"app/database/factories"
+	"app/models"
+	"app/tests"
+)
+
+func admin(t *testing.T, client *laraveltest.Client) *tungstentest.PanelTester {
+	t.Helper()
+
+	user := client.Create(factories.User, factories.Admin)
+
+	return tungstentest.Panel(t, client, "admin").ActingAs(&user)
+}
+
+func TestAdminsSeeThePostsTable(t *testing.T) {
+	client := tests.New(t)
+	posts := client.CreateMany(3, factories.Post)
+
+	list := admin(t, client).List("posts").AssertCanSeeRecords(posts[0], posts[1], posts[2]).AssertCount(3)
+
+	nav := list.Response().Prop[[]map[string]any]("tungsten.navigation")
+	if len(nav) != 2 || nav[1]["label"] != "Content" {
+		t.Errorf("the navigation is %v", nav)
+	}
+}
+
+func TestSortingPostsByTitle(t *testing.T) {
+	client := tests.New(t)
+	b := client.Create(factories.Post, func(p *models.Post) { p.Title = "Banana" })
+	a := client.Create(factories.Post, func(p *models.Post) { p.Title = "Apple" })
+	c := client.Create(factories.Post, func(p *models.Post) { p.Title = "Cherry" })
+
+	admin(t, client).List("posts").
+		SortBy("title").AssertRecordOrder(a, b, c).
+		SortBy("-title").AssertRecordOrder(c, b, a)
+}
+
+func TestPagingThroughPosts(t *testing.T) {
+	client := tests.New(t)
+	client.CreateMany(12, factories.Post)
+
+	list := admin(t, client).List("posts").Page(2)
+	if meta := list.Table().Meta; meta.Page != 2 || meta.From != 11 || meta.To != 12 {
+		t.Errorf("page 2's meta is %+v", meta)
+	}
+}
+
+func TestCreatingAPostWithoutATitle(t *testing.T) {
+	client := tests.New(t)
+
+	admin(t, client).Create("posts").
+		Fill(tungstentest.State{"title": "", "body": "Text"}).
+		Submit().
+		AssertHasErrors("title").
+		AssertErrorMessage("title", "The Title field is required.")
+
+	client.AssertDatabaseCount("posts", 0)
+}
+
+func TestCreatingAPost(t *testing.T) {
+	client := tests.New(t)
+
+	form := admin(t, client).Create("posts").
+		Fill(tungstentest.State{"title": "Hello", "body": "World", "status": "published", "featured": true}).
+		Submit().
+		AssertHasNoErrors().
+		AssertNotified("Created")
+
+	if page := form.PageProps(); page.Kind != "resource.edit" {
+		t.Errorf("after creating, the page is %q, want the edit page", page.Kind)
+	}
+	client.AssertDatabaseHas("posts", db.Values{"title": "Hello", "status": "published", "featured": true})
+}
+
+func TestEditingAPost(t *testing.T) {
+	client := tests.New(t)
+	post := client.Create(factories.Post, func(p *models.Post) { p.Title = "Old" })
+
+	admin(t, client).Edit("posts", post.ID).
+		AssertFormState(tungstentest.State{"title": "Old"}).
+		Fill(tungstentest.State{"title": "New"}).
+		Submit().
+		AssertHasNoErrors().
+		AssertNotified("Saved")
+
+	client.AssertDatabaseHas("posts", db.Values{"id": post.ID, "title": "New"})
+}
+
+func TestDeletingAPost(t *testing.T) {
+	client := tests.New(t)
+	posts := client.CreateMany(2, factories.Post)
+
+	admin(t, client).List("posts").
+		CallRecordAction("delete", posts[0]).
+		AssertNotified("Deleted").
+		AssertCanNotSeeRecords(posts[0]).
+		AssertCanSeeRecords(posts[1])
+
+	client.AssertModelMissing(&posts[0])
+}
+
+func TestNonAdminsAreForbidden(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User)
+	member := client.ActingAs(&user)
+
+	member.Get("/admin/posts").AssertForbidden()
+	member.PostJSON("/admin/-/actions/run", map[string]any{}).AssertStatus(http.StatusForbidden)
+}
+
+func TestGuestsAreSentToTheLoginPage(t *testing.T) {
+	client := tests.New(t)
+
+	client.WithoutRedirects().Get("/admin/posts").AssertRedirect("/login")
+	client.Get("/login").AssertOK().AssertSee("Sign in")
+}
+
+func TestAdminsCanSignIn(t *testing.T) {
+	client := tests.New(t)
+	client.Create(factories.User, factories.Admin, func(u *models.User) { u.Email = "admin@example.com" })
+
+	client.Post("/login", map[string][]string{"email": {"admin@example.com"}, "password": {"password"}}).AssertOK()
+	client.Get("/admin/posts").AssertOK()
+}

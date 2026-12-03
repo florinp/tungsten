@@ -53,7 +53,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			pn.Routes(route, cfg)
 		}
 	})
-	app.Commands(InstallCommand{})
+	app.Commands(&InstallCommand{})
 
 	return nil
 }

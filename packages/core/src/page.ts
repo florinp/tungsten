@@ -1,0 +1,38 @@
+import { usePage } from '@inertiajs/react';
+import type { Page as WirePage, Shared, TableData } from './wire.gen.js';
+
+/** AdminPageProps are the props of the tungsten/Page component (ADR-001). */
+export interface AdminPageProps {
+  [key: string]: unknown;
+  tungsten: Shared;
+  page: WirePage;
+  data?: {
+    record?: Record<string, unknown>;
+    tables?: Record<string, TableData>;
+  };
+}
+
+/** useAdminPage returns the current Inertia page with the panel's props. */
+export function useAdminPage() {
+  return usePage<AdminPageProps>();
+}
+
+/** useShared returns the shell's shared props: panel, navigation and user. */
+export function useShared(): Shared {
+  return useAdminPage().props.tungsten;
+}
+
+/** useWirePage returns the structure of the current panel page. */
+export function useWirePage(): WirePage {
+  return useAdminPage().props.page;
+}
+
+/** useTableData returns the rows and state of the table with id. */
+export function useTableData(id: string): TableData | undefined {
+  return useAdminPage().props.data?.tables?.[id];
+}
+
+/** useRecordState returns the form state the server sent for the page's record. */
+export function useRecordState(): Record<string, unknown> {
+  return useAdminPage().props.data?.record ?? {};
+}

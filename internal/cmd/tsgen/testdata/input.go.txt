@@ -1,0 +1,36 @@
+// Package sample is a tsgen fixture.
+package sample
+
+// Protocol is the version.
+const Protocol = 3
+
+// Tone is a colour.
+type Tone string
+
+const (
+	ToneGood Tone = "good"
+	ToneBad  Tone = "bad"
+)
+
+// Base is shared.
+type Base struct {
+	// Label is shown.
+	Label string `json:"label"`
+}
+
+// Item is one thing.
+type Item struct {
+	Base   `json:",inline"`
+	Count  int               `json:"count"`
+	Hint   string            `json:"hint,omitzero"`
+	Tone   Tone              `json:"tone"`
+	Tags   []string          `json:"tags"`
+	Extra  map[string]any    `json:"extra"`
+	Parent *Item             `json:"parent"`
+	Slots  map[string][]Item `json:"slots,omitzero"`
+	Props  any               `json:"props"`
+	Hidden string            `json:"-"`
+	secret string
+	Ratio  float64 `json:"ratio"`
+	Ok     bool    `json:"ok"`
+}

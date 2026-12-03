@@ -1,0 +1,20 @@
+{
+  "version": "0.1.0",
+  "files": {
+    "resources/js/components/tungsten/fields/select.tsx": "d7bb6fdb21c423e597510b370e0b7a6f6513efac7f6d4af57671607d6d903f55",
+    "resources/js/components/tungsten/fields/text-input.tsx": "9ce83569655387485ff8c8130bcd753eb31e0d779a29c9b903b03d7c92fb5884",
+    "resources/js/components/tungsten/fields/textarea.tsx": "c935afa6cc24d2a63b6636976c28ddd383b08d35b03f60909f5d7310b204a32d",
+    "resources/js/components/tungsten/fields/toggle.tsx": "882afa1eca9036a212f5b4ef85dde1816aad3c16f4a63d0e0f8fef8446d26ea2",
+    "resources/js/components/tungsten/form.tsx": "a2d31e1909ff84cdcc2d5b9a1d84cc7d41f781d7a3841fc18a1201852a36f20b",
+    "resources/js/components/tungsten/layouts/section.tsx": "e611aa2bbda432f147a835b5b893f5de5c1fb8b7bcb4f5ada796b32d08641114",
+    "resources/js/components/tungsten/lib/icons.tsx": "4e8ad3e1793c0d4d10b6b3edc9a07c312fefcf3f6dac67a7e2af43dc05fe29ac",
+    "resources/js/components/tungsten/lib/slot.tsx": "db30671d291c48bd12be2910d42e7c4e75dd15dbca6528785b01fe0d0615597b",
+    "resources/js/components/tungsten/page.tsx": "065998966e5cd4aa76b4c688de21cc8c47024802defbe8f1604f0f3fdb0d1799",
+    "resources/js/components/tungsten/renderers.tsx": "aaf873d9b7660675dd20cd81a666c204fc07cfdfc944801ba96569a8ae0211cf",
+    "resources/js/components/tungsten/shell.tsx": "8be9e44cf0285f695c084d8ac9a5c62b28fa2a887e5f58c1324794b1c3992b50",
+    "resources/js/components/tungsten/table/record-actions.tsx": "a0a624f27e21bf8cb0b97c41a7de1c0cfebf7f51a897d85a410e31c24a2f3146",
+    "resources/js/components/tungsten/table/table.tsx": "d9b0eb4ee78033576b5c9a041154c3ada03be3394fc760b57fa13c7a92aca83f",
+    "resources/js/pages/tungsten/Page.tsx": "ad7fad1173cf73076d1ab6466b2b200f4eae0266f2d5e82da4823b6c84514b4a",
+    "resources/js/tungsten.tsx": "975c36c0b4338b6f80aa4a946975ec995b9aa4f639f1791cb78b285bcac1aca7"
+  }
+}
