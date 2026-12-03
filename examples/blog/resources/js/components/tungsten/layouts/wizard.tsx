@@ -1,4 +1,4 @@
-import { RenderNode, RenderNodes, useWizard, type Node, type StepProps } from '@tungsten-admin/core';
+import { RenderNode, RenderNodes, useT, useWizard, type Node, type StepProps } from '@tungsten-admin/core';
 import { CheckIcon } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
@@ -13,6 +13,7 @@ import { Icon } from '@/components/tungsten/lib/icons';
 export function WizardLayout({ node }: { node: Node }) {
   const wizard = useWizard(node);
   const chrome = useFormChrome();
+  const t = useT();
 
   return (
     <Card>
@@ -34,7 +35,7 @@ export function WizardLayout({ node }: { node: Node }) {
                   <span className="flex size-6 items-center justify-center rounded-full border text-xs">
                     {state === 'done' ? <CheckIcon className="size-3" /> : props.icon ? <Icon name={props.icon} className="size-3" /> : index + 1}
                   </span>
-                  <span className="flex flex-col items-start text-left">
+                  <span className="flex flex-col items-start text-start">
                     <span>{props.label}</span>
                     {props.description && <span className="text-xs font-normal text-muted-foreground">{props.description}</span>}
                   </span>
@@ -47,16 +48,16 @@ export function WizardLayout({ node }: { node: Node }) {
         <div className="flex items-center gap-2">
           {!wizard.isFirst && (
             <Button type="button" variant="outline" onClick={wizard.previous}>
-              Back
+              {t('forms.wizard.previous')}
             </Button>
           )}
           {wizard.isLast ? (
             <Button type="submit" disabled={chrome.processing}>
-              {wizard.props.submitLabel || chrome.submitLabel}
+              {wizard.props.submitLabel || chrome.submitLabel || t('forms.save')}
             </Button>
           ) : (
             <Button type="button" disabled={wizard.checking} onClick={() => void wizard.next()}>
-              Next
+              {t('forms.wizard.next')}
             </Button>
           )}
         </div>

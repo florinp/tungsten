@@ -3,6 +3,7 @@ package table
 import (
 	"context"
 
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -41,7 +42,7 @@ const (
 // columnCommon holds what every column shares.
 type columnCommon[T any] struct {
 	name            string
-	label           string
+	label           lang.Text
 	sortable        bool
 	search          searchMode
 	toggleable      bool
@@ -75,7 +76,7 @@ func (b *ColumnBase[T, S]) Name() string { return b.c.name }
 func (b *ColumnBase[T, S]) common() *columnCommon[T] { return &b.c }
 
 // Label sets the column's header. The default is the name in words.
-func (b *ColumnBase[T, S]) Label(label string) S {
+func (b *ColumnBase[T, S]) Label(label lang.Text) S {
 	b.c.label = label
 
 	return b.self
@@ -163,7 +164,7 @@ func (b *ColumnBase[T, S]) OpenURLInNewTab() S {
 func (c *columnCommon[T]) props() wire.ColumnProps {
 	label := c.label
 	if label == "" {
-		label = schema.Headline(c.name)
+		label = lang.Text(schema.Headline(c.name))
 	}
 	var search wire.SearchMode
 	switch {
@@ -177,7 +178,7 @@ func (c *columnCommon[T]) props() wire.ColumnProps {
 
 	return wire.ColumnProps{
 		Name:            c.name,
-		Label:           label,
+		Label:           string(label),
 		Sortable:        c.sortable,
 		Searchable:      search,
 		Toggleable:      c.toggleable,

@@ -137,9 +137,35 @@ func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
 			Resources( /* resource.New[models.Post](admin.PostResource{}) */ ),
 	),
 },`)
+	out.Note("Add the panel's head script to resources/views/app.html, right after {{.Head}}, so dark mode shows without a flash on reload", HeadScript)
 
 	return nil
 }
+
+// HeadScript applies a panel page's dark mode, text direction and language
+// before the page first paints (ADR-009). It reads the meta tags the panel
+// adds to the head and the user's choice in localStorage, which the admin
+// UI's appearance switcher writes. On pages outside a panel it does
+// nothing.
+const HeadScript = `<script>
+(function () {
+    var d = document.documentElement;
+    function meta(name) {
+        var el = document.querySelector('meta[name="' + name + '"]');
+        return el && el.content;
+    }
+    var policy = meta('tungsten-dark-mode');
+    if (!policy) return;
+    if (meta('tungsten-dir')) d.dir = meta('tungsten-dir');
+    if (meta('tungsten-locale')) d.lang = meta('tungsten-locale');
+    var mode = policy === 'off' ? 'light' : policy;
+    if (policy !== 'off') {
+        try { mode = localStorage.getItem('tungsten.appearance') || mode; } catch (e) {}
+    }
+    var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    d.classList.toggle('dark', dark);
+})();
+</script>`
 
 // addRegistry sets the URL of a registry namespace in components.json,
 // keeping the file's other settings.

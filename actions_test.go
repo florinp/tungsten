@@ -226,8 +226,8 @@ func TestASimpleResourceCreatesEditsAndViewsInModals(t *testing.T) {
 	}
 	view.CallAction().AssertStatus(http.StatusForbidden)
 
-	client.Get("/admin/categories/create").AssertStatus(http.StatusNotFound)
-	client.Get("/admin/categories/" + strconv.FormatInt(existing.ID, 10) + "/edit").AssertStatus(http.StatusNotFound)
+	admin.Client().Get("/admin/categories/create").AssertStatus(http.StatusNotFound)
+	admin.Client().Get("/admin/categories/" + strconv.FormatInt(existing.ID, 10) + "/edit").AssertStatus(http.StatusNotFound)
 }
 
 func TestALiveFieldInAModalIsEvaluatedForItsAction(t *testing.T) {

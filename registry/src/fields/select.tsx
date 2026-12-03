@@ -1,4 +1,4 @@
-import { useFieldProps, type Node, type SelectProps } from '@tungsten-admin/core';
+import { useFieldProps, useT, type Node, type SelectProps } from '@tungsten-admin/core';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { controlProps, FieldShell } from '@/components/tungsten/lib/field';
 import { selectRoot } from '@/components/tungsten/lib/slot';
@@ -6,6 +6,7 @@ import { selectRoot } from '@/components/tungsten/lib/slot';
 export function SelectField({ node }: { node: Node }) {
   const field = useFieldProps<SelectProps, string | null>(node);
   const props = field.node.props;
+  const t = useT();
   const { disabled, ...control } = controlProps(field);
 
   return (
@@ -18,7 +19,7 @@ export function SelectField({ node }: { node: Node }) {
         disabled={disabled || field.readOnly}
       >
         <SelectTrigger {...control} className="w-full">
-          <SelectValue placeholder={props.placeholder || 'Select an option'} />
+          <SelectValue placeholder={props.placeholder || t('forms.select.placeholder')} />
         </SelectTrigger>
         <SelectContent>
           {props.options.map((option) => (

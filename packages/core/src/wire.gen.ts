@@ -103,11 +103,16 @@ export interface Span {
  */
 export interface Page {
   /**
-   * Kind is the page kind: "resource.list", "resource.create" or
-   * "resource.edit".
+   * Kind is the page kind: "resource.list", "resource.create",
+   * "resource.edit", "dashboard", "error", or an auth page:
+   * "auth.login", "auth.password-request", "auth.password-reset" or
+   * "auth.profile". Auth pages other than the profile render without the
+   * panel's sidebar.
    */
   kind: string;
   title: string;
+  /** Subheading is a line of text under the title. */
+  subheading?: string;
   breadcrumbs: Crumb[];
   /** Actions are the page's header actions. */
   actions: Node[];
@@ -137,7 +142,29 @@ export interface Shared {
   version: string;
   panel: Panel;
   navigation: NavGroup[];
+  /**
+   * UserMenu lists the entries of the user menu, after the profile link
+   * and before the logout button.
+   */
+  userMenu: MenuItem[];
   user: User | null;
+  /**
+   * Auth holds the URLs of the panel's auth pages; a page the panel does
+   * not have is empty.
+   */
+  auth: AuthLinks;
+  locale: Locale;
+  theme: Theme;
+  /**
+   * Messages are the framework's strings in the page's locale, by key,
+   * for the browser's own text (ADR-012).
+   */
+  messages: Record<string, string>;
+  /**
+   * Badges are the navigation badges by item ID. They load after the page
+   * as the deferred group "badges", so they are absent at first.
+   */
+  badges?: Record<string, Badge>;
 }
 
 /** Panel identifies the panel a page belongs to. */
@@ -145,6 +172,10 @@ export interface Panel {
   id: string;
   path: string;
   brand: string;
+  /** Logo and DarkLogo are image URLs shown instead of the brand name. */
+  logo?: string;
+  darkLogo?: string;
+  favicon?: string;
 }
 
 /**
@@ -153,21 +184,129 @@ export interface Panel {
  */
 export interface NavGroup {
   label?: string;
+  icon?: string;
+  /**
+   * Collapsible groups can be folded away; the browser remembers each
+   * group's state, starting from Collapsed.
+   */
+  collapsible?: boolean;
+  collapsed?: boolean;
   items: NavItem[];
 }
 
 /** NavItem is one link in the sidebar. */
 export interface NavItem {
+  /**
+   * ID is stable per item: "resource.posts", "dashboard" or
+   * "item.<label>". Badges are keyed by it.
+   */
+  id: string;
   label: string;
   url: string;
   icon?: string;
   active: boolean;
+  /** NewTab opens the link in a new browser tab. */
+  newTab?: boolean;
+  /**
+   * Badge is set when the item has a badge, which arrives later in
+   * Shared.Badges.
+   */
+  badge?: boolean;
 }
+
+/** Badge is a short count or label beside a navigation item. */
+export interface Badge {
+  text: string;
+  /** Color is a semantic colour name, such as "danger". */
+  color?: string;
+  tooltip?: string;
+}
+
+/** MenuItem is an entry of the user menu. */
+export interface MenuItem {
+  /** Kind is "link" or "separator". */
+  kind: MenuItemKind;
+  label?: string;
+  url?: string;
+  icon?: string;
+  /** NewTab opens the link in a new browser tab. */
+  newTab?: boolean;
+}
+
+/** MenuItemKind is the kind of a user menu entry. */
+export type MenuItemKind = "link" | "separator";
 
 /** User is the signed-in user as the shell shows it. */
 export interface User {
   name: string;
   email?: string;
+  avatarUrl?: string;
+}
+
+/** AuthLinks are the URLs of a panel's auth pages. */
+export interface AuthLinks {
+  /** Logout takes a POST. */
+  logout?: string;
+  profile?: string;
+}
+
+/** Locale is the page's locale and the ones the user may switch to. */
+export interface Locale {
+  /** Code is the locale, such as "de". */
+  code: string;
+  /** Dir is the text direction: "ltr" or "rtl". */
+  dir: string;
+  available: LocaleOption[];
+  /** SwitchURL takes a POST of {"locale": code}. */
+  switchUrl?: string;
+}
+
+/** LocaleOption is a locale the user may switch to. */
+export interface LocaleOption {
+  code: string;
+  label: string;
+}
+
+/**
+ * Theme is a panel's colours, font and dark mode, as CSS custom
+ * properties (ADR-009).
+ */
+export interface Theme {
+  /**
+   * Light and Dark map custom properties, such as "--primary", to values,
+   * such as "oklch(55.8% 0.288 302.321)". Only what the panel sets is
+   * listed; the app's own CSS supplies the rest.
+   */
+  light: Record<string, string>;
+  dark: Record<string, string>;
+  /**
+   * DarkMode is "off", "light", "dark" or "system". With "system" the
+   * user may switch between light, dark and the system's choice.
+   */
+  darkMode: DarkMode;
+  /** Font is the font family the panel's text uses, if set. */
+  font?: string;
+}
+
+/** DarkMode is a panel's dark-mode policy. */
+export type DarkMode = "off" | "light" | "dark" | "system";
+
+/**
+ * LinkProps are the props of a "link" node: a text link, such as "Forgot
+ * your password?" under a login form.
+ */
+export interface LinkProps {
+  label: string;
+  url: string;
+}
+
+/** ErrorProps are the props of an "error" node: the body of an error page. */
+export interface ErrorProps {
+  status: number;
+  title: string;
+  message: string;
+  /** HomeURL is the panel's dashboard, for a link back. */
+  homeUrl?: string;
 }
 
 /** Notification is a flash notification, shown as a toast. */

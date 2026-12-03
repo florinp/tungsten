@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/validation"
 
 	"github.com/florinp/tungsten/cond"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/wire"
 )
 
@@ -97,7 +98,7 @@ type FieldInfo struct {
 	// Name is the field's state path, relative to its repeater item.
 	Name string
 	// Label is the field's label, used in validation messages.
-	Label string
+	Label lang.Text
 	// Required makes the field required always; RequiredWhen makes it
 	// required when the condition holds.
 	Required     bool
@@ -105,7 +106,7 @@ type FieldInfo struct {
 	// Rules are the field's validation rules, besides Required.
 	Rules []validation.Rule
 	// Messages replace the default messages of rules, by rule name.
-	Messages map[string]string
+	Messages map[string]lang.Text
 	// Default is the field's value on a create form.
 	Default any
 	// Virtual fields are validated but never saved, such as a password

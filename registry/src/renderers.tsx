@@ -1,5 +1,6 @@
 import type { AnyComponent } from '@tungsten-admin/core';
 import { ActionsLayout } from '@/components/tungsten/actions/actions-layout';
+import { ErrorPage } from '@/components/tungsten/error';
 import { CheckboxField } from '@/components/tungsten/fields/checkbox';
 import { CheckboxListField } from '@/components/tungsten/fields/checkbox-list';
 import { ColorPickerField } from '@/components/tungsten/fields/color-picker';
@@ -16,6 +17,7 @@ import { TextareaField } from '@/components/tungsten/fields/textarea';
 import { ToggleField } from '@/components/tungsten/fields/toggle';
 import { ToggleButtonsField } from '@/components/tungsten/fields/toggle-buttons';
 import { SchemaForm } from '@/components/tungsten/form';
+import { LinkNode } from '@/components/tungsten/link';
 import { FieldsetLayout } from '@/components/tungsten/layouts/fieldset';
 import { GridLayout } from '@/components/tungsten/layouts/grid';
 import { GroupLayout } from '@/components/tungsten/layouts/group';
@@ -29,6 +31,8 @@ import { DataTable } from '@/components/tungsten/table/table';
 /** renderers maps each node type the server sends to the component that draws it. */
 export const renderers: Record<string, AnyComponent> = {
   form: SchemaForm,
+  link: LinkNode,
+  error: ErrorPage,
   table: DataTable,
   'layout.section': Section,
   'layout.grid': GridLayout,

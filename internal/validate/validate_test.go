@@ -5,11 +5,13 @@ import (
 	"errors"
 	"slices"
 	"testing"
+	"testing/fstest"
 
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 
 	"github.com/florinp/tungsten/internal/validate"
+	"github.com/florinp/tungsten/lang"
 )
 
 func TestAMissingRequiredFieldIsReportedUnderItsPathWithItsLabel(t *testing.T) {
@@ -127,7 +129,7 @@ func TestRequiredMarksTheFieldRequired(t *testing.T) {
 
 func TestMessagesReplaceARulesDefaultMessage(t *testing.T) {
 	errs := mustValidate(t, []validate.Field{
-		{Path: "title", Label: "Title", Required: true, Messages: map[string]string{"required": "Give :attribute a name."}},
+		{Path: "title", Label: "Title", Required: true, Messages: map[string]lang.Text{"required": "Give :attribute a name."}},
 	}, map[string]any{})
 
 	assertMessages(t, errs, "title", "Give Title a name.")
@@ -183,6 +185,34 @@ func TestARulesOtherErrorIsReturned(t *testing.T) {
 	if !errors.Is(err, broken) {
 		t.Fatalf("Validate returned %v, want the rule's error", err)
 	}
+}
+
+func TestMessagesAndLabelsAreTranslated(t *testing.T) {
+	catalogue, err := lang.NewCatalogue(fstest.MapFS{
+		"de.json": {Data: []byte(`{
+			"posts.title": "Titel",
+			"posts.title.missing": "Gib :attribute an.",
+			"validation.required": "Das Feld :attribute ist erforderlich.",
+			"validation.max.string": ":Attribute darf höchstens :max Zeichen haben."
+		}`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := lang.WithLocale(context.Background(), catalogue, "de")
+
+	errs, err := validate.Validate(ctx, []validate.Field{
+		{Path: "title", Label: lang.Key("posts.title"), Required: true},
+		{Path: "summary", Label: lang.Key("posts.title"), Rules: []validation.Rule{rule.Max(3)}},
+		{Path: "subtitle", Label: lang.Key("posts.title"), Required: true, Messages: map[string]lang.Text{"required": lang.Key("posts.title.missing")}},
+	}, map[string]any{"summary": "far too long"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	assertMessages(t, errs, "title", "Das Feld Titel ist erforderlich.")
+	assertMessages(t, errs, "summary", "Titel darf höchstens 3 Zeichen haben.")
+	assertMessages(t, errs, "subtitle", "Gib Titel an.")
 }
 
 type failing struct{ err error }

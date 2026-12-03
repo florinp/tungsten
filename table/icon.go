@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
 )
@@ -83,20 +84,25 @@ func (c *IconColumn[T]) Node(parent string) wire.Node {
 
 // Cell formats rec for the column. Its text names the value for screen
 // readers.
-func (c *IconColumn[T]) Cell(_ context.Context, rec T, raw map[string]any) wire.Cell {
+func (c *IconColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wire.Cell {
 	value := c.c.value(raw)
-	cell := wire.Cell{Text: text(value)}
+	cell := wire.Cell{Text: text(ctx, value)}
+	// Icons and Colors are keyed by the value's English text, whatever the
+	// locale, so a map with "Yes" works in every language.
+	key := text(context.Background(), value)
 	if c.boolean {
 		if truthy(value) {
-			cell = wire.Cell{Text: "Yes", Icon: string(icon.CircleCheck), Color: string(theme.Success)}
+			cell = wire.Cell{Text: lang.T(ctx, "tables.yes"), Icon: string(icon.CircleCheck), Color: string(theme.Success)}
+			key = lang.T(context.Background(), "tables.yes")
 		} else {
-			cell = wire.Cell{Text: "No", Icon: string(icon.CircleX), Color: string(theme.Danger)}
+			cell = wire.Cell{Text: lang.T(ctx, "tables.no"), Icon: string(icon.CircleX), Color: string(theme.Danger)}
+			key = lang.T(context.Background(), "tables.no")
 		}
 	}
-	if i, ok := c.icons[cell.Text]; ok {
+	if i, ok := c.icons[key]; ok {
 		cell.Icon = string(i)
 	}
-	if color, ok := c.colors[cell.Text]; ok {
+	if color, ok := c.colors[key]; ok {
 		cell.Color = string(color)
 	}
 	if c.iconFn != nil {

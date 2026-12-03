@@ -81,3 +81,7 @@ func TestPostsAdmin(t *testing.T) {
 - Admin features are testable in Go at handler speed, with no browser.
 - **Cost:** `tungstentest` must track protocol changes. It lives in the same module and version, which bounds the drift.
 - **Limit:** pure client behaviour, such as focus, modal stacking and custom React components, is not covered. Developers who need it use Playwright against the sample-app pattern.
+
+## Milestone 5 result (2026-12-03): auth and shell helpers
+
+`PanelTester` gained `LoginPage`, `Login(identifier, password)`, `Logout`, `PasswordRequest`, `PasswordReset(token, email)`, `PasswordResetLink(link)`, `Profile`, `WithLocale`, `SwitchLocale`, `Visit`, `Shared`, `Badges`, `AssertNavigationHas`, `AssertNavigationMissing` and `AssertNavigationGroup`. The auth pages are schema forms, so they reuse `FormTester`; it now tolerates landing on a page without a form after a submit, and `FormTester.Errors()` exposes the field errors. `AssertRedirectedTo` accepts an absolute `Location`, which intended redirects use.

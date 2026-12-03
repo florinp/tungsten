@@ -10,13 +10,16 @@ import (
 	"strings"
 	"unicode"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/model"
 
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/data"
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/table"
+	"github.com/florinp/tungsten/theme"
 )
 
 // Definition is what a developer writes for a resource: its form and table.
@@ -89,9 +92,9 @@ type Config struct {
 	// kebab-case plural of the type name.
 	Slug string
 	// Label is the singular name, such as "Post".
-	Label string
+	Label lang.Text
 	// PluralLabel is the plural name, such as "Posts".
-	PluralLabel string
+	PluralLabel lang.Text
 	// RecordTitle is the state key whose value titles a record, such as
 	// "title". The default titles records by key, as "#42".
 	RecordTitle string
@@ -104,12 +107,12 @@ type Config struct {
 // Nav places the resource in the panel's navigation.
 type Nav struct {
 	// Group is the label of the navigation group; empty means ungrouped.
-	Group string
+	Group lang.Text
 	Icon  icon.Icon
 	// Sort orders items within their group, lowest first.
 	Sort int
 	// Label overrides the item's label, which defaults to PluralLabel.
-	Label string
+	Label lang.Text
 	// Hidden leaves the resource out of the navigation.
 	Hidden bool
 }
@@ -133,8 +136,8 @@ func New[T any](def Definition[T]) *Resource[T] {
 		def: def,
 		config: Config{
 			Slug:        strings.ToLower(strings.Join(append(words[:len(words)-1:len(words)-1], plural(words[len(words)-1])), "-")),
-			Label:       label,
-			PluralLabel: plural(label),
+			Label:       lang.Text(label),
+			PluralLabel: lang.Text(plural(label)),
 		},
 	}
 	if c, ok := def.(Configurer); ok {
@@ -239,19 +242,69 @@ func (r *Resource[T]) headerActions(kind PageKind) []action.Any {
 	case ListPage:
 		return []action.Any{f.CreateAction()}
 	case EditPage:
-		return []action.Any{f.DeleteAction().ModalHeading("Delete " + lowerFirst(r.config.Label))}
+		return []action.Any{f.DeleteAction()}
 	}
 
 	return nil
 }
 
-// can asks the definition's Authorizer, if any, whether the user may do a.
+// can asks the panel's Before hook, then the definition's Authorizer, if
+// any, whether the user may do a. It is the one place resources authorize.
 func (r *Resource[T]) can(c Context, a Ability, rec *T) error {
+	if r.host != nil {
+		if allow, decided := r.host.Before(c, a); decided {
+			if allow {
+				return nil
+			}
+			return auth.Deny("")
+		}
+	}
 	if authorizer, ok := r.def.(Authorizer[T]); ok {
 		return authorizer.Can(c, a, rec)
 	}
 
 	return nil
+}
+
+// Authorizes reports whether the definition has a Can method.
+func (r *Resource[T]) Authorizes() bool {
+	_, ok := r.def.(Authorizer[T])
+
+	return ok
+}
+
+// NavigationBadge returns the resource's navigation badge, if its
+// definition has one.
+func (r *Resource[T]) NavigationBadge(ctx context.Context) (Badge, bool, error) {
+	b, ok := r.def.(WithNavigationBadge)
+	if !ok {
+		return Badge{}, false, nil
+	}
+	badge, err := b.NavigationBadge(ctx)
+
+	return badge, ok, err
+}
+
+// HasNavigationBadge reports whether the definition has a navigation badge.
+func (r *Resource[T]) HasNavigationBadge() bool {
+	_, ok := r.def.(WithNavigationBadge)
+
+	return ok
+}
+
+// WithNavigationBadge is implemented by definitions that show a badge
+// beside their navigation item, such as a count of new records. The badge
+// loads after the page, so a slow count does not hold it up. An empty
+// Text hides the badge.
+type WithNavigationBadge interface {
+	NavigationBadge(ctx context.Context) (Badge, error)
+}
+
+// Badge is a navigation badge.
+type Badge struct {
+	Text    string
+	Color   theme.Color
+	Tooltip string
 }
 
 func splitWords(name string) []string {

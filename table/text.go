@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/date"
 
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
 )
@@ -134,7 +135,7 @@ func (c *TextColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wir
 	case c.layout != "":
 		cell = c.timeCell(ctx, value)
 	default:
-		cell.Text = text(value)
+		cell.Text = text(ctx, value)
 	}
 	if c.limit > 0 && utf8.RuneCountInString(cell.Text) > c.limit {
 		cell.Tooltip = cell.Text
@@ -156,11 +157,11 @@ func (c *TextColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wir
 func (c *TextColumn[T]) timeCell(ctx context.Context, value any) wire.Cell {
 	at, ok := parseTime(value)
 	if !ok {
-		return wire.Cell{Text: text(value)}
+		return wire.Cell{Text: text(ctx, value)}
 	}
 	formatted := at.UTC().Format(c.layout)
 	if c.since {
-		return wire.Cell{Text: since(at, date.Now(ctx)), Tooltip: formatted}
+		return wire.Cell{Text: since(ctx, at, date.Now(ctx)), Tooltip: formatted}
 	}
 
 	return wire.Cell{Text: formatted}
@@ -183,8 +184,8 @@ func parseTime(value any) (time.Time, bool) {
 }
 
 // since describes how long before now at is, such as "3 days ago", or how
-// long after, such as "in 2 hours".
-func since(at, now time.Time) string {
+// long after, such as "in 2 hours", in the locale of ctx.
+func since(ctx context.Context, at, now time.Time) string {
 	d := now.Sub(at)
 	future := d < 0
 	if future {
@@ -194,29 +195,27 @@ func since(at, now time.Time) string {
 	var unit string
 	switch {
 	case d < time.Minute:
-		return "just now"
+		return lang.T(ctx, "tables.since.now")
 	case d < time.Hour:
-		n, unit = int(d/time.Minute), "minute"
+		n, unit = int(d/time.Minute), "minutes"
 	case d < 24*time.Hour:
-		n, unit = int(d/time.Hour), "hour"
+		n, unit = int(d/time.Hour), "hours"
 	case d < 30*24*time.Hour:
-		n, unit = int(d/(24*time.Hour)), "day"
+		n, unit = int(d/(24*time.Hour)), "days"
 	case d < 365*24*time.Hour:
-		n, unit = int(d/(30*24*time.Hour)), "month"
+		n, unit = int(d/(30*24*time.Hour)), "months"
 	default:
-		n, unit = int(d/(365*24*time.Hour)), "year"
+		n, unit = int(d/(365*24*time.Hour)), "years"
 	}
-	if n != 1 {
-		unit += "s"
-	}
+	span := lang.Choice(ctx, "tables.since."+unit, n)
 	if future {
-		return fmt.Sprintf("in %d %s", n, unit)
+		return lang.T(ctx, "tables.since.future", lang.Args{"time": span})
 	}
 
-	return fmt.Sprintf("%d %s ago", n, unit)
+	return lang.T(ctx, "tables.since.past", lang.Args{"time": span})
 }
 
-func text(value any) string {
+func text(ctx context.Context, value any) string {
 	switch v := value.(type) {
 	case nil:
 		return ""
@@ -224,15 +223,15 @@ func text(value any) string {
 		return v
 	case bool:
 		if v {
-			return "Yes"
+			return lang.T(ctx, "tables.yes")
 		}
-		return "No"
+		return lang.T(ctx, "tables.no")
 	case float64:
 		return strconv.FormatFloat(v, 'f', -1, 64)
 	case []any:
 		parts := make([]string, len(v))
 		for i, item := range v {
-			parts[i] = text(item)
+			parts[i] = text(ctx, item)
 		}
 		return strings.Join(parts, ", ")
 	}

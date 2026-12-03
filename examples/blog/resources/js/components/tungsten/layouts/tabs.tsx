@@ -1,4 +1,4 @@
-import { RenderNode, RenderNodes, useCondition, useErrorCount, type Node, type TabProps, type TabsProps } from '@tungsten-admin/core';
+import { RenderNode, RenderNodes, useCondition, useErrorCount, useT, type Node, type TabProps, type TabsProps } from '@tungsten-admin/core';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
@@ -10,6 +10,7 @@ function Trigger({ tab }: { tab: Node }) {
   const props = tab.props as TabProps;
   const visible = useCondition(tab.visible, true);
   const errors = useErrorCount(tab);
+  const t = useT();
   if (tab.hidden || !visible) return null;
 
   return (
@@ -17,7 +18,7 @@ function Trigger({ tab }: { tab: Node }) {
       <Icon name={props.icon} />
       {props.label}
       {errors > 0 ? (
-        <Badge variant="destructive" aria-label={`${errors} errors`}>
+        <Badge variant="destructive" aria-label={t.choice('forms.tabs.errors', errors)}>
           {errors}
         </Badge>
       ) : (

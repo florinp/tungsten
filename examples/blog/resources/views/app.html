@@ -9,6 +9,25 @@
         {{viteReactRefresh}}
         {{vite "resources/js/app.tsx" (print "resources/js/pages/" .Component ".tsx")}}
         {{.Head}}
+        <script>
+        (function () {
+            var d = document.documentElement;
+            function meta(name) {
+                var el = document.querySelector('meta[name="' + name + '"]');
+                return el && el.content;
+            }
+            var policy = meta('tungsten-dark-mode');
+            if (!policy) return;
+            if (meta('tungsten-dir')) d.dir = meta('tungsten-dir');
+            if (meta('tungsten-locale')) d.lang = meta('tungsten-locale');
+            var mode = policy === 'off' ? 'light' : policy;
+            if (policy !== 'off') {
+                try { mode = localStorage.getItem('tungsten.appearance') || mode; } catch (e) {}
+            }
+            var dark = mode === 'dark' || (mode === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+            d.classList.toggle('dark', dark);
+        })();
+        </script>
     </head>
     <body class="antialiased">
         {{.Body}}

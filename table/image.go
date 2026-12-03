@@ -60,12 +60,12 @@ func (c *ImageColumn[T]) Node(parent string) wire.Node {
 }
 
 // Cell formats rec for the column. Its text is the image's alternative.
-func (c *ImageColumn[T]) Cell(_ context.Context, rec T, raw map[string]any) wire.Cell {
+func (c *ImageColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wire.Cell {
 	var cell wire.Cell
 	if c.image != nil {
 		cell.Image = c.image(rec)
 	} else {
-		cell.Image = text(c.c.value(raw))
+		cell.Image = text(ctx, c.c.value(raw))
 	}
 	if c.alt != nil {
 		cell.Text = c.alt(rec)

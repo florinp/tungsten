@@ -1,4 +1,4 @@
-import { applyMask, useFieldProps, type Node, type TextInputProps } from '@tungsten-admin/core';
+import { applyMask, useFieldProps, useT, type Node, type TextInputProps } from '@tungsten-admin/core';
 import { EyeIcon, EyeOffIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
@@ -10,6 +10,7 @@ export function TextInputField({ node }: { node: Node }) {
   const field = useFieldProps<TextInputProps, string | number | null>(node);
   const props = field.node.props;
   const [revealed, setRevealed] = useState(false);
+  const t = useT();
   const numeric = props.inputType === 'number';
 
   const input = {
@@ -52,7 +53,7 @@ export function TextInputField({ node }: { node: Node }) {
               {props.suffix && <InputGroupText>{props.suffix}</InputGroupText>}
               <Icon name={props.suffixIcon} />
               {props.revealable && (
-                <InputGroupButton size="icon-xs" aria-label={revealed ? 'Hide' : 'Show'} onClick={() => setRevealed(!revealed)}>
+                <InputGroupButton size="icon-xs" aria-label={t(revealed ? 'forms.password.hide' : 'forms.password.show')} onClick={() => setRevealed(!revealed)}>
                   {revealed ? <EyeOffIcon /> : <EyeIcon />}
                 </InputGroupButton>
               )}

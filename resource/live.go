@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/web"
 
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -23,7 +24,7 @@ func (r *Resource[T]) Eval(req *web.Request, ev wire.EvalRequest) *web.Response 
 		return web.Fail(err)
 	}
 
-	return web.JSON(result)
+	return web.JSON(lang.Localize(req, result))
 }
 
 // ValidateStep validates the fields of one wizard step with the browser's

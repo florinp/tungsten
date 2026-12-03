@@ -2,9 +2,8 @@ package action
 
 import (
 	"fmt"
-	"unicode"
-	"unicode/utf8"
 
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
@@ -79,7 +78,7 @@ func (a *Action) Node(c Context, id string, env PageEnv) (wire.Node, bool) {
 		props := node.Props.(wire.ActionProps)
 		props.URL = a.link(env)
 		if a.builtin == create && a.label == "" {
-			props.Label = "New " + lowerFirst(env.Label())
+			props.Label = string(lang.Key("actions.create.label", lang.Args{"label": lang.Lower(env.Label())}))
 		}
 		node.Props = props
 		return node, true
@@ -87,14 +86,15 @@ func (a *Action) Node(c Context, id string, env PageEnv) (wire.Node, bool) {
 	node := a.node(id, "run", a.opensModal(env))
 	if a.builtin == create {
 		props := node.Props.(wire.ActionProps)
+		label := lang.Args{"label": lang.Lower(env.Label())}
 		if a.label == "" {
-			props.Label = "New " + lowerFirst(env.Label())
+			props.Label = string(lang.Key("actions.create.label", label))
 		}
 		if a.modalHeading == "" {
-			props.Modal.Heading = "Create " + lowerFirst(env.Label())
+			props.Modal.Heading = string(lang.Key("actions.create.heading", label))
 		}
 		if a.modalSubmitLabel == "" {
-			props.Modal.SubmitLabel = "Create"
+			props.Modal.SubmitLabel = string(lang.Key("actions.create.submit"))
 		}
 		node.Props = props
 	}
@@ -136,14 +136,14 @@ func (a *Action) Run(c Context, env PageEnv) (notify.Notification, error) {
 		return notify.Notification{}, ErrNotRunnable
 	}
 
-	fallback := notify.Success("Done")
+	fallback := notify.Success(lang.Key("notifications.done"))
 	var err error
 	switch {
 	case a.handle != nil:
 		err = a.handle(c)
 	case a.builtin == create:
 		err = env.Create(c, c.Data)
-		fallback = notify.Success("Created")
+		fallback = notify.Success(lang.Key("notifications.created"))
 	}
 	if err != nil {
 		return notify.Notification{}, err
@@ -190,13 +190,4 @@ func (a *Action) allowed(c Context, env PageEnv) error {
 	}
 
 	return nil
-}
-
-func lowerFirst(s string) string {
-	if s == "" {
-		return s
-	}
-	r, size := utf8.DecodeRuneInString(s)
-
-	return string(unicode.ToLower(r)) + s[size:]
 }

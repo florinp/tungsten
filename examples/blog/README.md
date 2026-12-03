@@ -27,4 +27,6 @@ laravel migrate:fresh --seed                          # test@example.com / passw
 laravel serve
 ```
 
+The admin panel is at `/admin` (its own login, password reset, English and German) and the writers' panel at `/app` (the app's `/login`).
+
 `go test ./...` runs the panel's tests (`tests/feature/admin_test.go`).

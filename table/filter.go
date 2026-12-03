@@ -13,6 +13,7 @@ import (
 
 	"github.com/florinp/tungsten/data"
 	"github.com/florinp/tungsten/form"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -27,29 +28,34 @@ type Filter[T any] interface {
 	Name() string
 	node(c schema.Context, parent string) (wire.Node, error)
 	// decode reads the filter's state from the query string, and reports
-	// false for an inactive filter.
+	// false for an inactive filter. It fails with errBadFilter.
 	decode(raw any) (any, bool, error)
 	apply(q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T]
-	indicators(state any) []wire.FilterIndicator
+	indicators(ctx context.Context, state any) []wire.FilterIndicator
 	check(fields *data.FieldMap) error
 }
 
 type filterCommon struct {
 	name  string
-	label string
+	label lang.Text
 	live  bool
 }
 
 func (f *filterCommon) props() wire.FilterProps {
-	return wire.FilterProps{Name: f.name, Label: f.labelText(), Live: f.live}
+	return wire.FilterProps{Name: f.name, Label: string(f.labelText()), Live: f.live}
 }
 
-func (f *filterCommon) labelText() string {
+func (f *filterCommon) labelText() lang.Text {
 	if f.label != "" {
 		return f.label
 	}
 
-	return schema.Headline(f.name)
+	return lang.Text(schema.Headline(f.name))
+}
+
+// indicator returns a chip's label, such as "Status: Draft".
+func (f *filterCommon) indicator(ctx context.Context, value string) string {
+	return lang.T(ctx, "tables.filters.indicator", lang.Args{"label": f.labelText(), "value": value})
 }
 
 // checkColumn reports a filter on a column that is not a field of T.
@@ -67,9 +73,9 @@ func (f *filterCommon) column(fields *data.FieldMap) string {
 	return field.Column
 }
 
-func badFilter(name string) error {
-	return &ErrBadQuery{Message: fmt.Sprintf("The filter %q has an invalid value.", name)}
-}
+// errBadFilter is a filter state that can't be decoded; Parse reports it
+// as an *ErrBadQuery naming the filter.
+var errBadFilter = errors.New("table: invalid filter state")
 
 // SelectFilter returns a filter that keeps the records whose field column
 // holds the chosen option.
@@ -83,14 +89,14 @@ type SelectFilter[T any] struct {
 	filterCommon
 	options     []form.Option
 	multiple    bool
-	placeholder string
+	placeholder lang.Text
 }
 
 // Name returns the filter's name, which is its column.
 func (f *SelectFilter[T]) Name() string { return f.name }
 
 // Label sets the filter's label. The default is the column in words.
-func (f *SelectFilter[T]) Label(label string) *SelectFilter[T] {
+func (f *SelectFilter[T]) Label(label lang.Text) *SelectFilter[T] {
 	f.label = label
 
 	return f
@@ -112,7 +118,7 @@ func (f *SelectFilter[T]) Multiple() *SelectFilter[T] {
 }
 
 // Placeholder sets the text shown when nothing is chosen.
-func (f *SelectFilter[T]) Placeholder(text string) *SelectFilter[T] {
+func (f *SelectFilter[T]) Placeholder(text lang.Text) *SelectFilter[T] {
 	f.placeholder = text
 
 	return f
@@ -128,7 +134,7 @@ func (f *SelectFilter[T]) Live() *SelectFilter[T] {
 func (f *SelectFilter[T]) node(_ schema.Context, parent string) (wire.Node, error) {
 	options := make([]wire.Option, len(f.options))
 	for i, o := range f.options {
-		options[i] = wire.Option{Value: o.Value, Label: o.Label, Description: o.Description, Icon: string(o.Icon), Color: string(o.Color), Disabled: o.Disabled}
+		options[i] = wire.Option{Value: o.Value, Label: string(o.Label), Description: string(o.Description), Icon: string(o.Icon), Color: string(o.Color), Disabled: o.Disabled}
 	}
 
 	return wire.Node{
@@ -138,7 +144,7 @@ func (f *SelectFilter[T]) node(_ schema.Context, parent string) (wire.Node, erro
 			FilterProps: f.props(),
 			Options:     options,
 			Multiple:    f.multiple,
-			Placeholder: cmp.Or(f.placeholder, "All"),
+			Placeholder: string(cmp.Or(f.placeholder, lang.Key("tables.filters.all"))),
 		},
 	}, nil
 }
@@ -146,12 +152,12 @@ func (f *SelectFilter[T]) node(_ schema.Context, parent string) (wire.Node, erro
 func (f *SelectFilter[T]) decode(raw any) (any, bool, error) {
 	values, ok := stringList(raw)
 	if !ok || !f.multiple && len(values) > 1 {
-		return nil, false, badFilter(f.name)
+		return nil, false, errBadFilter
 	}
 	values = slices.DeleteFunc(values, func(v string) bool { return v == "" })
 	for _, v := range values {
 		if !slices.ContainsFunc(f.options, func(o form.Option) bool { return o.Value == v }) {
-			return nil, false, badFilter(f.name)
+			return nil, false, errBadFilter
 		}
 	}
 	switch {
@@ -172,17 +178,17 @@ func (f *SelectFilter[T]) apply(q *model.Builder[T], state any, fields *data.Fie
 	return q.WhereEq(f.column(fields), state)
 }
 
-func (f *SelectFilter[T]) indicators(state any) []wire.FilterIndicator {
+func (f *SelectFilter[T]) indicators(ctx context.Context, state any) []wire.FilterIndicator {
 	values, _ := stringList(state)
 	labels := make([]string, len(values))
 	for i, v := range values {
 		labels[i] = v
 		if j := slices.IndexFunc(f.options, func(o form.Option) bool { return o.Value == v }); j >= 0 {
-			labels[i] = f.options[j].Label
+			labels[i] = f.options[j].Label.Resolve(ctx)
 		}
 	}
 
-	return []wire.FilterIndicator{{Filter: f.name, Label: f.labelText() + ": " + strings.Join(labels, ", ")}}
+	return []wire.FilterIndicator{{Filter: f.name, Label: f.indicator(ctx, strings.Join(labels, ", "))}}
 }
 
 func (f *SelectFilter[T]) check(fields *data.FieldMap) error { return f.checkColumn(fields) }
@@ -190,15 +196,20 @@ func (f *SelectFilter[T]) check(fields *data.FieldMap) error { return f.checkCol
 // TernaryFilter returns a filter with three choices: all records, those
 // whose boolean field column is true, and those where it is false.
 func (t *Table[T]) TernaryFilter(column string) *TernaryFilter[T] {
-	return &TernaryFilter[T]{filterCommon: filterCommon{name: column}, trueLabel: "Yes", falseLabel: "No", placeholder: "All"}
+	return &TernaryFilter[T]{
+		filterCommon: filterCommon{name: column},
+		trueLabel:    lang.Key("tables.yes"),
+		falseLabel:   lang.Key("tables.no"),
+		placeholder:  lang.Key("tables.filters.all"),
+	}
 }
 
 // TernaryFilter keeps the records whose column is true, or false, or all.
 type TernaryFilter[T any] struct {
 	filterCommon
-	trueLabel   string
-	falseLabel  string
-	placeholder string
+	trueLabel   lang.Text
+	falseLabel  lang.Text
+	placeholder lang.Text
 	nullable    bool
 }
 
@@ -206,28 +217,28 @@ type TernaryFilter[T any] struct {
 func (f *TernaryFilter[T]) Name() string { return f.name }
 
 // Label sets the filter's label. The default is the column in words.
-func (f *TernaryFilter[T]) Label(label string) *TernaryFilter[T] {
+func (f *TernaryFilter[T]) Label(label lang.Text) *TernaryFilter[T] {
 	f.label = label
 
 	return f
 }
 
 // TrueLabel sets the label of the choice that keeps true records.
-func (f *TernaryFilter[T]) TrueLabel(label string) *TernaryFilter[T] {
+func (f *TernaryFilter[T]) TrueLabel(label lang.Text) *TernaryFilter[T] {
 	f.trueLabel = label
 
 	return f
 }
 
 // FalseLabel sets the label of the choice that keeps false records.
-func (f *TernaryFilter[T]) FalseLabel(label string) *TernaryFilter[T] {
+func (f *TernaryFilter[T]) FalseLabel(label lang.Text) *TernaryFilter[T] {
 	f.falseLabel = label
 
 	return f
 }
 
 // Placeholder sets the label of the choice that keeps every record.
-func (f *TernaryFilter[T]) Placeholder(label string) *TernaryFilter[T] {
+func (f *TernaryFilter[T]) Placeholder(label lang.Text) *TernaryFilter[T] {
 	f.placeholder = label
 
 	return f
@@ -254,9 +265,9 @@ func (f *TernaryFilter[T]) node(_ schema.Context, parent string) (wire.Node, err
 		Type: "filter.ternary",
 		Props: wire.TernaryFilterProps{
 			FilterProps: f.props(),
-			Placeholder: f.placeholder,
-			TrueLabel:   f.trueLabel,
-			FalseLabel:  f.falseLabel,
+			Placeholder: string(f.placeholder),
+			TrueLabel:   string(f.trueLabel),
+			FalseLabel:  string(f.falseLabel),
 		},
 	}, nil
 }
@@ -264,7 +275,7 @@ func (f *TernaryFilter[T]) node(_ schema.Context, parent string) (wire.Node, err
 func (f *TernaryFilter[T]) decode(raw any) (any, bool, error) {
 	s, ok := raw.(string)
 	if !ok {
-		return nil, false, badFilter(f.name)
+		return nil, false, errBadFilter
 	}
 	switch s {
 	case "":
@@ -275,7 +286,7 @@ func (f *TernaryFilter[T]) decode(raw any) (any, bool, error) {
 		return "0", true, nil
 	}
 
-	return nil, false, badFilter(f.name)
+	return nil, false, errBadFilter
 }
 
 func (f *TernaryFilter[T]) apply(q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T] {
@@ -291,13 +302,13 @@ func (f *TernaryFilter[T]) apply(q *model.Builder[T], state any, fields *data.Fi
 	return q.WhereEq(column, on)
 }
 
-func (f *TernaryFilter[T]) indicators(state any) []wire.FilterIndicator {
+func (f *TernaryFilter[T]) indicators(ctx context.Context, state any) []wire.FilterIndicator {
 	label := f.falseLabel
 	if state == "1" {
 		label = f.trueLabel
 	}
 
-	return []wire.FilterIndicator{{Filter: f.name, Label: f.labelText() + ": " + label}}
+	return []wire.FilterIndicator{{Filter: f.name, Label: f.indicator(ctx, label.Resolve(ctx))}}
 }
 
 func (f *TernaryFilter[T]) check(fields *data.FieldMap) error { return f.checkColumn(fields) }
@@ -319,7 +330,7 @@ type DateRangeFilter[T any] struct {
 func (f *DateRangeFilter[T]) Name() string { return f.name }
 
 // Label sets the filter's label. The default is the column in words.
-func (f *DateRangeFilter[T]) Label(label string) *DateRangeFilter[T] {
+func (f *DateRangeFilter[T]) Label(label lang.Text) *DateRangeFilter[T] {
 	f.label = label
 
 	return f
@@ -343,19 +354,19 @@ func (f *DateRangeFilter[T]) node(_ schema.Context, parent string) (wire.Node, e
 func (f *DateRangeFilter[T]) decode(raw any) (any, bool, error) {
 	m, ok := raw.(map[string]any)
 	if !ok {
-		return nil, false, badFilter(f.name)
+		return nil, false, errBadFilter
 	}
 	state := map[string]any{}
 	for key, value := range m {
 		s, ok := value.(string)
 		if !ok || key != "from" && key != "until" {
-			return nil, false, badFilter(f.name)
+			return nil, false, errBadFilter
 		}
 		if s == "" {
 			continue
 		}
 		if _, err := time.Parse(time.DateOnly, s); err != nil {
-			return nil, false, badFilter(f.name)
+			return nil, false, errBadFilter
 		}
 		state[key] = s
 	}
@@ -375,13 +386,14 @@ func (f *DateRangeFilter[T]) apply(q *model.Builder[T], state any, fields *data.
 	return q
 }
 
-func (f *DateRangeFilter[T]) indicators(state any) []wire.FilterIndicator {
+func (f *DateRangeFilter[T]) indicators(ctx context.Context, state any) []wire.FilterIndicator {
 	m := state.(map[string]any)
 	var out []wire.FilterIndicator
 	for _, key := range []string{"from", "until"} {
 		if s, ok := m[key].(string); ok {
 			at, _ := time.Parse(time.DateOnly, s)
-			out = append(out, wire.FilterIndicator{Filter: f.name, Field: key, Label: f.labelText() + " " + key + " " + at.Format(dayLayout)})
+			label := lang.T(ctx, "tables.filters.indicator."+key, lang.Args{"label": f.labelText(), "date": at.Format(dayLayout)})
+			out = append(out, wire.FilterIndicator{Filter: f.name, Field: key, Label: label})
 		}
 	}
 
@@ -409,7 +421,7 @@ type CustomFilter[T any] struct {
 func (f *CustomFilter[T]) Name() string { return f.name }
 
 // Label sets the filter's label. The default is the name in words.
-func (f *CustomFilter[T]) Label(label string) *CustomFilter[T] {
+func (f *CustomFilter[T]) Label(label lang.Text) *CustomFilter[T] {
 	f.label = label
 
 	return f
@@ -468,8 +480,8 @@ func (f *CustomFilter[T]) node(c schema.Context, parent string) (wire.Node, erro
 }
 
 // fields returns the filter's fields by name, with their labels.
-func (f *CustomFilter[T]) fields() map[string]string {
-	fields := map[string]string{}
+func (f *CustomFilter[T]) fields() map[string]lang.Text {
+	fields := map[string]lang.Text{}
 	for _, field := range schema.New(f.name).Components(f.components...).Fields() {
 		info := field.FieldInfo(schema.Context{Context: context.Background()})
 		fields[info.Name] = info.Label
@@ -481,13 +493,13 @@ func (f *CustomFilter[T]) fields() map[string]string {
 func (f *CustomFilter[T]) decode(raw any) (any, bool, error) {
 	m, ok := raw.(map[string]any)
 	if !ok {
-		return nil, false, badFilter(f.name)
+		return nil, false, errBadFilter
 	}
 	fields := f.fields()
 	state := schema.State{}
 	for key, value := range m {
 		if _, ok := fields[key]; !ok {
-			return nil, false, badFilter(f.name)
+			return nil, false, errBadFilter
 		}
 		if s, ok := value.(string); ok && s == "" {
 			continue
@@ -506,7 +518,7 @@ func (f *CustomFilter[T]) apply(q *model.Builder[T], state any, _ *data.FieldMap
 	return f.query(q, state.(schema.State))
 }
 
-func (f *CustomFilter[T]) indicators(state any) []wire.FilterIndicator {
+func (f *CustomFilter[T]) indicators(ctx context.Context, state any) []wire.FilterIndicator {
 	s := state.(schema.State)
 	if f.indicate != nil {
 		var out []wire.FilterIndicator
@@ -521,7 +533,8 @@ func (f *CustomFilter[T]) indicators(state any) []wire.FilterIndicator {
 	for _, field := range schema.New(f.name).Components(f.components...).Fields() {
 		name := field.FieldInfo(schema.Context{Context: context.Background()}).Name
 		if value, ok := s[name]; ok {
-			out = append(out, wire.FilterIndicator{Filter: f.name, Field: name, Label: cmp.Or(fields[name], schema.Headline(name)) + ": " + indicatorText(value)})
+			label := lang.T(ctx, "tables.filters.indicator", lang.Args{"label": cmp.Or(fields[name], lang.Text(schema.Headline(name))), "value": indicatorText(ctx, value)})
+			out = append(out, wire.FilterIndicator{Filter: f.name, Field: name, Label: label})
 		}
 	}
 
@@ -529,14 +542,14 @@ func (f *CustomFilter[T]) indicators(state any) []wire.FilterIndicator {
 }
 
 // indicatorText shows a date picker's value as the date range filter does.
-func indicatorText(value any) string {
+func indicatorText(ctx context.Context, value any) string {
 	if s, ok := value.(string); ok {
 		if day, err := time.Parse(time.DateOnly, s); err == nil {
 			return day.Format(dayLayout)
 		}
 	}
 
-	return text(value)
+	return text(ctx, value)
 }
 
 func (f *CustomFilter[T]) check(*data.FieldMap) error {

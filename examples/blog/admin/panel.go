@@ -6,24 +6,53 @@ import (
 
 	"go.laravel.com/auth"
 
+	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/panel"
 	"github.com/florinp/tungsten/resource"
+	"github.com/florinp/tungsten/theme"
+	"github.com/florinp/tungsten/theme/palette"
 
+	applang "app/lang"
 	"app/models"
 )
 
-// Panel is the admin panel at /admin. Only admins may use it; guests sign
-// in through the app's own login page.
+// Panel is the admin panel at /admin. It has its own login page with
+// password reset, and only admins may use it.
+//
+// The blog has one user type, so the is_admin column tells admins from
+// writers: the Access gate reads it here, and the writers' panel at /app
+// lets every user in (R9).
 func Panel() *panel.Panel[models.User] {
 	return panel.New[models.User]("admin").
-		Brand("Blog").
-		UseAppLogin("login").
+		Brand("Blog Admin").
+		// The blog has no reset page of its own, so the panel registers
+		// the app's password.reset route.
+		RegisterGlobalResetRoute().
+		Profile().
 		Access(func(_ context.Context, u *models.User) error {
 			if !u.IsAdmin {
 				return auth.Deny("Only admins may use the admin panel.")
 			}
 			return nil
 		}).
+		Theme(theme.Theme{
+			Primary:  palette.Indigo,
+			Gray:     palette.Zinc,
+			DarkMode: theme.DarkModeSystem,
+		}).
+		Locales("en", "de").
+		Translations(applang.Files).
+		NavigationGroups(
+			panel.Group("Content").Icon(icon.Inbox),
+			panel.Group("Examples").Icon(icon.Settings).Collapsible(),
+		).
+		NavigationItems(
+			panel.Item(lang.Key("writer.nav.admin"), "/app").Icon(icon.Pencil).Sort(100),
+		).
+		UserMenu(
+			panel.MenuLink(lang.Key("writer.menu.site"), "/").Icon(icon.Globe).NewTab(),
+		).
 		Resources(
 			resource.New[models.Post](PostResource{}),
 			resource.New[models.Category](CategoryResource{}),

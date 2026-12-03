@@ -16,7 +16,7 @@ vi.mock('@inertiajs/react', () => ({
   usePage: () => ({
     props: {
       errors: inertia.errors,
-      tungsten: { panel: { id: 'admin', path: '/admin', brand: 'Admin' } },
+      tungsten: { panel: { id: 'admin', path: '/admin', brand: 'Admin' }, messages: { 'actions.unavailable': 'This action is unavailable.' } },
       page: { route: 'admin.posts.index', signature: 'sig', kind: 'resource.list', actions: [], body: [] },
     },
   }),

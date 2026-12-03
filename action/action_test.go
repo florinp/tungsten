@@ -8,6 +8,7 @@ import (
 
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/form"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
 )
@@ -22,7 +23,7 @@ func props(t *testing.T, node wire.Node) wire.ActionProps {
 		t.Fatalf("%s has props %T", node.ID, node.Props)
 	}
 
-	return p
+	return lang.Localize(context.Background(), p)
 }
 
 func TestAnActionWithASchemaOpensAModal(t *testing.T) {

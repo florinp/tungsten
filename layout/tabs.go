@@ -2,6 +2,7 @@ package layout
 
 import (
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -57,15 +58,15 @@ func (l *TabsLayout) Node(c schema.Context, at schema.Location) (wire.Node, erro
 // TabLayout is one tab of a TabsLayout.
 type TabLayout struct {
 	schema.ComponentBase[*TabLayout]
-	label      string
+	label      lang.Text
 	icon       icon.Icon
-	badge      string
+	badge      lang.Text
 	columns    schema.Grid
 	components []schema.Component
 }
 
 // Tab returns a tab labelled label.
-func Tab(label string) *TabLayout {
+func Tab(label lang.Text) *TabLayout {
 	l := &TabLayout{label: label, columns: columns(1)}
 	l.ComponentBase = schema.NewComponentBase(l)
 
@@ -80,7 +81,7 @@ func (l *TabLayout) Icon(i icon.Icon) *TabLayout {
 }
 
 // Badge shows short text after the label, such as a count.
-func (l *TabLayout) Badge(text string) *TabLayout {
+func (l *TabLayout) Badge(text lang.Text) *TabLayout {
 	l.badge = text
 
 	return l
@@ -104,7 +105,7 @@ func (l *TabLayout) Schema(components ...schema.Component) *TabLayout {
 func (l *TabLayout) Components() []schema.Component { return l.components }
 
 // ID returns the tab's node ID.
-func (l *TabLayout) ID(at schema.Location) string { return at.LayoutID("tab", l.label) }
+func (l *TabLayout) ID(at schema.Location) string { return at.LayoutID("tab", string(l.label)) }
 
 // Node renders the tab and its components.
 func (l *TabLayout) Node(c schema.Context, at schema.Location) (wire.Node, error) {
@@ -117,7 +118,7 @@ func (l *TabLayout) Node(c schema.Context, at schema.Location) (wire.Node, error
 	return wire.Node{
 		ID:       id,
 		Type:     "layout.tab",
-		Props:    wire.TabProps{Label: l.label, Icon: string(l.icon), Badge: l.badge, Columns: l.columns},
+		Props:    wire.TabProps{Label: string(l.label), Icon: string(l.icon), Badge: string(l.badge), Columns: l.columns},
 		Children: nodes,
 	}, nil
 }

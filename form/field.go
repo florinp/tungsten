@@ -14,6 +14,7 @@ import (
 	"go.laravel.com/validation"
 
 	"github.com/florinp/tungsten/cond"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -56,17 +57,17 @@ type FieldBase[S any] struct {
 	schema.ComponentBase[S]
 	self         S
 	name         string
-	label        string
+	label        lang.Text
 	hiddenLabel  bool
-	helperText   string
-	hint         string
+	helperText   lang.Text
+	hint         lang.Text
 	required     bool
 	requiredWhen *cond.Condition
 	readOnly     bool
 	autofocus    bool
 	defaultVal   any
 	rules        []validation.Rule
-	messages     map[string]string
+	messages     map[string]lang.Text
 	virtual      bool
 	unique       bool
 	live         *wire.Live
@@ -85,7 +86,7 @@ func (b *FieldBase[S]) ID(at schema.Location) string { return at.FieldID(b.name)
 
 // Label sets the field's label. The default is the name in words, such as
 // "Published at" for "published_at".
-func (b *FieldBase[S]) Label(label string) S {
+func (b *FieldBase[S]) Label(label lang.Text) S {
 	b.label = label
 
 	return b.self
@@ -100,14 +101,14 @@ func (b *FieldBase[S]) HiddenLabel() S {
 }
 
 // HelperText sets the text shown below the field.
-func (b *FieldBase[S]) HelperText(text string) S {
+func (b *FieldBase[S]) HelperText(text lang.Text) S {
 	b.helperText = text
 
 	return b.self
 }
 
 // Hint sets short text shown beside the label.
-func (b *FieldBase[S]) Hint(text string) S {
+func (b *FieldBase[S]) Hint(text lang.Text) S {
 	b.hint = text
 
 	return b.self
@@ -162,9 +163,9 @@ func (b *FieldBase[S]) Rules(rules ...validation.Rule) S {
 // ValidationMessage replaces the message of the rule named rule, such as
 // "required" or "max", for this field. Placeholders such as :attribute
 // still expand.
-func (b *FieldBase[S]) ValidationMessage(rule, message string) S {
+func (b *FieldBase[S]) ValidationMessage(rule string, message lang.Text) S {
 	if b.messages == nil {
-		b.messages = map[string]string{}
+		b.messages = map[string]lang.Text{}
 	}
 	b.messages[rule] = message
 
@@ -235,25 +236,25 @@ func (b *FieldBase[S]) FieldInfo(c schema.Context) schema.FieldInfo {
 	}
 }
 
-func (b *FieldBase[S]) labelText() string {
+func (b *FieldBase[S]) labelText() lang.Text {
 	if b.label != "" {
 		return b.label
 	}
 	if b.name == "" {
-		return "Value"
+		return lang.Key("forms.value")
 	}
 
-	return schema.Headline(b.name)
+	return lang.Text(schema.Headline(b.name))
 }
 
 // props returns the props every field shares. Fields in a repeater item
 // template carry their default, which new items start with.
 func (b *FieldBase[S]) props(at schema.Location) wire.FieldProps {
 	p := wire.FieldProps{
-		Label:       b.labelText(),
+		Label:       string(b.labelText()),
 		HiddenLabel: b.hiddenLabel,
-		HelperText:  b.helperText,
-		Hint:        b.hint,
+		HelperText:  string(b.helperText),
+		Hint:        string(b.hint),
 		Required:    b.required,
 		ReadOnly:    b.readOnly,
 		Autofocus:   b.autofocus,

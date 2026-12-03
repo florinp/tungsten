@@ -4,6 +4,7 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -23,7 +24,7 @@ type RepeaterField struct {
 	reorderable bool
 	cloneable   bool
 	collapsible bool
-	addLabel    string
+	addLabel    lang.Text
 	itemLabel   string
 	columns     schema.Grid
 }
@@ -107,7 +108,7 @@ func (f *RepeaterField) Collapsible() *RepeaterField {
 }
 
 // AddLabel sets the label of the button that adds an item.
-func (f *RepeaterField) AddLabel(label string) *RepeaterField {
+func (f *RepeaterField) AddLabel(label lang.Text) *RepeaterField {
 	f.addLabel = label
 
 	return f
@@ -151,7 +152,7 @@ func (f *RepeaterField) Node(c schema.Context, at schema.Location) (wire.Node, e
 	}
 	addLabel := f.addLabel
 	if addLabel == "" {
-		addLabel = "Add item"
+		addLabel = lang.Key("forms.repeater.add")
 	}
 
 	node := f.node(at, "field.repeater", wire.RepeaterProps{
@@ -164,7 +165,7 @@ func (f *RepeaterField) Node(c schema.Context, at schema.Location) (wire.Node, e
 		Reorderable: f.reorderable,
 		Cloneable:   f.cloneable,
 		Collapsible: f.collapsible,
-		AddLabel:    addLabel,
+		AddLabel:    string(addLabel),
 		ItemLabel:   f.itemLabel,
 		Columns:     f.columns,
 	})

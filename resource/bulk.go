@@ -2,7 +2,6 @@ package resource
 
 import (
 	"context"
-	"fmt"
 	"iter"
 	"net/http"
 	"net/url"
@@ -11,12 +10,13 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/florinp/tungsten/action"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/table"
 	"github.com/florinp/tungsten/wire"
 )
 
-var errNoSelection error = &action.Error{Status: http.StatusUnprocessableEntity, Message: "Select at least one record."}
+var errNoSelection error = &action.Error{Status: http.StatusUnprocessableEntity, Message: lang.Key("actions.bulk.none-selected")}
 
 // runBulkAction runs a bulk action on the posted selection (ADR-007). The
 // records are loaded through the resource's scope: listed keys outside it
@@ -30,10 +30,10 @@ func (r *Resource[T]) runBulkAction(req *web.Request, s *stack[T], a *action.Bul
 	if sel.All {
 		values, err := url.ParseQuery(sel.Query)
 		if err != nil {
-			return web.Fail(&table.ErrBadQuery{Message: "The selection's query is malformed."})
+			return web.Fail(&table.ErrBadQuery{Message: lang.T(req, "tables.errors.selection-malformed")})
 		}
 		fields := r.source.Fields()
-		q, _, err := t.Parse(values, fields)
+		q, _, err := t.Parse(req, values, fields)
 		if err != nil {
 			return web.Fail(err)
 		}
@@ -51,8 +51,8 @@ func (r *Resource[T]) runBulkAction(req *web.Request, s *stack[T], a *action.Bul
 		}
 		if limit := r.host.BulkLimit(); count > limit {
 			notify.FlashAction(req, wire.ActionOutcome{Action: top.id, Status: wire.OutcomeFailed},
-				notify.Danger("Too many records selected").
-					Body(fmt.Sprintf("This action runs on at most %d records at a time. Narrow the selection and try again.", limit)))
+				notify.Danger(lang.Key("actions.bulk.too-many.title")).
+					Body(lang.Key("actions.bulk.too-many.body", lang.Args{"limit": limit})))
 			return web.Back()
 		}
 	}

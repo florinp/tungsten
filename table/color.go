@@ -26,6 +26,6 @@ func (c *ColorColumn[T]) Node(parent string) wire.Node {
 }
 
 // Cell formats rec for the column: its text is the colour.
-func (c *ColorColumn[T]) Cell(_ context.Context, rec T, raw map[string]any) wire.Cell {
-	return c.c.finish(rec, wire.Cell{Text: text(c.c.value(raw))})
+func (c *ColorColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wire.Cell {
+	return c.c.finish(rec, wire.Cell{Text: text(ctx, c.c.value(raw))})
 }

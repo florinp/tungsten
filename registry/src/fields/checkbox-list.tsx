@@ -1,4 +1,4 @@
-import { useFieldProps, type CheckboxListProps, type Node } from '@tungsten-admin/core';
+import { useFieldProps, useT, type CheckboxListProps, type Node } from '@tungsten-admin/core';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -12,6 +12,7 @@ export function CheckboxListField({ node }: { node: Node }) {
   const field = useFieldProps<CheckboxListProps, string[] | null>(node);
   const props = field.node.props;
   const [search, setSearch] = useState('');
+  const t = useT();
   const selected = new Set(field.value ?? []);
   const options = props.options.filter((o) => !search || o.label.toLowerCase().includes(search.toLowerCase()));
   const editable = !field.disabled && !field.readOnly;
@@ -32,14 +33,14 @@ export function CheckboxListField({ node }: { node: Node }) {
     <FieldShell field={field} labelFor={false}>
       {(props.searchable || props.bulkToggleable) && (
         <div className="flex items-center gap-2">
-          {props.searchable && <Input type="search" placeholder="Search" value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs" />}
+          {props.searchable && <Input type="search" placeholder={t('forms.checkbox-list.search')} aria-label={t('forms.checkbox-list.search')} value={search} onChange={(e) => setSearch(e.target.value)} className="max-w-xs" />}
           {props.bulkToggleable && editable && (
             <>
               <Button type="button" variant="ghost" size="sm" onClick={() => set(new Set(props.options.filter((o) => !o.disabled).map((o) => o.value)))}>
-                Select all
+                {t('forms.checkbox-list.select-all')}
               </Button>
               <Button type="button" variant="ghost" size="sm" onClick={() => set(new Set())}>
-                Deselect all
+                {t('forms.checkbox-list.deselect-all')}
               </Button>
             </>
           )}

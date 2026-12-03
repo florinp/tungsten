@@ -93,10 +93,15 @@ type Span struct {
 // Page is the structure of one panel page. Its data travels separately in
 // the data.* props.
 type Page struct {
-	// Kind is the page kind: "resource.list", "resource.create" or
-	// "resource.edit".
-	Kind        string  `json:"kind"`
-	Title       string  `json:"title"`
+	// Kind is the page kind: "resource.list", "resource.create",
+	// "resource.edit", "dashboard", "error", or an auth page:
+	// "auth.login", "auth.password-request", "auth.password-reset" or
+	// "auth.profile". Auth pages other than the profile render without the
+	// panel's sidebar.
+	Kind  string `json:"kind"`
+	Title string `json:"title"`
+	// Subheading is a line of text under the title.
+	Subheading  string  `json:"subheading,omitzero"`
 	Breadcrumbs []Crumb `json:"breadcrumbs"`
 	// Actions are the page's header actions.
 	Actions []Node `json:"actions"`
@@ -124,7 +129,21 @@ type Shared struct {
 	Version    string     `json:"version"`
 	Panel      Panel      `json:"panel"`
 	Navigation []NavGroup `json:"navigation"`
-	User       *User      `json:"user"`
+	// UserMenu lists the entries of the user menu, after the profile link
+	// and before the logout button.
+	UserMenu []MenuItem `json:"userMenu"`
+	User     *User      `json:"user"`
+	// Auth holds the URLs of the panel's auth pages; a page the panel does
+	// not have is empty.
+	Auth   AuthLinks `json:"auth"`
+	Locale Locale    `json:"locale"`
+	Theme  Theme     `json:"theme"`
+	// Messages are the framework's strings in the page's locale, by key,
+	// for the browser's own text (ADR-012).
+	Messages map[string]string `json:"messages"`
+	// Badges are the navigation badges by item ID. They load after the page
+	// as the deferred group "badges", so they are absent at first.
+	Badges map[string]Badge `json:"badges,omitzero"`
 }
 
 // Panel identifies the panel a page belongs to.
@@ -132,27 +151,137 @@ type Panel struct {
 	ID    string `json:"id"`
 	Path  string `json:"path"`
 	Brand string `json:"brand"`
+	// Logo and DarkLogo are image URLs shown instead of the brand name.
+	Logo     string `json:"logo,omitzero"`
+	DarkLogo string `json:"darkLogo,omitzero"`
+	Favicon  string `json:"favicon,omitzero"`
 }
 
 // NavGroup is a labelled group of navigation items. The first group may have
 // no label.
 type NavGroup struct {
-	Label string    `json:"label,omitzero"`
-	Items []NavItem `json:"items"`
+	Label string `json:"label,omitzero"`
+	Icon  string `json:"icon,omitzero"`
+	// Collapsible groups can be folded away; the browser remembers each
+	// group's state, starting from Collapsed.
+	Collapsible bool      `json:"collapsible,omitzero"`
+	Collapsed   bool      `json:"collapsed,omitzero"`
+	Items       []NavItem `json:"items"`
 }
 
 // NavItem is one link in the sidebar.
 type NavItem struct {
+	// ID is stable per item: "resource.posts", "dashboard" or
+	// "item.<label>". Badges are keyed by it.
+	ID     string `json:"id"`
 	Label  string `json:"label"`
 	URL    string `json:"url"`
 	Icon   string `json:"icon,omitzero"`
 	Active bool   `json:"active"`
+	// NewTab opens the link in a new browser tab.
+	NewTab bool `json:"newTab,omitzero"`
+	// Badge is set when the item has a badge, which arrives later in
+	// Shared.Badges.
+	Badge bool `json:"badge,omitzero"`
 }
+
+// Badge is a short count or label beside a navigation item.
+type Badge struct {
+	Text string `json:"text"`
+	// Color is a semantic colour name, such as "danger".
+	Color   string `json:"color,omitzero"`
+	Tooltip string `json:"tooltip,omitzero"`
+}
+
+// MenuItem is an entry of the user menu.
+type MenuItem struct {
+	// Kind is "link" or "separator".
+	Kind  MenuItemKind `json:"kind"`
+	Label string       `json:"label,omitzero"`
+	URL   string       `json:"url,omitzero"`
+	Icon  string       `json:"icon,omitzero"`
+	// NewTab opens the link in a new browser tab.
+	NewTab bool `json:"newTab,omitzero"`
+}
+
+// MenuItemKind is the kind of a user menu entry.
+type MenuItemKind string
+
+const (
+	MenuLink      MenuItemKind = "link"
+	MenuSeparator MenuItemKind = "separator"
+)
 
 // User is the signed-in user as the shell shows it.
 type User struct {
-	Name  string `json:"name"`
-	Email string `json:"email,omitzero"`
+	Name      string `json:"name"`
+	Email     string `json:"email,omitzero"`
+	AvatarURL string `json:"avatarUrl,omitzero"`
+}
+
+// AuthLinks are the URLs of a panel's auth pages.
+type AuthLinks struct {
+	// Logout takes a POST.
+	Logout  string `json:"logout,omitzero"`
+	Profile string `json:"profile,omitzero"`
+}
+
+// Locale is the page's locale and the ones the user may switch to.
+type Locale struct {
+	// Code is the locale, such as "de".
+	Code string `json:"code"`
+	// Dir is the text direction: "ltr" or "rtl".
+	Dir       string         `json:"dir"`
+	Available []LocaleOption `json:"available"`
+	// SwitchURL takes a POST of {"locale": code}.
+	SwitchURL string `json:"switchUrl,omitzero"`
+}
+
+// LocaleOption is a locale the user may switch to.
+type LocaleOption struct {
+	Code  string `json:"code"`
+	Label string `json:"label"`
+}
+
+// Theme is a panel's colours, font and dark mode, as CSS custom
+// properties (ADR-009).
+type Theme struct {
+	// Light and Dark map custom properties, such as "--primary", to values,
+	// such as "oklch(55.8% 0.288 302.321)". Only what the panel sets is
+	// listed; the app's own CSS supplies the rest.
+	Light map[string]string `json:"light"`
+	Dark  map[string]string `json:"dark"`
+	// DarkMode is "off", "light", "dark" or "system". With "system" the
+	// user may switch between light, dark and the system's choice.
+	DarkMode DarkMode `json:"darkMode"`
+	// Font is the font family the panel's text uses, if set.
+	Font string `json:"font,omitzero"`
+}
+
+// DarkMode is a panel's dark-mode policy.
+type DarkMode string
+
+const (
+	DarkModeOff    DarkMode = "off"
+	DarkModeLight  DarkMode = "light"
+	DarkModeDark   DarkMode = "dark"
+	DarkModeSystem DarkMode = "system"
+)
+
+// LinkProps are the props of a "link" node: a text link, such as "Forgot
+// your password?" under a login form.
+type LinkProps struct {
+	Label string `json:"label"`
+	URL   string `json:"url"`
+}
+
+// ErrorProps are the props of an "error" node: the body of an error page.
+type ErrorProps struct {
+	Status  int    `json:"status"`
+	Title   string `json:"title"`
+	Message string `json:"message"`
+	// HomeURL is the panel's dashboard, for a link back.
+	HomeURL string `json:"homeUrl,omitzero"`
 }
 
 // Notification is a flash notification, shown as a toast.

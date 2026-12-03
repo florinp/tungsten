@@ -1,4 +1,4 @@
-import { useFieldProps, type KeyValueProps, type Node } from '@tungsten-admin/core';
+import { useFieldProps, useT, type KeyValueProps, type Node } from '@tungsten-admin/core';
 import { PlusIcon, Trash2Icon } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -14,6 +14,7 @@ export function KeyValueField({ node }: { node: Node }) {
   const field = useFieldProps<KeyValueProps, Record<string, string> | null>(node);
   const props = field.node.props;
   const [rows, setRows] = useState<Row[]>(() => toRows(field.value));
+  const t = useT();
   const editable = !field.disabled && !field.readOnly;
 
   // Rows hold half-typed entries the value cannot, such as an empty key;
@@ -38,8 +39,8 @@ export function KeyValueField({ node }: { node: Node }) {
     <FieldShell field={field} labelFor={false}>
       <div role="group" aria-describedby={field.describedBy} className="flex flex-col gap-2">
         <div className="grid grid-cols-[1fr_1fr_auto] gap-2 text-xs font-medium text-muted-foreground">
-          <span>{props.keyLabel}</span>
-          <span>{props.valueLabel}</span>
+          <span>{props.keyLabel || t('forms.key-value.key')}</span>
+          <span>{props.valueLabel || t('forms.key-value.value')}</span>
           <span className="w-8" />
         </div>
         {rows.map((row, i) => (
@@ -63,7 +64,7 @@ export function KeyValueField({ node }: { node: Node }) {
               onBlur={field.onBlur}
             />
             {props.deletable && editable ? (
-              <Button type="button" variant="ghost" size="icon" aria-label={`Delete row ${i + 1}`} onClick={() => update(rows.filter((_, j) => j !== i))}>
+              <Button type="button" variant="ghost" size="icon" aria-label={t('forms.key-value.delete', { position: i + 1 })} onClick={() => update(rows.filter((_, j) => j !== i))}>
                 <Trash2Icon />
               </Button>
             ) : (
@@ -74,7 +75,7 @@ export function KeyValueField({ node }: { node: Node }) {
         {props.addable && editable && (
           <Button type="button" variant="outline" size="sm" className="self-start" onClick={() => setRows([...rows, { key: '', value: '' }])}>
             <PlusIcon />
-            {props.addLabel}
+            {props.addLabel || t('forms.key-value.add')}
           </Button>
         )}
       </div>

@@ -3,6 +3,7 @@ package form
 import (
 	"go.laravel.com/validation"
 
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -12,7 +13,7 @@ import (
 type SelectField struct {
 	FieldBase[*SelectField]
 	choices
-	placeholder string
+	placeholder lang.Text
 }
 
 // Select returns a select bound to the state path name.
@@ -40,7 +41,7 @@ func (f *SelectField) OptionsFrom(fn func(c schema.Context) ([]Option, error)) *
 }
 
 // Placeholder sets the text shown when nothing is chosen.
-func (f *SelectField) Placeholder(text string) *SelectField {
+func (f *SelectField) Placeholder(text lang.Text) *SelectField {
 	f.placeholder = text
 
 	return f
@@ -57,7 +58,7 @@ func (f *SelectField) Node(c schema.Context, at schema.Location) (wire.Node, err
 
 	return f.node(at, "field.select", wire.SelectProps{
 		FieldProps:  f.props(at),
-		Placeholder: f.placeholder,
+		Placeholder: string(f.placeholder),
 		Options:     wireOptions(options),
 	}), nil
 }

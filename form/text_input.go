@@ -6,6 +6,7 @@ import (
 
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/internal/validate"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -14,7 +15,7 @@ import (
 type TextInputField struct {
 	FieldBase[*TextInputField]
 	inputType    string
-	placeholder  string
+	placeholder  lang.Text
 	minLength    int
 	maxLength    int
 	numeric      bool
@@ -22,8 +23,8 @@ type TextInputField struct {
 	minValue     *float64
 	maxValue     *float64
 	step         *float64
-	prefix       string
-	suffix       string
+	prefix       lang.Text
+	suffix       lang.Text
 	prefixIcon   icon.Icon
 	suffixIcon   icon.Icon
 	mask         string
@@ -42,7 +43,7 @@ func TextInput(name string) *TextInputField {
 }
 
 // Placeholder sets the input's placeholder.
-func (f *TextInputField) Placeholder(text string) *TextInputField {
+func (f *TextInputField) Placeholder(text lang.Text) *TextInputField {
 	f.placeholder = text
 
 	return f
@@ -142,14 +143,14 @@ func (f *TextInputField) Step(n float64) *TextInputField {
 }
 
 // Prefix shows text before the value, such as "$" or "https://".
-func (f *TextInputField) Prefix(text string) *TextInputField {
+func (f *TextInputField) Prefix(text lang.Text) *TextInputField {
 	f.prefix = text
 
 	return f
 }
 
 // Suffix shows text after the value, such as "kg".
-func (f *TextInputField) Suffix(text string) *TextInputField {
+func (f *TextInputField) Suffix(text lang.Text) *TextInputField {
 	f.suffix = text
 
 	return f
@@ -243,14 +244,14 @@ func (f *TextInputField) Node(_ schema.Context, at schema.Location) (wire.Node, 
 	return f.node(at, "field.text-input", wire.TextInputProps{
 		FieldProps:   f.props(at),
 		InputType:    f.inputType,
-		Placeholder:  f.placeholder,
+		Placeholder:  string(f.placeholder),
 		MinLength:    f.minLength,
 		MaxLength:    f.maxLength,
 		Min:          f.minValue,
 		Max:          f.maxValue,
 		Step:         f.step,
-		Prefix:       f.prefix,
-		Suffix:       f.suffix,
+		Prefix:       string(f.prefix),
+		Suffix:       string(f.suffix),
 		PrefixIcon:   string(f.prefixIcon),
 		SuffixIcon:   string(f.suffixIcon),
 		Mask:         f.mask,

@@ -4,6 +4,7 @@ import {
   unplacedErrors,
   useRecordState,
   useSchemaForm,
+  useT,
   useUnsavedChanges,
   type FormProps,
   type Node,
@@ -25,7 +26,7 @@ import { Button } from '@/components/ui/button';
 import { linkSlot } from '@/components/tungsten/lib/slot';
 
 /** FormChrome gives a wizard its form's submit label and state. */
-export const FormChrome = createContext({ submitLabel: 'Save', processing: false });
+export const FormChrome = createContext({ submitLabel: '', processing: false });
 
 /** useFormChrome returns the surrounding form's submit label and state, for wizards. */
 export function useFormChrome() {
@@ -35,6 +36,7 @@ export function useFormChrome() {
 /** SchemaForm renders a page's create or edit form. */
 export function SchemaForm({ node }: { node: Node }) {
   const props = node.props as FormProps;
+  const t = useT();
   const record = useRecordState();
   const { form, submit, processing, errors, context, submitting } = useSchemaForm({
     action: props.action,
@@ -53,11 +55,11 @@ export function SchemaForm({ node }: { node: Node }) {
 
   return (
     <SchemaFormProvider value={context}>
-      <FormChrome.Provider value={{ submitLabel: props.submitLabel, processing }}>
+      <FormChrome.Provider value={{ submitLabel: props.submitLabel || t('forms.save'), processing }}>
         <form onSubmit={submit} noValidate className="flex flex-col gap-6">
           {unplaced.length > 0 && (
             <Alert variant="destructive">
-              <AlertTitle>The form could not be saved.</AlertTitle>
+              <AlertTitle>{t('forms.invalid')}</AlertTitle>
               <AlertDescription>{unplaced.join(' ')}</AlertDescription>
             </Alert>
           )}
@@ -65,23 +67,23 @@ export function SchemaForm({ node }: { node: Node }) {
           <div className="flex items-center gap-2">
             {!wizard && (
               <Button type="submit" disabled={processing}>
-                {props.submitLabel}
+                {props.submitLabel || t('forms.save')}
               </Button>
             )}
-            {props.cancelUrl && <Button variant="outline" {...linkSlot(<Link href={props.cancelUrl} />, 'Cancel')} />}
+            {props.cancelUrl && <Button variant="outline" {...linkSlot(<Link href={props.cancelUrl} />, t('forms.cancel'))} />}
           </div>
         </form>
       </FormChrome.Provider>
       <AlertDialog open={guard.pending} onOpenChange={(open: boolean) => !open && guard.stay()}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Leave without saving?</AlertDialogTitle>
-            <AlertDialogDescription>Your changes to this form will be lost.</AlertDialogDescription>
+            <AlertDialogTitle>{t('forms.unsaved.title')}</AlertDialogTitle>
+            <AlertDialogDescription>{t('forms.unsaved.description')}</AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Stay</AlertDialogCancel>
+            <AlertDialogCancel>{t('forms.unsaved.stay')}</AlertDialogCancel>
             <AlertDialogAction variant="destructive" onClick={guard.leave}>
-              Leave
+              {t('forms.unsaved.leave')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

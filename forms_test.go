@@ -13,6 +13,7 @@ import (
 
 	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/internal/testapp"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/layout"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/tungstentest"
@@ -199,7 +200,7 @@ func TestEvalRefusesAForgedPage(t *testing.T) {
 func TestAFortyFieldFormIsSmall(t *testing.T) {
 	options := make([]form.Option, 30)
 	for i := range options {
-		options[i] = form.Option{Value: fmt.Sprintf("option-%d", i), Label: fmt.Sprintf("Option number %d", i)}
+		options[i] = form.Option{Value: fmt.Sprintf("option-%d", i), Label: lang.Text(fmt.Sprintf("Option number %d", i))}
 	}
 	var fields []schema.Component
 	for i := range 10 {

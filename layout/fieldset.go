@@ -1,6 +1,7 @@
 package layout
 
 import (
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -8,13 +9,13 @@ import (
 // FieldsetLayout is a bordered group of fields with a legend.
 type FieldsetLayout struct {
 	schema.ComponentBase[*FieldsetLayout]
-	legend     string
+	legend     lang.Text
 	columns    schema.Grid
 	components []schema.Component
 }
 
 // Fieldset returns a fieldset with legend, in one column.
-func Fieldset(legend string) *FieldsetLayout {
+func Fieldset(legend lang.Text) *FieldsetLayout {
 	l := &FieldsetLayout{legend: legend, columns: columns(1)}
 	l.ComponentBase = schema.NewComponentBase(l)
 
@@ -39,7 +40,9 @@ func (l *FieldsetLayout) Schema(components ...schema.Component) *FieldsetLayout 
 func (l *FieldsetLayout) Components() []schema.Component { return l.components }
 
 // ID returns the fieldset's node ID.
-func (l *FieldsetLayout) ID(at schema.Location) string { return at.LayoutID("fieldset", l.legend) }
+func (l *FieldsetLayout) ID(at schema.Location) string {
+	return at.LayoutID("fieldset", string(l.legend))
+}
 
 // Node renders the fieldset and its components.
 func (l *FieldsetLayout) Node(c schema.Context, at schema.Location) (wire.Node, error) {
@@ -52,7 +55,7 @@ func (l *FieldsetLayout) Node(c schema.Context, at schema.Location) (wire.Node, 
 	return wire.Node{
 		ID:       id,
 		Type:     "layout.fieldset",
-		Props:    wire.FieldsetProps{Legend: l.legend, Columns: l.columns},
+		Props:    wire.FieldsetProps{Legend: string(l.legend), Columns: l.columns},
 		Children: nodes,
 	}, nil
 }

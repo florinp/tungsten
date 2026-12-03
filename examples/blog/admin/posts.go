@@ -1,6 +1,8 @@
 package admin
 
 import (
+	"context"
+	"strconv"
 	"time"
 
 	"go.laravel.com/auth"
@@ -12,6 +14,7 @@ import (
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/layout"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/resource"
@@ -29,12 +32,22 @@ func (PostResource) Configure(c *resource.Config) {
 	c.RecordTitle = "title"
 }
 
+// NavigationBadge counts the drafts beside Posts in the navigation.
+func (PostResource) NavigationBadge(ctx context.Context) (resource.Badge, error) {
+	drafts, err := model.Query[models.Post]().Where("status", "=", string(models.PostDraft)).Count(ctx)
+	if err != nil || drafts == 0 {
+		return resource.Badge{}, err
+	}
+
+	return resource.Badge{Text: strconv.Itoa(drafts), Color: theme.Warning, Tooltip: "Drafts"}, nil
+}
+
 func (PostResource) Form(s *schema.Schema) *schema.Schema {
 	return s.Components(
 		layout.Section("Post").Columns(2).Schema(
 			// The slug follows the title on create: one request when the
 			// title loses focus, not one per keystroke.
-			form.TextInput("title").Required().MaxLength(255).
+			form.TextInput("title").Label(lang.Key("posts.fields.title")).Required().MaxLength(255).
 				Live(form.OnBlur()).
 				AfterStateUpdated(func(c schema.Context, set schema.Setter) error {
 					if c.Operation == schema.Create {

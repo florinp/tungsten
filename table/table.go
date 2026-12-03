@@ -21,6 +21,7 @@ import (
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/data"
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -73,7 +74,7 @@ func New[T any](id string) *Table[T] {
 		perPageOptions: []int{10, 25, 50},
 		defaultPerPage: 10,
 		pagination:     LengthAware,
-		empty:          wire.TableEmptyState{Heading: "No records found", Icon: string(icon.Inbox)},
+		empty:          wire.TableEmptyState{Heading: string(lang.Key("tables.empty.heading")), Icon: string(icon.Inbox)},
 	}
 }
 
@@ -143,8 +144,8 @@ func (t *Table[T]) PersistInSession() *Table[T] {
 
 // EmptyState sets what the table shows when it has no rows. icon may be
 // empty.
-func (t *Table[T]) EmptyState(heading, description string, i icon.Icon) *Table[T] {
-	t.empty = wire.TableEmptyState{Heading: heading, Description: description, Icon: string(i)}
+func (t *Table[T]) EmptyState(heading, description lang.Text, i icon.Icon) *Table[T] {
+	t.empty = wire.TableEmptyState{Heading: string(heading), Description: string(description), Icon: string(i)}
 
 	return t
 }
@@ -263,15 +264,17 @@ type ErrBadQuery struct{ Message string }
 func (e *ErrBadQuery) Error() string   { return e.Message }
 func (e *ErrBadQuery) StatusCode() int { return http.StatusBadRequest }
 
-func bad(format string, args ...any) error {
-	return &ErrBadQuery{Message: fmt.Sprintf(format, args...)}
+// bad returns an *ErrBadQuery with the message key, in the locale of ctx.
+func bad(ctx context.Context, key string, args ...lang.Args) error {
+	return &ErrBadQuery{Message: lang.T(ctx, "tables.errors."+key, args...)}
 }
 
 // Parse reads the table's state from a URL query (subsystems/tables.md,
 // "URL state"). Every column, filter and tab it names must be declared on
 // the table, with the matching capability, so no other name ever reaches
-// the database; anything else is an *ErrBadQuery.
-func (t *Table[T]) Parse(values url.Values, fields *data.FieldMap) (data.Query, wire.TableState, error) {
+// the database; anything else is an *ErrBadQuery. Messages and filter
+// indicators are in the locale of ctx.
+func (t *Table[T]) Parse(ctx context.Context, values url.Values, fields *data.FieldMap) (data.Query, wire.TableState, error) {
 	state := wire.TableState{
 		Page:          1,
 		PerPage:       t.defaultPerPage,
@@ -298,11 +301,11 @@ func (t *Table[T]) Parse(values url.Values, fields *data.FieldMap) (data.Query, 
 		name, desc := strings.TrimPrefix(sort, "-"), strings.HasPrefix(sort, "-")
 		col, ok := t.column(name)
 		if fromURL && (!ok || !col.common().sortable) {
-			return q, state, bad("The table can't be sorted by %q.", name)
+			return q, state, bad(ctx, "sort", lang.Args{"column": name})
 		}
 		field, ok := fields.Field(name)
 		if !ok {
-			return q, state, bad("The table can't be sorted by %q.", name)
+			return q, state, bad(ctx, "sort", lang.Args{"column": name})
 		}
 		q.Sort = []data.Sort{{Column: field.Column, Desc: desc}}
 		if fromURL {
@@ -313,27 +316,27 @@ func (t *Table[T]) Parse(values url.Values, fields *data.FieldMap) (data.Query, 
 	// Search.
 	search := strings.TrimSpace(values.Get("search"))
 	if utf8.RuneCountInString(search) > maxSearch {
-		return q, state, bad("The search may hold at most %d characters.", maxSearch)
+		return q, state, bad(ctx, "search-too-long", lang.Args{"max": maxSearch})
 	}
 	if search != "" && !t.searchable() {
-		return q, state, bad("The table can't be searched.")
+		return q, state, bad(ctx, "not-searchable")
 	}
 	state.Search, q.Search = search, search
 	columns, ok := nested(values, "search_cols")
 	if !ok {
-		return q, state, bad("The column search is malformed.")
+		return q, state, bad(ctx, "column-search-malformed")
 	}
 	for name, raw := range columns {
 		term, ok := raw.(string)
 		col, found := t.column(name)
 		if !ok || !found || !col.common().search.individual {
-			return q, state, bad("The column %q can't be searched.", name)
+			return q, state, bad(ctx, "column-not-searchable", lang.Args{"column": name})
 		}
 		if term = strings.TrimSpace(term); term == "" {
 			continue
 		}
 		if utf8.RuneCountInString(term) > maxSearch {
-			return q, state, bad("The search may hold at most %d characters.", maxSearch)
+			return q, state, bad(ctx, "search-too-long", lang.Args{"max": maxSearch})
 		}
 		state.SearchColumns[name], q.Columns[name] = term, term
 	}
@@ -341,16 +344,16 @@ func (t *Table[T]) Parse(values url.Values, fields *data.FieldMap) (data.Query, 
 	// Filters.
 	filters, ok := nested(values, "filters")
 	if !ok {
-		return q, state, bad("The filters are malformed.")
+		return q, state, bad(ctx, "filters-malformed")
 	}
 	for name, raw := range filters {
 		f, found := t.filter(name)
 		if !found {
-			return q, state, bad("The table has no filter %q.", name)
+			return q, state, bad(ctx, "no-filter", lang.Args{"filter": name})
 		}
 		value, active, err := f.decode(raw)
 		if err != nil {
-			return q, state, err
+			return q, state, bad(ctx, "filter-invalid", lang.Args{"filter": name})
 		}
 		if active {
 			q.Filters[name], state.Filters[name] = value, value
@@ -358,7 +361,7 @@ func (t *Table[T]) Parse(values url.Values, fields *data.FieldMap) (data.Query, 
 	}
 	for _, f := range t.filters {
 		if value, ok := q.Filters[f.Name()]; ok {
-			state.Indicators = append(state.Indicators, f.indicators(value)...)
+			state.Indicators = append(state.Indicators, f.indicators(ctx, value)...)
 		}
 	}
 
@@ -369,7 +372,7 @@ func (t *Table[T]) Parse(values url.Values, fields *data.FieldMap) (data.Query, 
 			tab = t.tabs[0].id
 		}
 		if _, ok := t.tab(tab); !ok {
-			return q, state, bad("The table has no tab %q.", tab)
+			return q, state, bad(ctx, "no-tab", lang.Args{"tab": tab})
 		}
 		state.Tab, q.Scopes = tab, []string{tab}
 	}
@@ -381,7 +384,7 @@ func (t *Table[T]) Parse(values url.Values, fields *data.FieldMap) (data.Query, 
 			name := strings.TrimPrefix(change, "-")
 			col, ok := t.column(name)
 			if !ok || !col.common().toggleable {
-				return q, state, bad("The column %q can't be hidden or shown.", name)
+				return q, state, bad(ctx, "column-not-toggleable", lang.Args{"column": name})
 			}
 			changes[name] = !strings.HasPrefix(change, "-")
 			state.Columns = append(state.Columns, change)

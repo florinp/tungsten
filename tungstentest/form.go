@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"maps"
 	"net/http"
+	"net/url"
 	"reflect"
 	"slices"
 	"testing"
@@ -15,7 +16,8 @@ import (
 	"github.com/florinp/tungsten/wire"
 )
 
-// FormTester is a resource's create or edit page.
+// FormTester is a page with a form: a resource's create or edit page, or
+// one of the panel's auth pages.
 type FormTester struct {
 	p      *PanelTester
 	target string
@@ -66,7 +68,7 @@ func (f *FormTester) read() {
 
 	f.res.AssertInertia("tungsten/Page")
 	f.page = f.res.Prop[wire.Page]("page")
-	f.state = f.res.Prop[State]("data.record")
+	f.state = f.record()
 	f.errs = f.pageErrors()
 	for _, node := range f.page.Body {
 		if node.Type == "form" {
@@ -82,7 +84,9 @@ func (f *FormTester) read() {
 			return
 		}
 	}
-	f.p.t.Fatalf("tungstentest: %s has no form", f.target)
+	// A submit can land on a page with no form, such as the dashboard
+	// after a login.
+	f.form = wire.FormProps{}
 }
 
 // Response returns the last response.
@@ -126,6 +130,9 @@ func (f *FormTester) Fill(state State) *FormTester {
 func (f *FormTester) Submit() *FormTester {
 	f.p.t.Helper()
 
+	if f.form.Action == "" {
+		f.p.t.Fatalf("tungstentest: %s has no form to submit", f.target)
+	}
 	method := http.MethodPost
 	if f.form.Method == "put" {
 		method = http.MethodPut
@@ -148,8 +155,26 @@ func (f *FormTester) Submit() *FormTester {
 	return f
 }
 
+// record returns the page's record state, or nil on a page without one.
+func (f *FormTester) record() State {
+	var page struct {
+		Props struct {
+			Data struct {
+				Record State `json:"record"`
+			} `json:"data"`
+		} `json:"props"`
+	}
+	_ = json.Unmarshal([]byte(f.res.Body), &page)
+
+	return page.Props.Data.Record
+}
+
 // errors returns the validation errors of the last submit or step check.
 func (f *FormTester) errors() map[string]string { return f.errs }
+
+// Errors returns the validation errors of the last submit or step check,
+// by field path.
+func (f *FormTester) Errors() map[string]string { return f.errs }
 
 // pageErrors reads the validation errors the page received.
 func (f *FormTester) pageErrors() map[string]string {
@@ -230,12 +255,22 @@ func (f *FormTester) AssertRedirectedTo(path string) *FormTester {
 			f.p.t.Errorf("tungstentest: the form was not redirected")
 			return f
 		}
-		if got := f.res.Redirects[len(f.res.Redirects)-1].Header.Get("Location"); got != path {
+		if got := f.res.Redirects[len(f.res.Redirects)-1].Header.Get("Location"); got != path && relative(got) != path {
 			f.p.t.Errorf("tungstentest: redirected to %q, want %q", got, path)
 		}
 	}
 
 	return f
+}
+
+// relative returns an absolute URL's path and query.
+func relative(location string) string {
+	u, err := url.Parse(location)
+	if err != nil {
+		return location
+	}
+
+	return u.RequestURI()
 }
 
 // PageProps returns the current page's structure.

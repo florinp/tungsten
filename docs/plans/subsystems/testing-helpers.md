@@ -276,3 +276,5 @@ Action helpers as built (`tungstentest/action.go`):
   - Assertions: `AssertActionData`, `AssertHasActionErrors`, `AssertHasNoActionErrors`, `AssertPageErrors` (the page form's own errors, which a modal must never set), `AssertOutcome`, `AssertMounted(n)`, `AssertNotified`, `AssertStatus` and `AssertRedirectedTo`.
   - Accessors: `Form`, `Node`, `Data` and `Response`.
 - `ListTester.ActionRun`, `FormTester.ActionRun`, `FormTester.RunAction` and `PanelTester.MountRequest` build raw requests, for forgery tests.
+
+Auth and shell helpers as built (M5): see ADR-016, "Milestone 5 result".

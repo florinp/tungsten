@@ -44,8 +44,42 @@
         }
       ],
       "registryDependencies": [
-        "field"
+        "field",
+        "@tungsten/theme"
       ]
+    },
+    {
+      "name": "theme",
+      "type": "registry:theme",
+      "title": "Tungsten theme tokens",
+      "description": "The success, warning and info colour tokens the admin uses beside shadcn's primary and destructive (ADR-009).",
+      "cssVars": {
+        "theme": {
+          "color-success": "var(--success)",
+          "color-success-foreground": "var(--success-foreground)",
+          "color-warning": "var(--warning)",
+          "color-warning-foreground": "var(--warning-foreground)",
+          "color-info": "var(--info)",
+          "color-info-foreground": "var(--info-foreground)"
+        },
+        "light": {
+          "success": "oklch(0.627 0.194 149.214)",
+          "success-foreground": "oklch(0.266 0.065 152.934)",
+          "warning": "oklch(0.769 0.188 70.08)",
+          "warning-foreground": "oklch(0.279 0.077 45.635)",
+          "info": "oklch(0.546 0.245 262.881)",
+          "info-foreground": "oklch(1 0 0)"
+        },
+        "dark": {
+          "success": "oklch(0.723 0.219 149.579)",
+          "success-foreground": "oklch(0.266 0.065 152.934)",
+          "warning": "oklch(0.828 0.189 84.429)",
+          "warning-foreground": "oklch(0.279 0.077 45.635)",
+          "info": "oklch(0.707 0.165 254.624)",
+          "info-foreground": "oklch(0.282 0.091 267.935)"
+        }
+      },
+      "files": []
     },
     {
       "name": "fields",
@@ -298,7 +332,7 @@
       "name": "shell",
       "type": "registry:component",
       "title": "Tungsten shell",
-      "description": "Sidebar, header with breadcrumbs, and toasts.",
+      "description": "Sidebar, user menu, header with breadcrumbs, toasts, sign-in and error page frames, and the link and error renderers.",
       "dependencies": [
         "sonner"
       ],
@@ -308,13 +342,30 @@
         "separator",
         "sonner",
         "tooltip",
-        "@tungsten/lib"
+        "dropdown-menu",
+        "collapsible",
+        "avatar",
+        "badge",
+        "button",
+        "card",
+        "@tungsten/lib",
+        "@tungsten/theme"
       ],
       "files": [
         {
           "path": "src/shell.tsx",
           "type": "registry:component",
           "target": "@components/tungsten/shell.tsx"
+        },
+        {
+          "path": "src/link.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/link.tsx"
+        },
+        {
+          "path": "src/error.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/error.tsx"
         }
       ]
     },
@@ -323,13 +374,15 @@
       "type": "registry:component",
       "title": "Tungsten page renderer",
       "registryDependencies": [
+        "card",
         "@tungsten/shell",
         "@tungsten/form",
         "@tungsten/table",
         "@tungsten/fields",
         "@tungsten/layouts",
         "@tungsten/lib",
-        "@tungsten/actions"
+        "@tungsten/actions",
+        "@tungsten/theme"
       ],
       "files": [
         {

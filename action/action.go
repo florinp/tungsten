@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
@@ -121,7 +122,7 @@ type PageEnv interface {
 	// modals rather than on pages.
 	Simple() bool
 	// Label is the resource's singular label, such as "Post".
-	Label() string
+	Label() lang.Text
 	ListURL() string
 	CreateURL() string
 	CanCreate(ctx context.Context) error
@@ -236,7 +237,7 @@ func FailureNotification(a Any) notify.Notification {
 		return *n
 	}
 
-	return notify.Danger("The action failed").Body("Something went wrong. Try again, or ask an administrator.")
+	return notify.Danger(lang.Key("actions.failed.title")).Body(lang.Key("actions.failed.body"))
 }
 
 // SuccessRedirect returns where to send the user after a ran: the
@@ -383,15 +384,20 @@ func (a *RecordAction[T]) Node(id string, env Env[T]) wire.Node {
 		return a.node(id, "url", false)
 	}
 	node := a.node(id, "run", a.opensModal(env))
-	if props := node.Props.(wire.ActionProps); props.Modal != nil && a.modalHeading == "" {
-		switch a.builtin {
-		case edit:
-			props.Modal.Heading = "Edit " + lowerFirst(env.Label())
-		case view:
-			props.Modal.Heading = "View " + lowerFirst(env.Label())
-		}
-		node.Props = props
+	if a.modalHeading != "" {
+		return node
 	}
+	props := node.Props.(wire.ActionProps)
+	label := lang.Args{"label": lang.Lower(env.Label())}
+	switch {
+	case a.builtin == remove:
+		props.ModalHeading = string(lang.Key("actions.delete.heading", label))
+	case props.Modal != nil && a.builtin == edit:
+		props.Modal.Heading = string(lang.Key("actions.edit.heading", label))
+	case props.Modal != nil && a.builtin == view:
+		props.Modal.Heading = string(lang.Key("actions.view.heading", label))
+	}
+	node.Props = props
 
 	return node
 }
@@ -478,20 +484,20 @@ func (a *RecordAction[T]) Run(c Context, env Env[T], rec *T) (notify.Notificatio
 		return notify.Notification{}, ErrNotRunnable
 	}
 
-	fallback := notify.Success("Done")
+	fallback := notify.Success(lang.Key("notifications.done"))
 	var err error
 	switch {
 	case a.handle != nil:
 		err = a.handle(c, rec)
 	case a.builtin == remove:
 		err = env.Delete(c, rec)
-		fallback = notify.Success("Deleted")
+		fallback = notify.Success(lang.Key("notifications.deleted"))
 		if err == nil && env.OnRecordPage() && c.RedirectURL() == "" {
 			c.Redirect(env.ListURL())
 		}
 	case a.builtin == edit:
 		err = env.Update(c, rec, c.Data)
-		fallback = notify.Success("Saved")
+		fallback = notify.Success(lang.Key("notifications.saved"))
 	}
 	if err != nil {
 		return notify.Notification{}, err

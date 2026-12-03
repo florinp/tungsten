@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/validation/rule"
 
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
@@ -17,8 +18,8 @@ import (
 // field.
 type Option struct {
 	Value       string
-	Label       string
-	Description string
+	Label       lang.Text
+	Description lang.Text
 	Icon        icon.Icon
 	Color       theme.Color
 	Disabled    bool
@@ -29,8 +30,8 @@ func wireOptions(options []Option) []wire.Option {
 	for i, o := range options {
 		out[i] = wire.Option{
 			Value:       o.Value,
-			Label:       o.Label,
-			Description: o.Description,
+			Label:       string(o.Label),
+			Description: string(o.Description),
 			Icon:        string(o.Icon),
 			Color:       string(o.Color),
 			Disabled:    o.Disabled,

@@ -1,4 +1,4 @@
-import { RenderNodes, type Node, type SectionProps } from '@tungsten-admin/core';
+import { RenderNodes, useT, type Node, type SectionProps } from '@tungsten-admin/core';
 import { ChevronDownIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { slot } from '@/components/tungsten/lib/slot';
 export function Section({ node }: { node: Node }) {
   const props = node.props as SectionProps;
   const [open, setOpen] = useState(!props.collapsed);
+  const t = useT();
   const content = (
     <div className={gridClasses(props.columns)}>
       <RenderNodes nodes={node.children} wrap={gridItem} />
@@ -48,11 +49,11 @@ export function Section({ node }: { node: Node }) {
     return (
       <Card size={props.compact ? 'sm' : 'default'}>
         <Collapsible open={open} onOpenChange={setOpen}>
-          <div className="flex items-start gap-2 pr-(--card-spacing)">
+          <div className="flex items-start gap-2 pe-(--card-spacing)">
             <div className="flex-1">{header}</div>
             <CollapsibleTrigger
               {...slot(
-                <Button type="button" variant="ghost" size="icon-sm" aria-label={open ? `Collapse ${props.heading}` : `Expand ${props.heading}`} />,
+                <Button type="button" variant="ghost" size="icon-sm" aria-label={t(open ? 'forms.section.collapse' : 'forms.section.expand', { heading: props.heading ?? '' })} />,
                 <ChevronDownIcon className={open ? 'rotate-180 transition-transform' : 'transition-transform'} />,
               )}
             />

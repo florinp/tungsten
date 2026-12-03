@@ -2,6 +2,7 @@ import {
   RenderNodes,
   useFilter,
   useLiveFormFilter,
+  useT,
   type DateRangeFilterProps,
   type FilterProps,
   type Node,
@@ -98,13 +99,14 @@ export function TernaryFilter({ node }: { node: Node }) {
 export function DateRangeFilter({ node }: { node: Node }) {
   const { props, value, setValue } = useFilter<DateRangeFilterProps, { from?: string; until?: string }>(node);
   const range = value ?? {};
+  const t = useT();
 
   return (
     <FieldSet className="gap-2">
       <FieldLegend variant="label">{props.label}</FieldLegend>
       <div className="grid grid-cols-2 gap-2">
-        <Input type="date" aria-label={`${props.label} from`} value={range.from ?? ''} max={range.until || undefined} onChange={(e) => setValue({ ...range, from: e.target.value })} />
-        <Input type="date" aria-label={`${props.label} until`} value={range.until ?? ''} min={range.from || undefined} onChange={(e) => setValue({ ...range, until: e.target.value })} />
+        <Input type="date" aria-label={t('tables.filters.date-from', { label: props.label })} value={range.from ?? ''} max={range.until || undefined} onChange={(e) => setValue({ ...range, from: e.target.value })} />
+        <Input type="date" aria-label={t('tables.filters.date-until', { label: props.label })} value={range.until ?? ''} min={range.from || undefined} onChange={(e) => setValue({ ...range, until: e.target.value })} />
       </div>
     </FieldSet>
   );

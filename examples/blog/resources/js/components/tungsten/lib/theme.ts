@@ -1,18 +1,18 @@
 const text: Record<string, string> = {
   primary: 'text-primary',
-  success: 'text-emerald-600 dark:text-emerald-400',
-  warning: 'text-amber-600 dark:text-amber-400',
+  success: 'text-success',
+  warning: 'text-warning',
   danger: 'text-destructive',
-  info: 'text-sky-600 dark:text-sky-400',
+  info: 'text-info',
   gray: 'text-muted-foreground',
 };
 
 const badge: Record<string, string> = {
   primary: 'border-transparent bg-primary text-primary-foreground',
-  success: 'border-transparent bg-emerald-500/15 text-emerald-700 dark:text-emerald-300',
-  warning: 'border-transparent bg-amber-500/15 text-amber-700 dark:text-amber-300',
+  success: 'border-transparent bg-success/15 text-success',
+  warning: 'border-transparent bg-warning/15 text-warning',
   danger: 'border-transparent bg-destructive/15 text-destructive',
-  info: 'border-transparent bg-sky-500/15 text-sky-700 dark:text-sky-300',
+  info: 'border-transparent bg-info/15 text-info',
   gray: 'border-transparent bg-muted text-muted-foreground',
 };
 

@@ -241,3 +241,9 @@ No extra library. Gap: none.
 2. **Should the `/-/` prefix for internal endpoints be configurable?** Recommended: no. It is reserved, and startup rejects a resource slug `-`.
 3. **Should panels share one registered set of `admin:*` commands, or get one per panel?** Recommended: one set, with a `--panel=<id>` flag that defaults to the first panel.
 4. **Should the signature include the user ID?** Recommended: yes. A page reference copied to another user's session then fails fast with 419 "page expired" instead of a confusing 403.
+
+## As built (M5)
+
+- An app may run several panels; `tungsten.New(admin.Panel(), writer.Panel())` checks that their IDs differ. Each has its own login (or `UseAppLogin`), Access gate, theme, locales and navigation.
+- Panel routes: `<panel>.login`, `.login.store`, `.logout`, `.password.request`, `.password.email`, `.password.reset`, `.password.update`, `.profile`, `.profile.update`, `.dashboard` and `.internal.locale`, besides the resource routes (ADR-011).
+- Error pages: a panel middleware renders error responses under the panel path as a `tungsten/Page` of kind `error` inside the shell, with the status kept. It skips validation errors, JSON requests, 401s, errors that render themselves, and 5xx in debug mode. `Registrar.Errors` was not used because the kernel runs it outside the Inertia middleware. Unknown URLs under the panel reach a panel fallback, so a guest is sent to the login page and a signed-in user sees the 404 page.

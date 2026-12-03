@@ -2,6 +2,7 @@ package layout
 
 import (
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -15,7 +16,7 @@ type WizardLayout struct {
 	steps       []*StepLayout
 	skippable   bool
 	startOn     int
-	submitLabel string
+	submitLabel lang.Text
 }
 
 // Wizard returns a wizard of steps.
@@ -43,7 +44,7 @@ func (l *WizardLayout) StartOn(i int) *WizardLayout {
 
 // SubmitLabel sets the label of the last step's submit button. The default
 // is the form's own submit label.
-func (l *WizardLayout) SubmitLabel(label string) *WizardLayout {
+func (l *WizardLayout) SubmitLabel(label lang.Text) *WizardLayout {
 	l.submitLabel = label
 
 	return l
@@ -73,7 +74,7 @@ func (l *WizardLayout) Node(c schema.Context, at schema.Location) (wire.Node, er
 	return wire.Node{
 		ID:       id,
 		Type:     "layout.wizard",
-		Props:    wire.WizardProps{Skippable: l.skippable, StartOn: l.startOn, SubmitLabel: l.submitLabel},
+		Props:    wire.WizardProps{Skippable: l.skippable, StartOn: l.startOn, SubmitLabel: string(l.submitLabel)},
 		Children: nodes,
 	}, nil
 }
@@ -81,15 +82,15 @@ func (l *WizardLayout) Node(c schema.Context, at schema.Location) (wire.Node, er
 // StepLayout is one step of a WizardLayout.
 type StepLayout struct {
 	schema.ComponentBase[*StepLayout]
-	label       string
-	description string
+	label       lang.Text
+	description lang.Text
 	icon        icon.Icon
 	columns     schema.Grid
 	components  []schema.Component
 }
 
 // Step returns a step labelled label.
-func Step(label string) *StepLayout {
+func Step(label lang.Text) *StepLayout {
 	l := &StepLayout{label: label, columns: columns(1)}
 	l.ComponentBase = schema.NewComponentBase(l)
 
@@ -97,7 +98,7 @@ func Step(label string) *StepLayout {
 }
 
 // Description sets the text under the step's label.
-func (l *StepLayout) Description(text string) *StepLayout {
+func (l *StepLayout) Description(text lang.Text) *StepLayout {
 	l.description = text
 
 	return l
@@ -128,7 +129,7 @@ func (l *StepLayout) Schema(components ...schema.Component) *StepLayout {
 func (l *StepLayout) Components() []schema.Component { return l.components }
 
 // ID returns the step's node ID.
-func (l *StepLayout) ID(at schema.Location) string { return at.LayoutID("step", l.label) }
+func (l *StepLayout) ID(at schema.Location) string { return at.LayoutID("step", string(l.label)) }
 
 // Node renders the step and its components.
 func (l *StepLayout) Node(c schema.Context, at schema.Location) (wire.Node, error) {
@@ -142,8 +143,8 @@ func (l *StepLayout) Node(c schema.Context, at schema.Location) (wire.Node, erro
 		ID:   id,
 		Type: "layout.step",
 		Props: wire.StepProps{
-			Label:       l.label,
-			Description: l.description,
+			Label:       string(l.label),
+			Description: string(l.description),
 			Icon:        string(l.icon),
 			Columns:     l.columns,
 		},

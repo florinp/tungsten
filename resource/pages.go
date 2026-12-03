@@ -4,8 +4,6 @@ import (
 	"context"
 	"fmt"
 	"net/url"
-	"unicode"
-	"unicode/utf8"
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -14,6 +12,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/florinp/tungsten/data"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/table"
@@ -38,6 +37,9 @@ type Host interface {
 	BulkLimit() int
 	// UserKey returns the signed-in user's key, for rate limits.
 	UserKey(ctx context.Context) string
+	// Before runs the panel's Before hook: when decided, allow answers
+	// every ability without asking the resource.
+	Before(ctx context.Context, a Ability) (allow, decided bool)
 }
 
 // Any is a resource of any record type, as a panel holds it. Its methods are
@@ -63,6 +65,23 @@ type Any interface {
 	// ValidateStep validates a wizard step posted to the panel's
 	// validate-step endpoint, after the panel has verified the signature.
 	ValidateStep(r *web.Request, st wire.StepRequest) *web.Response
+	// Authorizes reports whether the definition has a Can method.
+	Authorizes() bool
+	// HasNavigationBadge reports whether the definition has a navigation
+	// badge, and NavigationBadge returns it.
+	HasNavigationBadge() bool
+	NavigationBadge(ctx context.Context) (Badge, bool, error)
+}
+
+// Render renders a panel page with props, with every label given as a
+// lang.Key resolved in the request's locale.
+func Render(r *web.Request, page wire.Page, props inertia.Props) *web.Response {
+	all := inertia.Props{"page": lang.Localize(r, page)}
+	for k, v := range props {
+		all[k] = v
+	}
+
+	return inertia.Render(Component, all)
 }
 
 // Register adds the resource's routes to rt.
@@ -122,8 +141,8 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 	}
 	page := wire.Page{
 		Kind:        string(ListPage),
-		Title:       r.config.PluralLabel,
-		Breadcrumbs: []wire.Crumb{{Label: r.config.PluralLabel}},
+		Title:       string(r.config.PluralLabel),
+		Breadcrumbs: []wire.Crumb{{Label: string(r.config.PluralLabel)}},
 		Actions:     r.headerNodes(p),
 		Body:        []wire.Node{node},
 		Route:       route,
@@ -131,7 +150,6 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 	}
 
 	props := inertia.Props{
-		"page": page,
 		"data.tables." + t.ID(): func(ctx context.Context) (wire.TableData, error) {
 			tc := table.Context{Context: ctx, Panel: r.host.ID()}
 			records, err := r.source.ListFrom(ctx, t.Apply(tc, fields, q, r.source.Builder(ctx)), q)
@@ -139,7 +157,9 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 				return wire.TableData{}, err
 			}
 
-			return t.Rows(ctx, env, r.source.Key, records, state)
+			rows, err := t.Rows(ctx, env, r.source.Key, records, state)
+
+			return lang.Localize(req, rows), err
 		},
 	}
 	if t.HasTabBadges() {
@@ -149,7 +169,7 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 		}, "tabs")
 	}
 
-	return inertia.Render(Component, props)
+	return Render(req, page, props)
 }
 
 // parseTable reads the table's state from the URL. A table that persists
@@ -160,12 +180,12 @@ func (r *Resource[T]) parseTable(req *web.Request, t *table.Table[T], route stri
 	values := req.URL.Query()
 	fields := r.source.Fields()
 	if !t.Persists() || !req.HasSession() {
-		return t.Parse(values, fields)
+		return t.Parse(req, values, fields)
 	}
 
 	key := "tungsten.tables." + route + "." + t.ID()
 	if table.HasParams(values) {
-		q, state, err := t.Parse(values, fields)
+		q, state, err := t.Parse(req, values, fields)
 		if err == nil {
 			req.Session().Put(key, table.Params(values).Encode())
 		}
@@ -173,14 +193,14 @@ func (r *Resource[T]) parseTable(req *web.Request, t *table.Table[T], route stri
 	}
 	if saved, ok := req.Session().Value[string](key); ok {
 		if restored, err := url.ParseQuery(saved); err == nil {
-			if q, state, err := t.Parse(restored, fields); err == nil {
+			if q, state, err := t.Parse(req, restored, fields); err == nil {
 				return q, state, nil
 			}
 		}
 		req.Session().Forget(key)
 	}
 
-	return t.Parse(values, fields)
+	return t.Parse(req, values, fields)
 }
 
 func (r *Resource[T]) create(req *web.Request) *web.Response {
@@ -193,7 +213,7 @@ func (r *Resource[T]) create(req *web.Request) *web.Response {
 	sc := schema.Context{Context: req, Operation: schema.Create, State: schema.State{}}
 	state := defaults(form, sc)
 	sc.State = state
-	body, err := r.formNode(form, sc, r.indexURL(), "post", "Create")
+	body, err := r.formNode(form, sc, r.indexURL(), "post", lang.Key("resources.create.submit"))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -201,10 +221,10 @@ func (r *Resource[T]) create(req *web.Request) *web.Response {
 	route := r.routeName("create")
 	page := wire.Page{
 		Kind:  string(CreatePage),
-		Title: "Create " + lowerFirst(r.config.Label),
+		Title: string(lang.Key("resources.create.title", lang.Args{"label": lang.Lower(r.config.Label)})),
 		Breadcrumbs: []wire.Crumb{
-			{Label: r.config.PluralLabel, URL: r.indexURL()},
-			{Label: "Create"},
+			{Label: string(r.config.PluralLabel), URL: r.indexURL()},
+			{Label: string(lang.Key("resources.breadcrumbs.create"))},
 		},
 		Actions:   r.headerNodes(pageCtx[T]{kind: CreatePage, c: c}),
 		Body:      []wire.Node{body},
@@ -213,7 +233,7 @@ func (r *Resource[T]) create(req *web.Request) *web.Response {
 		Signature: r.host.Sign(req, route, "", schema.Create),
 	}
 
-	return inertia.Render(Component, inertia.Props{"page": page, "data.record": state})
+	return Render(req, page, inertia.Props{"data.record": state})
 }
 
 func (r *Resource[T]) store(req *web.Request) *web.Response {
@@ -233,7 +253,7 @@ func (r *Resource[T]) store(req *web.Request) *web.Response {
 	}
 
 	var rec T
-	if err := r.apply(&rec, sub); err != nil {
+	if err := r.apply(req, &rec, sub); err != nil {
 		return web.Fail(err)
 	}
 	err = db.Transaction(req, func(ctx context.Context) error {
@@ -243,7 +263,7 @@ func (r *Resource[T]) store(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	notify.Flash(req, notify.Success("Created"))
+	notify.Flash(req, notify.Success(lang.Key("notifications.created")))
 
 	return web.Redirect(r.editURL(r.source.Key(rec)))
 }
@@ -266,7 +286,7 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	sc.State = state
-	body, err := r.formNode(form, sc, r.recordURL(key), "put", "Save changes")
+	body, err := r.formNode(form, sc, r.recordURL(key), "put", lang.Key("resources.edit.submit"))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -275,11 +295,11 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 	title := r.recordTitle(rec, state)
 	page := wire.Page{
 		Kind:  string(EditPage),
-		Title: "Edit " + title,
+		Title: string(lang.Key("resources.edit.title", lang.Args{"title": title})),
 		Breadcrumbs: []wire.Crumb{
-			{Label: r.config.PluralLabel, URL: r.indexURL()},
+			{Label: string(r.config.PluralLabel), URL: r.indexURL()},
 			{Label: title},
-			{Label: "Edit"},
+			{Label: string(lang.Key("resources.breadcrumbs.edit"))},
 		},
 		Actions:   r.headerNodes(pageCtx[T]{kind: EditPage, c: c, rec: &rec}),
 		Body:      []wire.Node{body},
@@ -289,7 +309,7 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 		Signature: r.host.Sign(req, route, key, schema.Edit),
 	}
 
-	return inertia.Render(Component, inertia.Props{"page": page, "data.record": state})
+	return Render(req, page, inertia.Props{"data.record": state})
 }
 
 func (r *Resource[T]) update(req *web.Request) *web.Response {
@@ -314,7 +334,7 @@ func (r *Resource[T]) update(req *web.Request) *web.Response {
 	}
 
 	updated := rec
-	if err := r.apply(&updated, sub); err != nil {
+	if err := r.apply(req, &updated, sub); err != nil {
 		return web.Fail(err)
 	}
 	err = db.Transaction(req, func(ctx context.Context) error {
@@ -324,7 +344,7 @@ func (r *Resource[T]) update(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	notify.Flash(req, notify.Success("Saved"))
+	notify.Flash(req, notify.Success(lang.Key("notifications.saved")))
 
 	return web.Redirect(r.editURL(key))
 }
@@ -343,12 +363,4 @@ func (r *Resource[T]) recordTitle(rec T, state schema.State) string {
 	}
 
 	return fmt.Sprintf("#%s", r.source.Key(rec))
-}
-
-func lowerFirst(s string) string {
-	for i, c := range s {
-		return string(unicode.ToLower(c)) + s[i+utf8.RuneLen(c):]
-	}
-
-	return s
 }

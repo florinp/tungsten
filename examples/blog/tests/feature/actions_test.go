@@ -63,7 +63,8 @@ func TestChangingAPostsStatusAsksForAPublishDate(t *testing.T) {
 func TestCategoriesAreManagedInModals(t *testing.T) {
 	client := tests.New(t)
 	existing := client.Create(factories.Category, func(c *models.Category) { c.Name, c.Slug = "Go", "go" })
-	list := admin(t, client).List("categories")
+	panel := admin(t, client)
+	list := panel.List("categories")
 
 	list.MountAction("create").
 		SetActionData(tungstentest.State{"name": "Laravel News"}).
@@ -85,5 +86,5 @@ func TestCategoriesAreManagedInModals(t *testing.T) {
 	client.AssertDatabaseHas("categories", db.Values{"id": existing.ID, "description": "Gophers"})
 
 	list.MountAction("view", existing).AssertActionData(tungstentest.State{"name": "Go"})
-	client.Get("/admin/categories/create").AssertNotFound()
+	panel.Client().Get("/admin/categories/create").AssertNotFound()
 }

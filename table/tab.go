@@ -4,12 +4,13 @@ import (
 	"go.laravel.com/model"
 
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/wire"
 )
 
 // Tab returns a tab named id. Set the table's tabs with Tabs; the first is
 // the default, and the browser selects another with ?tab=<id>.
-func (t *Table[T]) Tab(id, label string) *Tab[T] {
+func (t *Table[T]) Tab(id string, label lang.Text) *Tab[T] {
 	return &Tab[T]{id: id, label: label}
 }
 
@@ -17,7 +18,7 @@ func (t *Table[T]) Tab(id, label string) *Tab[T] {
 // records, such as "Drafts".
 type Tab[T any] struct {
 	id    string
-	label string
+	label lang.Text
 	icon  icon.Icon
 	query func(c Context, q *model.Builder[T]) *model.Builder[T]
 	badge bool
@@ -47,5 +48,5 @@ func (tb *Tab[T]) Icon(i icon.Icon) *Tab[T] {
 }
 
 func (tb *Tab[T]) wire() wire.TableTab {
-	return wire.TableTab{ID: tb.id, Label: tb.label, Icon: string(tb.icon), Badge: tb.badge}
+	return wire.TableTab{ID: tb.id, Label: string(tb.label), Icon: string(tb.icon), Badge: tb.badge}
 }

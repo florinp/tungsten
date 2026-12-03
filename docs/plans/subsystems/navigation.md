@@ -212,3 +212,10 @@ Badges can be live: when broadcasting is configured, `inertia.Defer(...).Live(ev
 2. **What about ungrouped items, at the top or the bottom?** Recommended: the top, as in Filament.
 3. **Should the server send the active flag, or should the client compute it?** Recommended: the server sends it. The client re-derives it after a client-side visit only when the shared prop was not reloaded, which cannot happen because shared props come with every visit.
 4. **Do icons come from a fixed set or any Lucide name?** Recommended: any Lucide name, as a `string` type `icon.Name` with constants for common icons. The registry's `icon.tsx` maps names to a lazily imported `lucide-react` icon (`theming-and-i18n.md`).
+
+## As built (M5)
+
+- `NavigationGroups(panel.Group("Content").Icon(icon.Inbox), panel.Group("Examples").Collapsible())` declares groups in order; undeclared groups follow in the order they first appear. `Collapsed()` starts a group folded.
+- `NavigationItems(panel.Item(label, url).Icon(…).Group(…).Sort(…).NewTab().ActiveOn(…).VisibleWhen(…).Badge(fn))` adds custom links. `UserMenu(panel.MenuLink(…), panel.MenuSeparator())` adds user-menu entries between the profile link and Sign out. `NavigationUsing(fn)` adjusts the built groups.
+- Item IDs are `dashboard`, `resource.<slug>` and `item.<n>`. Badges come from a resource's `NavigationBadge(ctx)` or an item's `Badge(fn)`, and load as the deferred prop `tungsten.badges` (group `badges`), so a slow count never holds up the page; a failing badge is reported and left out.
+- S15: the sidebar's open state is in `localStorage['tungsten.sidebar']`, and each collapsible group's in `localStorage['tungsten.nav.<label>']`.

@@ -15,7 +15,7 @@ function Label({ field, htmlFor }: { field: FieldProps; htmlFor?: string }) {
           *
         </span>
       )}
-      {props.hint && <span className="ml-auto text-xs font-normal text-muted-foreground">{props.hint}</span>}
+      {props.hint && <span className="ms-auto text-xs font-normal text-muted-foreground">{props.hint}</span>}
     </FieldLabel>
   );
 }

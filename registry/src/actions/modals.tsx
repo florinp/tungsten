@@ -5,6 +5,7 @@ import {
   useActionForm,
   useActions,
   useActionStack,
+  useT,
   type ActionEntry,
   type ActionModal,
   type ActionProps,
@@ -82,6 +83,7 @@ function Layer({ entries, index }: { entries: ActionEntry[]; index: number }): R
 function Confirmation({ entry, children }: { entry: ActionEntry; children: ReactNode }) {
   const { run, close } = useActions();
   const [busy, setBusy] = useState(false);
+  const t = useT();
   const props = entry.action.props as ActionProps;
 
   return (
@@ -89,10 +91,10 @@ function Confirmation({ entry, children }: { entry: ActionEntry; children: React
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{props.modalHeading || props.label}</AlertDialogTitle>
-          <AlertDialogDescription>{props.modalDescription || 'Are you sure you would like to do this?'}</AlertDialogDescription>
+          <AlertDialogDescription>{props.modalDescription || t('actions.modal.confirm')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel disabled={busy}>Cancel</AlertDialogCancel>
+          <AlertDialogCancel disabled={busy}>{t('actions.cancel')}</AlertDialogCancel>
           <AlertDialogAction
             variant={props.color === 'danger' ? 'destructive' : 'default'}
             disabled={busy}
@@ -112,6 +114,7 @@ function ModalLayer({ entry, modal, children }: { entry: ActionEntry; modal: Act
   const { close } = useActions();
   const [dirty, setDirty] = useState(false);
   const [asking, setAsking] = useState(false);
+  const t = useT();
   const props = entry.action.props as ActionProps;
   const heading = modal.heading || props.label;
   const tryClose = () => (modal.confirmClose && dirty ? setAsking(true) : close(entry.key));
@@ -121,11 +124,11 @@ function ModalLayer({ entry, modal, children }: { entry: ActionEntry; modal: Act
       <ActionForm entry={entry} modal={modal} slideOver={!!modal.slideOver} onDirty={setDirty} onCancel={tryClose} />
     ) : entry.status === 'failed' ? (
       <Alert variant="destructive">
-        <AlertTitle>The action could not open.</AlertTitle>
+        <AlertTitle>{t('actions.modal.load-failed')}</AlertTitle>
         <AlertDescription>{entry.message}</AlertDescription>
       </Alert>
     ) : (
-      <div className="flex flex-col gap-3" aria-busy="true" aria-label="Loading">
+      <div className="flex flex-col gap-3" aria-busy="true" aria-label={t('actions.modal.loading')}>
         <Skeleton className="h-4 w-1/3" />
         <Skeleton className="h-9 w-full" />
         <Skeleton className="h-4 w-1/4" />
@@ -137,13 +140,13 @@ function ModalLayer({ entry, modal, children }: { entry: ActionEntry; modal: Act
     <AlertDialog open={asking} onOpenChange={(open: boolean) => !open && setAsking(false)}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle>Close without saving?</AlertDialogTitle>
-          <AlertDialogDescription>Your changes in this form will be lost.</AlertDialogDescription>
+          <AlertDialogTitle>{t('actions.modal.unsaved.title')}</AlertDialogTitle>
+          <AlertDialogDescription>{t('actions.modal.unsaved.description')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
-          <AlertDialogCancel>Keep editing</AlertDialogCancel>
+          <AlertDialogCancel>{t('actions.modal.unsaved.keep')}</AlertDialogCancel>
           <AlertDialogAction variant="destructive" onClick={() => close(entry.key)}>
-            Close
+            {t('actions.modal.unsaved.discard')}
           </AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
@@ -196,6 +199,7 @@ interface ActionFormProps {
  */
 function ActionForm({ entry, modal, slideOver, onDirty, onCancel }: ActionFormProps) {
   const { form, submit, processing, errors, context } = useActionForm(entry);
+  const t = useT();
   const mount = entry.mount!;
   const unplaced = Object.values(unplacedErrors(errors, mount.form));
   // A wizard draws its own buttons, ending with the submit button.
@@ -207,14 +211,14 @@ function ActionForm({ entry, modal, slideOver, onDirty, onCancel }: ActionFormPr
   const buttons = (
     <Footer>
       {(mount.footer ?? []).length > 0 && (
-        <div className="mr-auto flex flex-wrap items-center gap-2">
+        <div className="me-auto flex flex-wrap items-center gap-2">
           {mount.footer!.map((action) => (
             <ActionButton key={action.id} action={action} variant="outline" size="default" />
           ))}
         </div>
       )}
       <Button type="button" variant="outline" onClick={onCancel}>
-        {modal.cancelLabel}
+        {modal.cancelLabel || t('actions.cancel')}
       </Button>
       {modal.submitLabel && !wizard && (
         <Button type="submit" variant={modal.danger ? 'destructive' : 'default'} disabled={processing}>
@@ -226,12 +230,12 @@ function ActionForm({ entry, modal, slideOver, onDirty, onCancel }: ActionFormPr
 
   return (
     <SchemaFormProvider value={context}>
-      <FormChrome.Provider value={{ submitLabel: modal.submitLabel || 'Submit', processing }}>
+      <FormChrome.Provider value={{ submitLabel: modal.submitLabel || t('actions.submit'), processing }}>
         <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col gap-4">
           <div className={`flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto ${slideOver ? 'px-4' : '-mx-1 px-1'}`}>
             {unplaced.length > 0 && (
               <Alert variant="destructive">
-                <AlertTitle>The form could not be saved.</AlertTitle>
+                <AlertTitle>{t('forms.invalid')}</AlertTitle>
                 <AlertDescription>{unplaced.join(' ')}</AlertDescription>
               </Alert>
             )}

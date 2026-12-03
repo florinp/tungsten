@@ -2,6 +2,7 @@ package action
 
 import (
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/theme"
@@ -33,7 +34,7 @@ const (
 type settings struct {
 	name             string
 	builtin          builtin
-	label            string
+	label            lang.Text
 	icon             icon.Icon
 	color            theme.Color
 	confirm          bool
@@ -42,10 +43,10 @@ type settings struct {
 	slideOver        bool
 	confirmClose     bool
 	viewOnly         bool
-	modalHeading     string
-	modalDescription string
-	modalSubmitLabel string
-	modalCancelLabel string
+	modalHeading     lang.Text
+	modalDescription lang.Text
+	modalSubmitLabel lang.Text
+	modalCancelLabel lang.Text
 	components       []schema.Component
 	footer           []Any
 	rateLimit        int
@@ -73,7 +74,7 @@ func (a *ActionBase[S]) common() *settings { return &a.settings }
 func (a *ActionBase[S]) Name() string { return a.name }
 
 // Label sets the button's label. The default is the name in words.
-func (a *ActionBase[S]) Label(label string) S {
+func (a *ActionBase[S]) Label(label lang.Text) S {
 	a.label = label
 
 	return a.self
@@ -146,28 +147,28 @@ func (a *ActionBase[S]) ViewOnly() S {
 }
 
 // ModalHeading sets the modal's heading.
-func (a *ActionBase[S]) ModalHeading(text string) S {
+func (a *ActionBase[S]) ModalHeading(text lang.Text) S {
 	a.modalHeading = text
 
 	return a.self
 }
 
 // ModalDescription sets the text under the modal's heading.
-func (a *ActionBase[S]) ModalDescription(text string) S {
+func (a *ActionBase[S]) ModalDescription(text lang.Text) S {
 	a.modalDescription = text
 
 	return a.self
 }
 
 // ModalSubmitLabel sets the label of the modal's submit button.
-func (a *ActionBase[S]) ModalSubmitLabel(text string) S {
+func (a *ActionBase[S]) ModalSubmitLabel(text lang.Text) S {
 	a.modalSubmitLabel = text
 
 	return a.self
 }
 
 // ModalCancelLabel sets the label of the modal's cancel button.
-func (a *ActionBase[S]) ModalCancelLabel(text string) S {
+func (a *ActionBase[S]) ModalCancelLabel(text lang.Text) S {
 	a.modalCancelLabel = text
 
 	return a.self
@@ -226,24 +227,24 @@ func (a *ActionBase[S]) SuccessRedirect(url string) S {
 func (s *settings) node(id, kind string, modal bool) wire.Node {
 	props := wire.ActionProps{
 		Name:                 s.name,
-		Label:                s.labelText(),
+		Label:                string(s.labelText()),
 		Icon:                 string(s.icon),
 		Color:                string(s.colorName()),
 		Kind:                 kind,
 		RequiresConfirmation: s.confirm && !modal,
-		ModalHeading:         s.modalHeading,
-		ModalDescription:     s.modalDescription,
-		ModalSubmitLabel:     s.modalSubmitLabel,
+		ModalHeading:         string(s.modalHeading),
+		ModalDescription:     string(s.modalDescription),
+		ModalSubmitLabel:     string(s.modalSubmitLabel),
 		DeepLinkable:         s.deepLinkable && kind == "run",
 	}
 	if modal && kind == "run" {
 		props.Modal = &wire.ActionModal{
-			Heading:      s.modalHeading,
-			Description:  s.modalDescription,
+			Heading:      string(s.modalHeading),
+			Description:  string(s.modalDescription),
 			Width:        string(s.widthName()),
 			SlideOver:    s.slideOver,
-			SubmitLabel:  s.submitLabel(),
-			CancelLabel:  s.cancelLabel(),
+			SubmitLabel:  string(s.submitLabel()),
+			CancelLabel:  string(s.cancelLabel()),
 			ConfirmClose: s.confirmClose,
 			Danger:       s.colorName() == theme.Danger,
 		}
@@ -258,7 +259,7 @@ func (s *settings) hasForm() bool {
 	return len(s.components) > 0 || len(s.footer) > 0 || s.viewOnly
 }
 
-func (s *settings) submitLabel() string {
+func (s *settings) submitLabel() lang.Text {
 	switch {
 	case s.viewOnly:
 		return ""
@@ -269,15 +270,15 @@ func (s *settings) submitLabel() string {
 	return s.labelText()
 }
 
-func (s *settings) cancelLabel() string {
+func (s *settings) cancelLabel() lang.Text {
 	if s.modalCancelLabel != "" {
 		return s.modalCancelLabel
 	}
 	if s.viewOnly {
-		return "Close"
+		return lang.Key("actions.close")
 	}
 
-	return "Cancel"
+	return lang.Key("actions.cancel")
 }
 
 func (s *settings) widthName() Width {
@@ -304,12 +305,12 @@ func (s *settings) notification(c Context, fallback notify.Notification) notify.
 	return fallback
 }
 
-func (s *settings) labelText() string {
+func (s *settings) labelText() lang.Text {
 	if s.label != "" {
 		return s.label
 	}
 
-	return schema.Headline(s.name)
+	return lang.Text(schema.Headline(s.name))
 }
 
 func (s *settings) colorName() theme.Color {

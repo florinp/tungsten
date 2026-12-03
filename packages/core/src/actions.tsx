@@ -2,6 +2,7 @@ import { router } from '@inertiajs/react';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ActionStack, deepLinkIn, findAction, outcomeIn, remainingAfter, withDeepLink, type ActionEntry } from './action-stack.js';
 import { postJSON } from './http.js';
+import { createTranslator } from './i18n.js';
 import { useShared, useWirePage } from './page.js';
 import type { State } from './paths.js';
 import { useSchemaForm } from './schema-form.js';
@@ -125,16 +126,18 @@ function openAction(ctx: Actions, action: Node, options: RunActionOptions) {
 
 async function mountEntry(ctx: Actions, key: number) {
   const body: MountRequest = { ...pageRef(ctx.page), ...ctx.stack.call(key) };
+  const t = createTranslator(ctx.shared.messages, ctx.shared.locale?.code);
   try {
     const res = await postJSON<MountResult & { message?: string }>(`${ctx.shared.panel.path}/-/actions/mount`, body);
     if (res.status === 200 && res.data) {
       ctx.stack.update(key, { status: 'ready', mount: res.data });
       return;
     }
-    const message = res.status === 403 ? 'This action is unavailable.' : res.status === 404 ? 'The record no longer exists.' : `The action could not open (${res.status}).`;
+    const message =
+      res.status === 403 ? t('actions.unavailable') : res.status === 404 ? t('actions.modal.record-missing') : t('actions.modal.load-failed-status', { status: res.status });
     ctx.stack.update(key, { status: 'failed', message: res.data?.message || message });
   } catch {
-    ctx.stack.update(key, { status: 'failed', message: 'The action could not open: the server did not answer.' });
+    ctx.stack.update(key, { status: 'failed', message: t('actions.modal.no-answer') });
   }
 }
 

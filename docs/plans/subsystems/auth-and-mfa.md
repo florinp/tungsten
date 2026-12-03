@@ -254,3 +254,9 @@ guest.MFA(tungstentest.TOTP(secret)).AssertRedirectToRoute("admin.dashboard")
 4. **Should denied row actions be hidden or shown disabled?** **Recommended:** hidden by default. `.ShowWhenDenied()` shows them disabled with the denial message as a tooltip.
 5. **Apps without a `password.reset` route.** Should `RegisterGlobalResetRoute` be the default? **Recommended:** no. Detect the missing route at startup and fail with a message naming the option, so that the package never silently claims a global route name.
 6. **Login identifier other than email** (username). **Recommended:** `adminauth.Identifier("username")`, passed through to `auth.Attempt`. Whether `auth.Attempt` supports a non-email column is UNVERIFIED; if it does not, use `auth.Validate`-style manual lookup + `auth.Login`.
+
+## As built (M5)
+
+Login, logout, password reset and profile are built as described in ADR-010, "Milestone 5 result". U22 is settled: a username login needs `auth.Session[U]{Username: "username"}` in the app and `panel.LoginIdentifier("username")` on the panel.
+
+**One user type with a role column (R9).** Laravel for Go has one guard, so admins and other users share a model. Give it a role column, such as the blog's `is_admin`, and gate each panel on it: the blog's `/admin` panel refuses users without `is_admin` in `Access`, and its `/app` panel lets every user in. A `Before` hook can read the same column for a super-admin.

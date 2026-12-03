@@ -6,6 +6,7 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -13,7 +14,7 @@ import (
 // TagsInputField collects a list of short texts, typed one at a time.
 type TagsInputField struct {
 	FieldBase[*TagsInputField]
-	placeholder string
+	placeholder lang.Text
 	suggestions []string
 	splitKeys   []string
 	maxItems    int
@@ -30,7 +31,7 @@ func TagsInput(name string) *TagsInputField {
 }
 
 // Placeholder sets the text shown in the empty input.
-func (f *TagsInputField) Placeholder(text string) *TagsInputField {
+func (f *TagsInputField) Placeholder(text lang.Text) *TagsInputField {
 	f.placeholder = text
 
 	return f
@@ -70,7 +71,7 @@ func (f *TagsInputField) typeRules(schema.Context) []validation.Rule {
 func (f *TagsInputField) Node(_ schema.Context, at schema.Location) (wire.Node, error) {
 	return f.node(at, "field.tags-input", wire.TagsInputProps{
 		FieldProps:  f.props(at),
-		Placeholder: f.placeholder,
+		Placeholder: string(f.placeholder),
 		Suggestions: f.suggestions,
 		SplitKeys:   f.splitKeys,
 	}), nil
@@ -79,11 +80,12 @@ func (f *TagsInputField) Node(_ schema.Context, at schema.Location) (wire.Node, 
 // stringItems requires every item of a list to be text.
 type stringItems struct{}
 
-func (stringItems) Validate(_ context.Context, f validation.Field) error {
+func (stringItems) Validate(ctx context.Context, f validation.Field) error {
 	list, _ := f.Value.([]any)
 	for _, item := range list {
 		if _, ok := item.(string); !ok {
-			return f.Fail("Each of the :attribute must be text.")
+			message, _ := lang.Lookup(ctx, "forms.tags.invalid")
+			return f.Fail(message)
 		}
 	}
 

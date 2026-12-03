@@ -3,6 +3,7 @@ package form
 import (
 	"go.laravel.com/validation"
 
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -38,7 +39,7 @@ func (f *RadioField) OptionsFrom(fn func(c schema.Context) ([]Option, error)) *R
 
 // Boolean offers "Yes" and "No", stored as "1" and "0".
 func (f *RadioField) Boolean() *RadioField {
-	return f.Options(Option{Value: "1", Label: "Yes"}, Option{Value: "0", Label: "No"})
+	return f.Options(Option{Value: "1", Label: lang.Key("forms.yes")}, Option{Value: "0", Label: lang.Key("forms.no")})
 }
 
 // Inline puts the options side by side.

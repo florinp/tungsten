@@ -2,6 +2,7 @@ package layout
 
 import (
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -9,8 +10,8 @@ import (
 // SectionLayout is a titled card that lays its components out in a grid.
 type SectionLayout struct {
 	schema.ComponentBase[*SectionLayout]
-	heading     string
-	description string
+	heading     lang.Text
+	description lang.Text
 	icon        icon.Icon
 	aside       bool
 	collapsible bool
@@ -22,7 +23,7 @@ type SectionLayout struct {
 
 // Section returns a section headed heading. An empty heading draws a plain
 // card. Its components use one column unless Columns says otherwise.
-func Section(heading string) *SectionLayout {
+func Section(heading lang.Text) *SectionLayout {
 	s := &SectionLayout{heading: heading, columns: columns(1)}
 	s.ComponentBase = schema.NewComponentBase(s)
 
@@ -30,7 +31,7 @@ func Section(heading string) *SectionLayout {
 }
 
 // Description sets the text under the heading.
-func (s *SectionLayout) Description(text string) *SectionLayout {
+func (s *SectionLayout) Description(text lang.Text) *SectionLayout {
 	s.description = text
 
 	return s
@@ -97,7 +98,9 @@ func (s *SectionLayout) Schema(components ...schema.Component) *SectionLayout {
 func (s *SectionLayout) Components() []schema.Component { return s.components }
 
 // ID returns the section's node ID.
-func (s *SectionLayout) ID(at schema.Location) string { return at.LayoutID("section", s.heading) }
+func (s *SectionLayout) ID(at schema.Location) string {
+	return at.LayoutID("section", string(s.heading))
+}
 
 // Node renders the section and its components.
 func (s *SectionLayout) Node(c schema.Context, at schema.Location) (wire.Node, error) {
@@ -111,8 +114,8 @@ func (s *SectionLayout) Node(c schema.Context, at schema.Location) (wire.Node, e
 		ID:   id,
 		Type: "layout.section",
 		Props: wire.SectionProps{
-			Heading:     s.heading,
-			Description: s.description,
+			Heading:     string(s.heading),
+			Description: string(s.description),
 			Icon:        string(s.icon),
 			Aside:       s.aside,
 			Collapsible: s.collapsible,

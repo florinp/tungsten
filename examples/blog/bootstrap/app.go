@@ -22,6 +22,7 @@ import (
 	"app/resources"
 	"app/routes"
 	"app/services"
+	"app/writer"
 )
 
 func Options() laravel.Options {
@@ -55,7 +56,7 @@ func Options() laravel.Options {
 		Services: laravel.BuildServices(services.New),
 
 		Packages: []laravel.Package{
-			tungsten.New(admin.Panel()),
+			tungsten.New(admin.Panel(), writer.Panel()),
 		},
 	}
 }

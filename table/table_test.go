@@ -1,6 +1,7 @@
 package table
 
 import (
+	"context"
 	"errors"
 	"net/url"
 	"reflect"
@@ -61,7 +62,7 @@ func parse(t *testing.T, query string) (data.Query, error) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	q, _, err := postTable().Parse(values, fields(t))
+	q, _, err := postTable().Parse(context.Background(), values, fields(t))
 
 	return q, err
 }
@@ -96,7 +97,7 @@ func TestCheckRejectsActionsWithNothingToRun(t *testing.T) {
 
 func TestParseReadsTheTableState(t *testing.T) {
 	values, _ := url.ParseQuery("search=go+fast&search_cols[body]=x&filters[status][]=draft&filters[status][]=published&filters[featured]=1&filters[published_at][from]=2026-01-01&filters[words][min]=3&tab=drafts&cols=body,-featured&sort=-title")
-	q, state, err := postTable().Parse(values, fields(t))
+	q, state, err := postTable().Parse(context.Background(), values, fields(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,7 +130,7 @@ func TestParseReadsTheTableState(t *testing.T) {
 
 func TestParseDefaults(t *testing.T) {
 	values := url.Values{}
-	q, state, err := postTable().Parse(values, fields(t))
+	q, state, err := postTable().Parse(context.Background(), values, fields(t))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -193,7 +194,7 @@ func TestSince(t *testing.T) {
 		now.Add(-800 * 24 * time.Hour): "2 years ago",
 		now.Add(2 * time.Hour):         "in 2 hours",
 	} {
-		if got := since(at, now); got != want {
+		if got := since(context.Background(), at, now); got != want {
 			t.Errorf("since(%v) = %q, want %q", now.Sub(at), got, want)
 		}
 	}

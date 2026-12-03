@@ -3,7 +3,6 @@ package resource
 import (
 	"context"
 	"errors"
-	"fmt"
 	"net/http"
 	"strings"
 
@@ -13,6 +12,7 @@ import (
 
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/cond"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/table"
@@ -28,7 +28,7 @@ import (
 // each entry, so nothing but IDs, keys and form state is taken from the
 // browser.
 
-var errUnknownAction error = &action.Error{Status: http.StatusForbidden, Message: "This action is unavailable."}
+var errUnknownAction error = &action.Error{Status: http.StatusForbidden, Message: lang.Key("actions.unavailable")}
 
 // pageCtx is the page an action request comes from, already authorized.
 type pageCtx[T any] struct {
@@ -331,14 +331,14 @@ func (r *Resource[T]) MountAction(req *web.Request, m wire.MountRequest) *web.Re
 		}
 	}
 
-	return web.JSON(wire.MountResult{
+	return web.JSON(lang.Localize(req, wire.MountResult{
 		Schema:    form.ID(),
 		Operation: string(sc.Operation),
 		Form:      nodes,
 		Data:      state,
 		Patches:   patches,
 		Footer:    r.footerNodes(s, top),
-	})
+	}))
 }
 
 // fill returns the starting state of f's modal form.
@@ -439,7 +439,7 @@ func (r *Resource[T]) limitRate(req *web.Request, top *frame) *web.Response {
 	if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
 		seconds := int(tooMany.RetryAfter.Seconds() + 0.999)
 		notify.FlashAction(req, wire.ActionOutcome{Action: top.id, Status: wire.OutcomeFailed},
-			notify.Danger("Too many attempts").Body(fmt.Sprintf("Try again in %d seconds.", max(seconds, 1))))
+			notify.Danger(lang.Key("actions.throttled.title")).Body(lang.Key("actions.throttled.body", lang.Args{"seconds": max(seconds, 1)})))
 		return web.Back()
 	}
 	if err != nil {
@@ -514,7 +514,7 @@ type env[T any] struct {
 
 func (e env[T]) Simple() bool { return e.r.config.Simple }
 
-func (e env[T]) Label() string { return e.r.config.Label }
+func (e env[T]) Label() lang.Text { return e.r.config.Label }
 
 func (e env[T]) ListURL() string { return e.r.indexURL() }
 
@@ -543,7 +543,7 @@ func (e env[T]) Create(ctx context.Context, state schema.State) error {
 		return err
 	}
 	var rec T
-	if err := e.r.apply(&rec, e.r.submissionOf(state)); err != nil {
+	if err := e.r.apply(ctx, &rec, e.r.submissionOf(state)); err != nil {
 		return err
 	}
 
@@ -558,7 +558,7 @@ func (e env[T]) Update(ctx context.Context, rec *T, state schema.State) error {
 	}
 	sub := e.r.submissionOf(state)
 	updated := *rec
-	if err := e.r.apply(&updated, sub); err != nil {
+	if err := e.r.apply(ctx, &updated, sub); err != nil {
 		return err
 	}
 

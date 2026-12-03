@@ -1,4 +1,4 @@
-import { useFieldProps, type DateTimePickerProps, type Node } from '@tungsten-admin/core';
+import { useFieldProps, useT, type DateTimePickerProps, type Node } from '@tungsten-admin/core';
 import { CalendarIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -41,6 +41,7 @@ export function DateTimePickerField({ node }: { node: Node }) {
   const field = useFieldProps<DateTimePickerProps, string | null>(node);
   const props = field.node.props;
   const [open, setOpen] = useState(false);
+  const t = useT();
   const parts = split(field.value, props.mode);
   const set = (next: Parts) => field.onChange(join(next, props.mode, props.seconds));
   const step = props.seconds ? 1 : 60;
@@ -71,7 +72,11 @@ export function DateTimePickerField({ node }: { node: Node }) {
     );
   }
 
-  const label = parts.date ? (props.mode === 'datetime' ? `${parts.date} ${parts.time.slice(0, props.seconds ? 8 : 5)} UTC` : parts.date) : props.placeholder || 'Pick a date';
+  const label = parts.date
+    ? props.mode === 'datetime'
+      ? t('forms.date.utc', { value: `${parts.date} ${parts.time.slice(0, props.seconds ? 8 : 5)}` })
+      : parts.date
+    : props.placeholder || t('forms.date.placeholder');
 
   return (
     <FieldShell field={field}>
@@ -111,7 +116,7 @@ export function DateTimePickerField({ node }: { node: Node }) {
           <Input
             type="time"
             step={step}
-            aria-label={`${props.label} time (UTC)`}
+            aria-label={t('forms.date.time', { label: props.label })}
             className="w-32"
             disabled={field.disabled || !parts.date}
             readOnly={field.readOnly}

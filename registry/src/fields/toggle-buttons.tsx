@@ -6,10 +6,10 @@ import { toggleGroupProps } from '@/components/tungsten/lib/slot';
 
 const active: Record<string, string> = {
   primary: 'data-[pressed]:bg-primary data-[pressed]:text-primary-foreground data-[state=on]:bg-primary data-[state=on]:text-primary-foreground',
-  success: 'data-[pressed]:bg-emerald-600 data-[pressed]:text-white data-[state=on]:bg-emerald-600 data-[state=on]:text-white',
-  warning: 'data-[pressed]:bg-amber-500 data-[pressed]:text-white data-[state=on]:bg-amber-500 data-[state=on]:text-white',
+  success: 'data-[pressed]:bg-success data-[pressed]:text-success-foreground data-[state=on]:bg-success data-[state=on]:text-success-foreground',
+  warning: 'data-[pressed]:bg-warning data-[pressed]:text-warning-foreground data-[state=on]:bg-warning data-[state=on]:text-warning-foreground',
   danger: 'data-[pressed]:bg-destructive data-[pressed]:text-white data-[state=on]:bg-destructive data-[state=on]:text-white',
-  info: 'data-[pressed]:bg-sky-600 data-[pressed]:text-white data-[state=on]:bg-sky-600 data-[state=on]:text-white',
+  info: 'data-[pressed]:bg-info data-[pressed]:text-info-foreground data-[state=on]:bg-info data-[state=on]:text-info-foreground',
 };
 
 export function ToggleButtonsField({ node }: { node: Node }) {

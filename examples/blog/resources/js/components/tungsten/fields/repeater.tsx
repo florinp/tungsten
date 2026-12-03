@@ -1,4 +1,4 @@
-import { RenderNodes, ScopeProvider, useRepeater, type Node } from '@tungsten-admin/core';
+import { RenderNodes, ScopeProvider, useRepeater, useT, type Node } from '@tungsten-admin/core';
 import { ArrowDownIcon, ArrowUpIcon, ChevronDownIcon, CopyIcon, PlusIcon, Trash2Icon } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ export function RepeaterField({ node }: { node: Node }) {
   const repeater = useRepeater(node);
   const { props, items } = repeater;
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
+  const t = useT();
   const id = `field-${repeater.path.replaceAll('.', '-')}`;
 
   return (
@@ -25,7 +26,7 @@ export function RepeaterField({ node }: { node: Node }) {
       </FieldLabel>
       <ol aria-labelledby={id} className="flex flex-col gap-3">
         {items.map((item) => {
-          const title = repeater.label(item.index) ?? `Item ${item.index + 1}`;
+          const title = repeater.label(item.index) ?? t('forms.repeater.item', { position: item.index + 1 });
           const open = !collapsed[item.key];
           return (
             <li key={item.key} className="rounded-lg border">
@@ -34,9 +35,9 @@ export function RepeaterField({ node }: { node: Node }) {
                   {props.collapsible ? (
                     <CollapsibleTrigger
                       {...slot(
-                        <Button type="button" variant="ghost" size="sm" className="-ml-2 font-medium" />,
+                        <Button type="button" variant="ghost" size="sm" className="-ms-2 font-medium" />,
                         <>
-                          <ChevronDownIcon className={open ? '' : '-rotate-90'} />
+                          <ChevronDownIcon className={open ? '' : '-rotate-90 rtl:rotate-90'} />
                           {title}
                         </>,
                       )}
@@ -44,17 +45,17 @@ export function RepeaterField({ node }: { node: Node }) {
                   ) : (
                     <span className="font-medium">{title}</span>
                   )}
-                  <span className="ml-auto flex items-center">
+                  <span className="ms-auto flex items-center">
                     {repeater.canReorder && (
                       <>
-                        <Button type="button" variant="ghost" size="icon-sm" aria-label={`Move ${title} up`} disabled={item.index === 0} onClick={() => repeater.move(item.index, item.index - 1)}>
+                        <Button type="button" variant="ghost" size="icon-sm" aria-label={t('forms.repeater.move-up', { item: title })} disabled={item.index === 0} onClick={() => repeater.move(item.index, item.index - 1)}>
                           <ArrowUpIcon />
                         </Button>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-sm"
-                          aria-label={`Move ${title} down`}
+                          aria-label={t('forms.repeater.move-down', { item: title })}
                           disabled={item.index === items.length - 1}
                           onClick={() => repeater.move(item.index, item.index + 1)}
                         >
@@ -63,12 +64,12 @@ export function RepeaterField({ node }: { node: Node }) {
                       </>
                     )}
                     {repeater.canClone && (
-                      <Button type="button" variant="ghost" size="icon-sm" aria-label={`Duplicate ${title}`} onClick={() => repeater.clone(item.index)}>
+                      <Button type="button" variant="ghost" size="icon-sm" aria-label={t('forms.repeater.clone', { item: title })} onClick={() => repeater.clone(item.index)}>
                         <CopyIcon />
                       </Button>
                     )}
                     {repeater.canDelete && (
-                      <Button type="button" variant="ghost" size="icon-sm" aria-label={`Delete ${title}`} onClick={() => repeater.remove(item.index)}>
+                      <Button type="button" variant="ghost" size="icon-sm" aria-label={t('forms.repeater.delete', { item: title })} onClick={() => repeater.remove(item.index)}>
                         <Trash2Icon />
                       </Button>
                     )}
@@ -89,7 +90,7 @@ export function RepeaterField({ node }: { node: Node }) {
       {repeater.canAdd && (
         <Button type="button" variant="outline" size="sm" className="self-start" onClick={repeater.add}>
           <PlusIcon />
-          {props.addLabel}
+          {props.addLabel || t('forms.repeater.add')}
         </Button>
       )}
       {props.helperText && <FieldDescription>{props.helperText}</FieldDescription>}

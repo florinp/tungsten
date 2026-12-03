@@ -2,7 +2,9 @@ package testapp
 
 import (
 	"context"
+	"embed"
 	"errors"
+	"io/fs"
 	"strings"
 	"time"
 
@@ -20,6 +22,7 @@ import (
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/layout"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/panel"
@@ -28,9 +31,18 @@ import (
 	"github.com/florinp/tungsten/table"
 )
 
+//go:embed views
+var files embed.FS
+
+// views holds the Inertia root view, for full page loads.
+var views, _ = fs.Sub(files, "views")
+
 // Options returns the app's options. Tests run it on an in-memory SQLite
 // database.
-func Options() laravel.Options {
+func Options() laravel.Options { return OptionsWith(Panel()) }
+
+// OptionsWith returns the app's options with panels instead of Panel.
+func OptionsWith(panels ...panel.Any) laravel.Options {
 	return laravel.Options{
 		Routes: laravel.Routes{
 			Web: func(route *routing.Router, cfg *config.Config) {
@@ -45,7 +57,8 @@ func Options() laravel.Options {
 		},
 		Drivers:    []db.Driver{sqlite.Driver},
 		Migrations: Migrations,
-		Packages:   []laravel.Package{tungsten.New(Panel())},
+		Views:      views,
+		Packages:   []laravel.Package{tungsten.New(panels...)},
 	}
 }
 
@@ -283,7 +296,7 @@ func (PostResource) HeaderActions(page resource.PageKind, a *action.Factory[Post
 			a.PageAction("announce").RateLimit(2).
 				Schema(form.TextInput("message").Required()).
 				Handle(func(c action.Context) error {
-					c.Notify(notify.Success("Announced: " + c.Data.String("message")))
+					c.Notify(notify.Success(lang.Text("Announced: " + c.Data.String("message"))))
 					return nil
 				}),
 		}
@@ -298,7 +311,7 @@ func (PostResource) HeaderActions(page resource.PageKind, a *action.Factory[Post
 			a.Action("note").
 				Schema(form.Textarea("note").Required()).
 				Handle(func(c action.Context, p *Post) error {
-					c.Notify(notify.Success("Noted: " + c.Data.String("note")))
+					c.Notify(notify.Success(lang.Text("Noted: " + c.Data.String("note"))))
 					return nil
 				}),
 			a.PageAction("never").VisibleUsing(func(action.Context) bool { return false }).

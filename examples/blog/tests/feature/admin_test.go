@@ -160,17 +160,21 @@ func TestNonAdminsAreForbidden(t *testing.T) {
 	member.PostJSON("/admin/-/actions/run", map[string]any{}).AssertStatus(http.StatusForbidden)
 }
 
-func TestGuestsAreSentToTheLoginPage(t *testing.T) {
+func TestGuestsAreSentToEachPanelsLoginPage(t *testing.T) {
 	client := tests.New(t)
 
-	client.WithoutRedirects().Get("/admin/posts").AssertRedirect("/login")
-	client.Get("/login").AssertOK().AssertSee("Sign in")
+	client.WithoutRedirects().Get("/admin/posts").AssertRedirect("/admin/login")
+	client.WithoutRedirects().Get("/app/posts").AssertRedirect("/login")
+	client.Get("/admin/login").AssertOK().AssertSee("Sign in to Blog Admin")
 }
 
 func TestAdminsCanSignIn(t *testing.T) {
 	client := tests.New(t)
 	client.Create(factories.User, factories.Admin, func(u *models.User) { u.Email = "admin@example.com" })
+	panel := tungstentest.Panel(t, client, "admin")
 
-	client.Post("/login", map[string][]string{"email": {"admin@example.com"}, "password": {"password"}}).AssertOK()
+	// The panel returns users to the page they asked for.
+	panel.Visit("/posts")
+	panel.Login("admin@example.com", "password").AssertHasNoErrors().AssertRedirectedTo("/admin/posts")
 	client.Get("/admin/posts").AssertOK()
 }

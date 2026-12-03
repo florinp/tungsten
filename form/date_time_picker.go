@@ -7,6 +7,7 @@ import (
 	"go.laravel.com/validation/rule"
 
 	"github.com/florinp/tungsten/internal/validate"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -20,7 +21,7 @@ import (
 type DateTimePickerField struct {
 	FieldBase[*DateTimePickerField]
 	mode           string
-	placeholder    string
+	placeholder    lang.Text
 	minDate        time.Time
 	maxDate        time.Time
 	seconds        bool
@@ -49,7 +50,7 @@ func newPicker(name, mode string) *DateTimePickerField {
 }
 
 // Placeholder sets the text shown when no value is picked.
-func (f *DateTimePickerField) Placeholder(text string) *DateTimePickerField {
+func (f *DateTimePickerField) Placeholder(text lang.Text) *DateTimePickerField {
 	f.placeholder = text
 
 	return f
@@ -162,7 +163,7 @@ func (f *DateTimePickerField) Node(_ schema.Context, at schema.Location) (wire.N
 	props := wire.DateTimePickerProps{
 		FieldProps:     f.props(at),
 		Mode:           f.mode,
-		Placeholder:    f.placeholder,
+		Placeholder:    string(f.placeholder),
 		Seconds:        f.seconds,
 		Native:         f.native,
 		FirstDayOfWeek: f.firstDayOfWeek,

@@ -1,9 +1,11 @@
 package action
 
 import (
+	"context"
 	"net/http"
 
 	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/theme"
 )
 
@@ -27,7 +29,11 @@ func (Factory[T]) PageAction(name string) *Action { return New(name) }
 // user may update the record. For simple resources, or after Modal or
 // SlideOver, it edits the record in a modal with the resource's form.
 func (f Factory[T]) EditAction() *RecordAction[T] {
-	a := f.Action("edit").Icon(icon.Pencil).Color(theme.Gray).ModalSubmitLabel("Save changes")
+	a := f.Action("edit").
+		Label(lang.Key("actions.edit.label")).
+		Icon(icon.Pencil).
+		Color(theme.Gray).
+		ModalSubmitLabel(lang.Key("actions.edit.submit"))
 	a.builtin = edit
 
 	return a
@@ -36,7 +42,7 @@ func (f Factory[T]) EditAction() *RecordAction[T] {
 // ViewAction shows the record in a modal, with the resource's form
 // read-only, when the user may view the record.
 func (f Factory[T]) ViewAction() *RecordAction[T] {
-	a := f.Action("view").Icon(icon.Eye).Color(theme.Gray).ViewOnly()
+	a := f.Action("view").Label(lang.Key("actions.view.label")).Icon(icon.Eye).Color(theme.Gray).ViewOnly()
 	a.builtin = view
 
 	return a
@@ -47,12 +53,12 @@ func (f Factory[T]) ViewAction() *RecordAction[T] {
 // record's own page it then goes to the list.
 func (f Factory[T]) DeleteAction() *RecordAction[T] {
 	a := f.Action("delete").
+		Label(lang.Key("actions.delete.label")).
 		Icon(icon.Trash).
 		Color(theme.Danger).
 		RequiresConfirmation().
-		ModalHeading("Delete record").
-		ModalDescription("Are you sure you would like to do this? This can't be undone.").
-		ModalSubmitLabel("Delete")
+		ModalDescription(lang.Key("actions.delete.description")).
+		ModalSubmitLabel(lang.Key("actions.delete.submit"))
 	a.builtin = remove
 
 	return a
@@ -91,13 +97,13 @@ func (Factory[T]) BulkAction(name string) *BulkAction[T] {
 // (DeleteAny); add AuthorizeEach to check each record too.
 func (f Factory[T]) DeleteBulkAction() *BulkAction[T] {
 	a := f.BulkAction("delete").
-		Label("Delete selected").
+		Label(lang.Key("actions.delete-bulk.label")).
 		Icon(icon.Trash).
 		Color(theme.Danger).
 		RequiresConfirmation().
-		ModalHeading("Delete selected records").
-		ModalDescription("Are you sure you would like to do this? This can't be undone.").
-		ModalSubmitLabel("Delete")
+		ModalHeading(lang.Key("actions.delete-bulk.heading")).
+		ModalDescription(lang.Key("actions.delete.description")).
+		ModalSubmitLabel(lang.Key("actions.delete.submit"))
 	a.builtin = remove
 
 	return a
@@ -113,20 +119,21 @@ func (Factory[T]) CreateAction() *Action {
 	return a
 }
 
-// Error is an action failure with an HTTP status.
+// Error is an action failure with an HTTP status. Error returns the
+// message in English, since it has no request to take a locale from.
 type Error struct {
 	Status  int
-	Message string
+	Message lang.Text
 }
 
-func (e *Error) Error() string   { return e.Message }
+func (e *Error) Error() string   { return e.Message.Resolve(context.Background()) }
 func (e *Error) StatusCode() int { return e.Status }
 
 var (
 	// ErrHidden is returned when an action is run on a record it is hidden
 	// for.
-	ErrHidden error = &Error{Status: http.StatusForbidden, Message: "This action is unavailable."}
+	ErrHidden error = &Error{Status: http.StatusForbidden, Message: lang.Key("actions.unavailable")}
 	// ErrNotRunnable is returned when a URL action is posted to the action
 	// endpoint.
-	ErrNotRunnable error = &Error{Status: http.StatusForbidden, Message: "This action only links to a page."}
+	ErrNotRunnable error = &Error{Status: http.StatusForbidden, Message: lang.Key("actions.not-runnable")}
 )

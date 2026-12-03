@@ -239,3 +239,7 @@ Unit tests in `theme` compare the generated palettes for Tailwind colours with t
 2. **Palette naming.** **Recommended:** the `theme/palette` subpackage, as decided above. ADR-009 and `00-vision-and-scope.md` need a one-line update each.
 3. **Persist appearance per user on the server** (to sync across devices)? **Recommended:** no in v1. Use localStorage, matching shadcn's dark-mode guide.
 4. **Ship a `make:tungsten-theme` command** that writes a registry theme item into `app.css` from the Go theme (avoiding the first-visit colour flash)? **Recommended:** fold it into `tungsten:install --theme` (ADR-009), with no separate command.
+
+## As built (M5)
+
+Theming is in ADR-009, "Milestone 5 result", and i18n in ADR-012, "Milestone 5 result". The blog shows both: two themes (`examples/blog/admin/panel.go`, `examples/blog/writer/panel.go`) and a German fixture (`examples/blog/lang/de.json`) that also translates the blog's own `posts.fields.title` label.

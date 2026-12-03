@@ -12,6 +12,7 @@ import (
 
 	"github.com/florinp/tungsten/data"
 	"github.com/florinp/tungsten/internal/validate"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -155,8 +156,9 @@ func (r *Resource[T]) submissionOf(state schema.State) submission {
 
 // apply writes each saved value into rec's struct field. Keys the form does
 // not declare are never written, so a crafted request cannot set other
-// columns. A value that doesn't fit its field is an *web.InputError.
-func (r *Resource[T]) apply(rec *T, sub submission) error {
+// columns. A value that doesn't fit its field is an *web.InputError, with
+// messages in the locale of ctx.
+func (r *Resource[T]) apply(ctx context.Context, rec *T, sub submission) error {
 	target := reflect.ValueOf(rec).Elem()
 	var errs validation.Errors
 	for _, name := range sub.names {
@@ -166,7 +168,7 @@ func (r *Resource[T]) apply(rec *T, sub submission) error {
 		}
 		decoded, err := decodeAs(sub.saved[name], field.Type)
 		if err != nil {
-			errs.Add(name, "The "+schema.Headline(name)+" field is invalid.")
+			errs.Add(name, lang.T(ctx, "resources.field-invalid", lang.Args{"attribute": schema.Headline(name)}))
 			continue
 		}
 		target.FieldByIndex(field.Index).Set(decoded)
@@ -197,7 +199,7 @@ func (r *Resource[T]) changed(before, updated T, sub submission) data.Values {
 	return values
 }
 
-func (r *Resource[T]) formNode(form *schema.Schema, sc schema.Context, actionURL, method, submit string) (wire.Node, error) {
+func (r *Resource[T]) formNode(form *schema.Schema, sc schema.Context, actionURL, method string, submit lang.Text) (wire.Node, error) {
 	children, err := form.Nodes(sc)
 	if err != nil {
 		return wire.Node{}, err
@@ -213,7 +215,7 @@ func (r *Resource[T]) formNode(form *schema.Schema, sc schema.Context, actionURL
 		Props: wire.FormProps{
 			Action:      actionURL,
 			Method:      method,
-			SubmitLabel: submit,
+			SubmitLabel: string(submit),
 			CancelURL:   r.indexURL(),
 			Patches:     patches,
 		},

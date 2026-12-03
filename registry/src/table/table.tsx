@@ -4,6 +4,7 @@ import {
   useTable,
   useTableFilters,
   useTableSelection,
+  useT,
   type ActionProps,
   type ColumnProps,
   type Node,
@@ -52,7 +53,7 @@ const shownFrom: Record<string, string> = {
   xl: 'hidden xl:table-cell',
   '2xl': 'hidden 2xl:table-cell',
 };
-const aligned: Record<string, string> = { center: 'text-center', end: 'text-right' };
+const aligned: Record<string, string> = { center: 'text-center', end: 'text-end' };
 
 function columnClasses(props: ColumnProps): string {
   return cn(props.visibleFrom && shownFrom[props.visibleFrom], props.align && aligned[props.align], props.wrap && 'whitespace-normal');
@@ -71,6 +72,7 @@ export function DataTable({ node }: { node: Node }) {
   const selection = useTableSelection(table);
   const filters = useTableFilters(table, node);
   const registry = useRegistry();
+  const t = useT();
   const data = table.data;
   if (!data) return null;
 
@@ -111,7 +113,7 @@ export function DataTable({ node }: { node: Node }) {
         )}
         {table.toggleableColumns.length > 0 && <ColumnsMenu table={table} />}
         {headerActions.length > 0 && (
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ms-auto flex items-center gap-2">
             {headerActions.map((action) => (
               <ActionButton key={action.id} action={action} variant="outline" options={{ only: reload }} />
             ))}
@@ -120,33 +122,33 @@ export function DataTable({ node }: { node: Node }) {
       </div>
 
       {data.state.indicators.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2" aria-label="Active filters">
+        <div className="flex flex-wrap items-center gap-2" aria-label={t('tables.filters.active')}>
           {data.state.indicators.map((indicator) => (
-            <Badge key={`${indicator.filter}.${indicator.field ?? ''}`} variant="secondary" className="gap-1 pr-1">
+            <Badge key={`${indicator.filter}.${indicator.field ?? ''}`} variant="secondary" className="gap-1 pe-1">
               {indicator.label}
-              <button type="button" className="rounded-sm opacity-70 hover:opacity-100" aria-label={`Remove filter: ${indicator.label}`} onClick={() => table.removeIndicator(indicator)}>
+              <button type="button" className="rounded-sm opacity-70 hover:opacity-100" aria-label={t('tables.filters.remove-indicator', { label: indicator.label })} onClick={() => table.removeIndicator(indicator)}>
                 <XIcon className="size-3" />
               </button>
             </Badge>
           ))}
           <Button variant="ghost" size="sm" onClick={table.resetFilters}>
-            Reset
+            {t('tables.filters.reset')}
           </Button>
         </div>
       )}
 
       {selectable && !selection.empty && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm" role="region" aria-label="Selection">
-          <span className="font-medium">{selection.count === null ? 'All matching records selected' : `${selection.count} selected`}</span>
+        <div className="flex flex-wrap items-center gap-2 rounded-lg border bg-muted/50 px-3 py-2 text-sm" role="region" aria-label={t('tables.selection.label')}>
+          <span className="font-medium">{selection.count === null ? t('tables.selection.all-matching-selected') : t.choice('tables.selection.count', selection.count)}</span>
           {!selection.selection.all && selection.page === 'all' && (data.meta.hasMore || data.meta.total > data.rows.length) && (
             <Button variant="link" size="sm" onClick={selection.selectAllMatching}>
-              {data.meta.total > 0 ? `Select all ${data.meta.total}` : 'Select all matching'}
+              {data.meta.total > 0 ? t('tables.selection.all-matching', { total: data.meta.total }) : t('tables.selection.all-matching-unknown')}
             </Button>
           )}
           <Button variant="ghost" size="sm" onClick={selection.clear}>
-            Clear
+            {t('tables.selection.clear')}
           </Button>
-          <div className="ml-auto flex items-center gap-2">
+          <div className="ms-auto flex items-center gap-2">
             {bulkActions.map((action) => (
               <ActionButton
                 key={action.id}
@@ -169,7 +171,7 @@ export function DataTable({ node }: { node: Node }) {
             <TableRow>
               {selectable && (
                 <TableHead className="w-0">
-                  <Checkbox aria-label="Select all rows on this page" disabled={keys.length === 0} {...indeterminateProps(selection.page, selection.selectPage)} />
+                  <Checkbox aria-label={t('tables.selection.all-page')} disabled={keys.length === 0} {...indeterminateProps(selection.page, selection.selectPage)} />
                 </TableHead>
               )}
               {columns.map((column) => {
@@ -177,7 +179,7 @@ export function DataTable({ node }: { node: Node }) {
                 return (
                   <TableHead key={column.id} className={columnClasses(c)} style={columnStyle(c)}>
                     {c.sortable ? (
-                      <Button variant="ghost" size="sm" className={cn(c.align === 'end' ? '-mr-2' : '-ml-2')} onClick={() => table.sortBy(c.name)} aria-label={`Sort by ${c.label}`}>
+                      <Button variant="ghost" size="sm" className={cn(c.align === 'end' ? '-me-2' : '-ms-2')} onClick={() => table.sortBy(c.name)} aria-label={t('tables.sort-by', { label: c.label })}>
                         {c.label}
                         <SortIcon direction={table.sortDirection(c.name)} />
                       </Button>
@@ -221,7 +223,7 @@ export function DataTable({ node }: { node: Node }) {
                     {filtered && (
                       <EmptyContent>
                         <Button variant="outline" size="sm" onClick={() => table.clearSearchAndFilters()}>
-                          Clear search and filters
+                          {t('tables.empty.clear')}
                         </Button>
                       </EmptyContent>
                     )}
@@ -233,7 +235,7 @@ export function DataTable({ node }: { node: Node }) {
                 <TableRow key={row.key} data-state={selection.isSelected(row.key) ? 'selected' : undefined}>
                   {selectable && (
                     <TableCell>
-                      <Checkbox aria-label="Select row" {...checkedProps(selection.isSelected(row.key), (checked) => selection.selectRow(row.key, checked))} />
+                      <Checkbox aria-label={t('tables.selection.row')} {...checkedProps(selection.isSelected(row.key), (checked) => selection.selectRow(row.key, checked))} />
                     </TableCell>
                   )}
                   {columns.map((column) => {
@@ -265,21 +267,23 @@ export function DataTable({ node }: { node: Node }) {
 /** SearchInput searches the table once typing pauses. */
 function SearchInput({ value, onSearch }: { value: string; onSearch: (term: string) => void }) {
   const [term, setTerm] = useDebounced(value, onSearch);
+  const t = useT();
 
   return (
     <InputGroup className="w-full sm:w-64">
       <InputGroupAddon>
         <SearchIcon />
       </InputGroupAddon>
-      <InputGroupInput type="search" placeholder="Search" aria-label="Search" value={term} onChange={(e) => setTerm(e.target.value)} />
+      <InputGroupInput type="search" placeholder={t('tables.search')} aria-label={t('tables.search')} value={term} onChange={(e) => setTerm(e.target.value)} />
     </InputGroup>
   );
 }
 
 function ColumnSearch({ label, value, onSearch }: { label: string; value: string; onSearch: (term: string) => void }) {
   const [term, setTerm] = useDebounced(value, onSearch);
+  const t = useT();
 
-  return <Input type="search" className="h-8 font-normal" placeholder={`Search ${label.toLowerCase()}`} aria-label={`Search ${label}`} value={term} onChange={(e) => setTerm(e.target.value)} />;
+  return <Input type="search" className="h-8 font-normal" placeholder={t('tables.search-column', { label: label.toLowerCase() })} aria-label={t('tables.search-column', { label })} value={term} onChange={(e) => setTerm(e.target.value)} />;
 }
 
 /**
@@ -302,6 +306,7 @@ function useDebounced(value: string, onChange: (term: string) => void, delay = 4
 
 function FiltersPopover({ nodes, active, onApply, onReset }: { nodes: Node[]; active: number; onApply: () => void; onReset: () => void }) {
   const [open, setOpen] = useState(false);
+  const t = useT();
   const live = nodes.every((n) => (n.props as { live?: boolean }).live);
 
   return (
@@ -311,7 +316,7 @@ function FiltersPopover({ nodes, active, onApply, onReset }: { nodes: Node[]; ac
           <Button variant="outline" size="sm" />,
           <>
             <FilterIcon />
-            Filters
+            {t('tables.filters')}
             {active > 0 && <Badge variant="secondary">{active}</Badge>}
           </>,
         )}
@@ -338,11 +343,11 @@ function FiltersPopover({ nodes, active, onApply, onReset }: { nodes: Node[]; ac
                 setOpen(false);
               }}
             >
-              Reset
+              {t('tables.filters.reset')}
             </Button>
             {!live && (
               <Button type="submit" size="sm">
-                Apply filters
+                {t('tables.filters.apply')}
               </Button>
             )}
           </div>
@@ -359,6 +364,8 @@ function FilterNode({ node }: { node: Node }) {
 }
 
 function ColumnsMenu({ table }: { table: TableHandle }) {
+  const t = useT();
+
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -366,13 +373,13 @@ function ColumnsMenu({ table }: { table: TableHandle }) {
           <Button variant="outline" size="sm" />,
           <>
             <Columns3Icon />
-            Columns
+            {t('tables.columns')}
           </>,
         )}
       />
       <DropdownMenuContent align="start">
         <DropdownMenuGroup>
-          <DropdownMenuLabel>Show columns</DropdownMenuLabel>
+          <DropdownMenuLabel>{t('tables.columns.show')}</DropdownMenuLabel>
           {table.toggleableColumns.map((column) => (
             <DropdownMenuCheckboxItem key={column.name} checked={!table.isHidden(column.name)} onCheckedChange={(checked: boolean) => table.toggleColumn(column, checked)}>
               {column.label || column.name}
@@ -385,8 +392,10 @@ function ColumnsMenu({ table }: { table: TableHandle }) {
 }
 
 function Footer({ table, meta }: { table: TableHandle; meta: TableMeta }) {
+  const t = useT();
   const simple = table.props.pagination === 'simple';
-  const summary = meta.from === 0 ? 'No results' : simple ? `Showing ${meta.from} to ${meta.to}` : `Showing ${meta.from} to ${meta.to} of ${meta.total} results`;
+  const range = { first: meta.from, last: meta.to, total: meta.total };
+  const summary = meta.from === 0 ? t('tables.pagination.none') : simple ? t('tables.pagination.simple', range) : t('tables.pagination.overview', range);
   const hasNext = simple ? meta.hasMore : meta.page < meta.lastPage;
   const go = (page: number) => (event: { preventDefault(): void }) => {
     event.preventDefault();
@@ -398,13 +407,13 @@ function Footer({ table, meta }: { table: TableHandle; meta: TableMeta }) {
       <p>{summary}</p>
       <div className="flex items-center gap-4">
         <div className="flex items-center gap-2">
-          <span>Per page</span>
+          <span>{t('tables.pagination.per-page')}</span>
           <Select
             {...selectRoot(table.props.perPageOptions.map((n) => ({ value: String(n), label: String(n) })))}
             value={String(meta.perPage)}
             onValueChange={(value: unknown) => table.setPerPage(Number(value))}
           >
-            <SelectTrigger size="sm" aria-label="Rows per page">
+            <SelectTrigger size="sm" aria-label={t('tables.pagination.rows-per-page')}>
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -420,7 +429,11 @@ function Footer({ table, meta }: { table: TableHandle; meta: TableMeta }) {
           <Pagination className="mx-0 w-auto">
             <PaginationContent>
               <PaginationItem>
-                <PaginationPrevious href="#" aria-disabled={meta.page <= 1} className={meta.page <= 1 ? 'pointer-events-none opacity-50' : undefined} onClick={go(meta.page - 1)} />
+                <PaginationPrevious
+                  href="#"
+                  text={t('tables.pagination.previous')}
+                  aria-label={t('tables.pagination.go-previous')}
+                  aria-disabled={meta.page <= 1} className={meta.page <= 1 ? 'pointer-events-none opacity-50' : undefined} onClick={go(meta.page - 1)} />
               </PaginationItem>
               {!simple &&
                 pages(meta.page, meta.lastPage).map((page) => (
@@ -431,7 +444,11 @@ function Footer({ table, meta }: { table: TableHandle; meta: TableMeta }) {
                   </PaginationItem>
                 ))}
               <PaginationItem>
-                <PaginationNext href="#" aria-disabled={!hasNext} className={!hasNext ? 'pointer-events-none opacity-50' : undefined} onClick={go(meta.page + 1)} />
+                <PaginationNext
+                  href="#"
+                  text={t('tables.pagination.next')}
+                  aria-label={t('tables.pagination.go-next')}
+                  aria-disabled={!hasNext} className={!hasNext ? 'pointer-events-none opacity-50' : undefined} onClick={go(meta.page + 1)} />
               </PaginationItem>
             </PaginationContent>
           </Pagination>

@@ -65,3 +65,16 @@ export {
   type NewEntry,
 } from './action-stack.js';
 export { FLASH_KEY, notificationsIn, useNotifications } from './notifications.js';
+export { choose, createTranslator, fill, useLocale, useT, type Args, type Translate } from './i18n.js';
+export {
+  APPEARANCE_KEY,
+  appearanceFor,
+  canSwitchAppearance,
+  resolveAppearance,
+  storeAppearance,
+  useAppearance,
+  type Appearance,
+  type AppearanceState,
+} from './appearance.js';
+export { PanelTheme, type PanelThemeProps } from './panel-theme.js';
+export { badgeFor, navGroupKey, pageLayout, SIDEBAR_KEY, useNavGroupOpen, useSidebarOpen } from './navigation.js';

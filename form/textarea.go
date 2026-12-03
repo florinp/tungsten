@@ -4,6 +4,7 @@ import (
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -11,7 +12,7 @@ import (
 // TextareaField is a multi-line text input.
 type TextareaField struct {
 	FieldBase[*TextareaField]
-	placeholder string
+	placeholder lang.Text
 	rows        int
 	autosize    bool
 	minLength   int
@@ -41,7 +42,7 @@ func (f *TextareaField) Autosize() *TextareaField {
 }
 
 // Placeholder sets the textarea's placeholder.
-func (f *TextareaField) Placeholder(text string) *TextareaField {
+func (f *TextareaField) Placeholder(text lang.Text) *TextareaField {
 	f.placeholder = text
 
 	return f
@@ -77,7 +78,7 @@ func (f *TextareaField) typeRules(schema.Context) []validation.Rule {
 func (f *TextareaField) Node(_ schema.Context, at schema.Location) (wire.Node, error) {
 	return f.node(at, "field.textarea", wire.TextareaProps{
 		FieldProps:  f.props(at),
-		Placeholder: f.placeholder,
+		Placeholder: string(f.placeholder),
 		Rows:        f.rows,
 		Autosize:    f.autosize,
 		MinLength:   f.minLength,

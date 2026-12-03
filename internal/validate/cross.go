@@ -6,6 +6,8 @@ import (
 	"time"
 
 	"go.laravel.com/validation"
+
+	"github.com/florinp/tungsten/lang"
 )
 
 // Laravel for Go's own cross-field rules, such as rule.Confirmed and
@@ -19,7 +21,7 @@ type formKey struct{}
 // form is the state a Validate call checks, reachable from the rules it runs.
 type form struct {
 	state  map[string]any
-	labels map[string]string
+	labels map[string]lang.Text
 	// scope is the repeater item of the field being checked.
 	scope string
 }
@@ -35,7 +37,7 @@ func formOf(ctx context.Context) *form {
 
 // other returns the value and label of the field at path, which is relative
 // to the checked field's repeater item unless it starts with "/".
-func (f *form) other(path string) (any, string) {
+func (f *form) other(path string) (any, lang.Text) {
 	resolved := strings.TrimPrefix(path, "/")
 	if !strings.HasPrefix(path, "/") && f.scope != "" {
 		resolved = f.scope + "." + path
@@ -43,7 +45,7 @@ func (f *form) other(path string) (any, string) {
 	value, _ := Lookup(f.state, resolved)
 	label, ok := f.labels[resolved]
 	if !ok {
-		label = strings.ReplaceAll(path[strings.LastIndexByte(path, '/')+1:], "_", " ")
+		label = lang.Text(strings.ReplaceAll(path[strings.LastIndexByte(path, '/')+1:], "_", " "))
 	}
 
 	return value, label
@@ -106,7 +108,7 @@ func (r dateRule) Validate(ctx context.Context, field validation.Field) error {
 		return nil
 	}
 
-	return &validation.Failure{Rule: r.name, Replace: map[string]string{"date": label}}
+	return &validation.Failure{Rule: r.name, Replace: map[string]string{"date": label.Resolve(ctx)}}
 }
 
 // parseMoment reads the ISO-8601 dates and timestamps the date pickers send.

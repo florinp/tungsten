@@ -1,4 +1,4 @@
-import { useFieldProps, type Node, type TagsInputProps } from '@tungsten-admin/core';
+import { useFieldProps, useT, type Node, type TagsInputProps } from '@tungsten-admin/core';
 import { XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -8,6 +8,7 @@ export function TagsInputField({ node }: { node: Node }) {
   const field = useFieldProps<TagsInputProps, string[] | null>(node);
   const props = field.node.props;
   const [draft, setDraft] = useState('');
+  const t = useT();
   const tags = field.value ?? [];
   const editable = !field.disabled && !field.readOnly;
   const splitKeys = props.splitKeys?.length ? props.splitKeys : ['Enter', ','];
@@ -28,7 +29,7 @@ export function TagsInputField({ node }: { node: Node }) {
           <Badge key={tag} variant="secondary" className="gap-1">
             {tag}
             {editable && (
-              <button type="button" aria-label={`Remove ${tag}`} onClick={() => field.onChange(tags.filter((t) => t !== tag))}>
+              <button type="button" aria-label={t('forms.tags.remove', { tag })} onClick={() => field.onChange(tags.filter((t) => t !== tag))}>
                 <XIcon className="size-3" />
               </button>
             )}

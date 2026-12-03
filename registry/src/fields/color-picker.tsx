@@ -1,4 +1,4 @@
-import { useFieldProps, type ColorPickerProps, type Node } from '@tungsten-admin/core';
+import { useFieldProps, useT, type ColorPickerProps, type Node } from '@tungsten-admin/core';
 import { Input } from '@/components/ui/input';
 import { formatColor, parseColor } from '@/components/tungsten/lib/color';
 import { controlProps, FieldShell } from '@/components/tungsten/lib/field';
@@ -6,6 +6,7 @@ import { controlProps, FieldShell } from '@/components/tungsten/lib/field';
 export function ColorPickerField({ node }: { node: Node }) {
   const field = useFieldProps<ColorPickerProps, string | null>(node);
   const props = field.node.props;
+  const t = useT();
   const parsed = field.value ? parseColor(field.value) : undefined;
 
   return (
@@ -13,7 +14,7 @@ export function ColorPickerField({ node }: { node: Node }) {
       <div className="flex items-center gap-2">
         <input
           type="color"
-          aria-label={`${props.label} swatch`}
+          aria-label={t('forms.color.swatch', { label: props.label })}
           className="h-8 w-10 shrink-0 cursor-pointer rounded-md border border-input bg-transparent p-0.5 disabled:cursor-not-allowed disabled:opacity-50"
           disabled={field.disabled || field.readOnly}
           value={parsed ? formatColor(parsed, 'hex') : '#000000'}

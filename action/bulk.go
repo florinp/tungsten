@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"iter"
 
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
@@ -127,15 +128,15 @@ func (a *BulkAction[T]) Run(c Context, env Env[T], chunks iter.Seq2[[]T, error])
 	}
 
 	if skipped > 0 && skipped == total {
-		return notify.Warning("Nothing changed").Body("You may not change any of the selected records."), nil
+		return notify.Warning(lang.Key("actions.bulk.nothing-changed.title")).Body(lang.Key("actions.bulk.nothing-changed.body")), nil
 	}
-	fallback := "Done"
+	fallback := lang.Key("notifications.done")
 	if a.builtin == remove {
-		fallback = "Deleted"
+		fallback = lang.Key("notifications.deleted")
 	}
 	n := a.notification(c, notify.Success(fallback))
 	if skipped > 0 {
-		n = n.Body(fmt.Sprintf("%d of %d selected records were skipped: you may not change them.", skipped, total))
+		n = n.Body(lang.Key("actions.bulk.skipped", lang.Args{"skipped": skipped, "total": total}))
 	}
 
 	return n, nil

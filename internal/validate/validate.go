@@ -21,6 +21,8 @@ import (
 
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
+
+	"github.com/florinp/tungsten/lang"
 )
 
 // Field is one value to validate: its concrete state path, the label used
@@ -28,13 +30,13 @@ import (
 type Field struct {
 	// Path is the field's concrete state path, such as "items.0.name".
 	Path  string
-	Label string
+	Label lang.Text
 	// Required puts rule.Required before Rules.
 	Required bool
 	Rules    []validation.Rule
 	// Messages replace the default message of a rule, by the rule's name
 	// such as "required". Placeholders such as :attribute still expand.
-	Messages map[string]string
+	Messages map[string]lang.Text
 	// Scope is the concrete path of the repeater item the field sits in,
 	// such as "items.0". Rules that read another field resolve its path
 	// inside the scope.
@@ -47,7 +49,7 @@ type Field struct {
 // other than a validation failure, such as a database error.
 func Validate(ctx context.Context, fields []Field, state map[string]any) (validation.Errors, error) {
 	byPath := make(map[string]Field, len(fields))
-	labels := make(map[string]string, len(fields))
+	labels := make(map[string]lang.Text, len(fields))
 	for _, f := range fields {
 		byPath[f.Path] = f
 		labels[f.Path] = f.Label
@@ -114,7 +116,7 @@ func (d dispatch) Validate(ctx context.Context, field validation.Field) error {
 			return err
 		}
 
-		return labelled(failure, f)
+		return labelled(ctx, failure, f, field.Kind())
 	}
 
 	return nil
@@ -122,21 +124,54 @@ func (d dispatch) Validate(ctx context.Context, field validation.Field) error {
 
 // labelled sets the failure's :attribute placeholders to the field's label,
 // which the engine would otherwise fill with the wrapper path ("data.title"),
-// and applies the field's own message for the rule.
-func labelled(failure *validation.Failure, f Field) *validation.Failure {
+// and picks its message for the locale in ctx: the field's own message for
+// the rule, else the rule's own, else the catalogue's (ADR-012).
+func labelled(ctx context.Context, failure *validation.Failure, f Field, kind validation.Kind) *validation.Failure {
 	out := *failure
 	out.Replace = maps.Clone(failure.Replace)
 	if out.Replace == nil {
 		out.Replace = map[string]string{}
 	}
-	out.Replace["attribute"] = f.Label
-	out.Replace["Attribute"] = upperFirst(f.Label)
-	out.Replace["ATTRIBUTE"] = strings.ToUpper(f.Label)
+	label := f.Label.Resolve(ctx)
+	out.Replace["attribute"] = label
+	out.Replace["Attribute"] = upperFirst(label)
+	out.Replace["ATTRIBUTE"] = strings.ToUpper(label)
 	if message, ok := f.Messages[failure.Rule]; ok {
-		out.Message = message
+		out.Message = message.Resolve(ctx)
+	} else if out.Message == "" {
+		out.Message = catalogued(ctx, failure.Rule, kind)
 	}
 
 	return &out
+}
+
+// catalogued returns the catalogue's message for rule, in the form for the
+// kind of value, as Laravel's messages have one per kind for size rules:
+// "validation.max.string". It returns "" when the catalogue has none, so
+// the engine's own English message is used.
+func catalogued(ctx context.Context, rule string, kind validation.Kind) string {
+	if rule == "" {
+		return ""
+	}
+	if text, ok := lang.Lookup(ctx, "validation."+rule+"."+kindKey(kind)); ok {
+		return text
+	}
+	text, _ := lang.Lookup(ctx, "validation."+rule)
+
+	return text
+}
+
+func kindKey(kind validation.Kind) string {
+	switch kind {
+	case validation.Number:
+		return "numeric"
+	case validation.List:
+		return "array"
+	case validation.Upload:
+		return "file"
+	}
+
+	return "string"
 }
 
 func isImplicit(r validation.Rule) bool {

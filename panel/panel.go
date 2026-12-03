@@ -1,30 +1,32 @@
 // Package panel holds panels: a set of resources under one URL path, behind
-// one access gate, with one navigation (subsystems/panels.md).
+// one access gate, with its own login, navigation, theme and locales
+// (subsystems/panels.md).
 package panel
 
 import (
-	"cmp"
 	"context"
-	"encoding/json/v2"
 	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"reflect"
-	"slices"
 	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
-	"go.laravel.com/inertia"
+	"go.laravel.com/mail"
 	"go.laravel.com/middleware"
 	"go.laravel.com/model"
 	"go.laravel.com/rate"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"github.com/florinp/tungsten/data"
 	"github.com/florinp/tungsten/internal/sign"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
+	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
 )
 
@@ -33,19 +35,48 @@ const Version = "0.1.0"
 
 // Panel is an admin panel for users of type U.
 type Panel[U any] struct {
-	id         string
-	path       string
-	brand      string
-	access     func(ctx context.Context, u *U) error
+	id       string
+	path     string
+	brand    string
+	logo     string
+	darkLogo string
+	favicon  string
+
+	access         func(ctx context.Context, u *U) error
+	before         func(ctx context.Context, u *U, a resource.Ability) (allow, decided bool)
+	strict         bool
+	logoutOnDenied bool
+	userDisplay    func(u *U) UserInfo
+
+	// appLogin is the app's login route, when the panel has no login page.
+	appLogin   string
+	identifier string
+	throttle   int
+	reset      *resetConfig
+	profile    bool
+
+	theme        theme.Theme
+	locales      []string
+	translations []fs.FS
+	catalogue    *lang.Catalogue
+	messages     map[string]map[string]string
+	messagesHash string
+	debug        bool
+
 	resources  []resource.Any
-	loginRoute string
+	groups     []*NavGroup
+	items      []*NavItem
+	userMenu   []*MenuItem
+	navUsing   func(ctx context.Context, groups []wire.NavGroup) []wire.NavGroup
+	middleware []web.Middleware
 	bulkLimit  int
 	signer     sign.Signer
 }
 
-// New returns a panel with ID id, served at "/" + id.
+// New returns a panel with ID id, served at "/" + id. It has its own login
+// page; see UseAppLogin to use the app's instead.
 func New[U any](id string) *Panel[U] {
-	return &Panel[U]{id: id, path: "/" + id, brand: "Admin", loginRoute: "login", bulkLimit: 10000}
+	return &Panel[U]{id: id, path: "/" + id, brand: "Admin", identifier: "email", throttle: 5, bulkLimit: 10000, locales: []string{lang.Fallback}}
 }
 
 // Path sets the panel's URL path, such as "/admin".
@@ -55,9 +86,27 @@ func (p *Panel[U]) Path(path string) *Panel[U] {
 	return p
 }
 
-// Brand sets the name shown at the top of the sidebar.
+// Brand sets the name shown at the top of the sidebar and on the login page.
 func (p *Panel[U]) Brand(name string) *Panel[U] {
 	p.brand = name
+
+	return p
+}
+
+// BrandLogo shows an image instead of the brand name: light on light
+// colours, dark, if given, in dark mode.
+func (p *Panel[U]) BrandLogo(light string, dark ...string) *Panel[U] {
+	p.logo = light
+	if len(dark) > 0 {
+		p.darkLogo = dark[0]
+	}
+
+	return p
+}
+
+// Favicon sets the icon of the panel's pages.
+func (p *Panel[U]) Favicon(url string) *Panel[U] {
+	p.favicon = url
 
 	return p
 }
@@ -70,6 +119,105 @@ func (p *Panel[U]) Access(fn func(ctx context.Context, u *U) error) *Panel[U] {
 	return p
 }
 
+// LogoutOnDenied signs out a user the Access gate refuses and sends them to
+// the login page with the denial, instead of answering 403.
+func (p *Panel[U]) LogoutOnDenied() *Panel[U] {
+	p.logoutOnDenied = true
+
+	return p
+}
+
+// Before runs before every resource's Can method (ADR-010). When decided is
+// true, allow is the answer and Can is not asked, such as for a
+// super-admin:
+//
+//	Before(func(_ context.Context, u *models.User, _ resource.Ability) (bool, bool) {
+//		return true, u.IsSuperAdmin
+//	})
+func (p *Panel[U]) Before(fn func(ctx context.Context, u *U, a resource.Ability) (allow, decided bool)) *Panel[U] {
+	p.before = fn
+
+	return p
+}
+
+// StrictAuthorization makes a resource without a Can method a startup
+// error, instead of one that allows everything (ADR-010).
+func (p *Panel[U]) StrictAuthorization() *Panel[U] {
+	p.strict = true
+
+	return p
+}
+
+// UserDisplay sets how the shell shows the signed-in user. By default the
+// name and email come from the user's "name" and "email" JSON fields.
+func (p *Panel[U]) UserDisplay(fn func(u *U) UserInfo) *Panel[U] {
+	p.userDisplay = fn
+
+	return p
+}
+
+// UserInfo is the signed-in user as the shell shows them.
+type UserInfo struct {
+	Name, Email, AvatarURL string
+}
+
+// UseAppLogin sends guests to the application's own login route, named
+// routeName, instead of the panel's login page.
+func (p *Panel[U]) UseAppLogin(routeName string) *Panel[U] {
+	p.appLogin = routeName
+
+	return p
+}
+
+// LoginIdentifier names the login form's identifier field, "email" by
+// default, such as "username". auth.Attempt looks the value up in the
+// column the app's auth.Session[U]{Username: ...} names, so set both.
+func (p *Panel[U]) LoginIdentifier(field string) *Panel[U] {
+	p.identifier = field
+
+	return p
+}
+
+// LoginThrottle sets how many failed logins a minute one identifier may
+// have from one IP address. The default is 5.
+func (p *Panel[U]) LoginThrottle(perMinute int) *Panel[U] {
+	p.throttle = perMinute
+
+	return p
+}
+
+// Profile adds a profile page where users change their name, email and
+// password. U needs "name" and "email" fields.
+func (p *Panel[U]) Profile() *Panel[U] {
+	p.profile = true
+
+	return p
+}
+
+// Theme sets the panel's colours, radius, font and dark mode (ADR-009).
+func (p *Panel[U]) Theme(t theme.Theme) *Panel[U] {
+	p.theme = t
+
+	return p
+}
+
+// Locales sets the locales users may pick, the default first, such as
+// Locales("en", "de"). The default is English only.
+func (p *Panel[U]) Locales(def string, more ...string) *Panel[U] {
+	p.locales = append([]string{def}, more...)
+
+	return p
+}
+
+// Translations adds the app's catalogues: files named <locale>.json, such
+// as de.json, at the root of fsys or in its lang directory. Their keys win
+// over the framework's (ADR-012).
+func (p *Panel[U]) Translations(fsys fs.FS) *Panel[U] {
+	p.translations = append(p.translations, fsys)
+
+	return p
+}
+
 // Resources sets the panel's resources.
 func (p *Panel[U]) Resources(rs ...resource.Any) *Panel[U] {
 	p.resources = rs
@@ -77,10 +225,10 @@ func (p *Panel[U]) Resources(rs ...resource.Any) *Panel[U] {
 	return p
 }
 
-// UseAppLogin sends guests to the application's own login route, named
-// routeName, instead of a panel login page.
-func (p *Panel[U]) UseAppLogin(routeName string) *Panel[U] {
-	p.loginRoute = routeName
+// Middleware adds middleware that runs on the panel's pages after
+// authentication and the access gate.
+func (p *Panel[U]) Middleware(mw ...web.Middleware) *Panel[U] {
+	p.middleware = append(p.middleware, mw...)
 
 	return p
 }
@@ -99,7 +247,8 @@ func (p *Panel[U]) ID() string { return p.id }
 // URLPath returns the panel's URL path.
 func (p *Panel[U]) URLPath() string { return p.path }
 
-// Check reports mistakes in the panel and its resources.
+// Check reports mistakes in the panel and its resources, and loads its
+// catalogues.
 func (p *Panel[U]) Check() error {
 	var errs []error
 	if p.id == "" || strings.ContainsAny(p.id, "./{} ") {
@@ -117,18 +266,106 @@ func (p *Panel[U]) Check() error {
 		if err := r.Check(); err != nil {
 			errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
 		}
+		if p.strict && !r.Authorizes() {
+			errs = append(errs, fmt.Errorf("panel %s: resource %s has no Can method, which StrictAuthorization requires", p.id, r.Slug()))
+		}
+	}
+	if err := p.theme.Check(); err != nil {
+		errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
+	}
+	if p.reset != nil {
+		if _, ok := any(new(U)).(mail.Recipient); !ok {
+			errs = append(errs, fmt.Errorf("panel %s: PasswordReset mails users, so *%s needs a MailAddress() mail.Address method (mail.Recipient)", p.id, reflect.TypeFor[U]()))
+		}
+		if p.appLogin != "" {
+			errs = append(errs, fmt.Errorf("panel %s: PasswordReset needs the panel's own login page, but UseAppLogin(%q) replaces it", p.id, p.appLogin))
+		}
+	}
+	if p.profile {
+		fields, err := data.NewFieldMap[U]()
+		if err != nil {
+			errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
+		} else {
+			for _, name := range []string{"name", "email"} {
+				if _, ok := fields.Field(name); !ok {
+					errs = append(errs, fmt.Errorf("panel %s: the profile page edits %q, which %s has no field for", p.id, name, reflect.TypeFor[U]()))
+				}
+			}
+		}
+	}
+	for _, g := range p.groups {
+		if g.label == "" {
+			errs = append(errs, fmt.Errorf("panel %s: a navigation group has no label", p.id))
+		}
 	}
 
+	catalogue, err := lang.NewCatalogue(p.translations...)
+	if err != nil {
+		errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
+	} else {
+		p.catalogue = catalogue
+		p.messages = map[string]map[string]string{}
+		for _, locale := range p.locales {
+			if !catalogue.Has(locale) {
+				errs = append(errs, fmt.Errorf("panel %s: the locale %q has no catalogue: add lang/%s.json through Translations", p.id, locale, locale))
+			}
+			p.messages[locale] = catalogue.Client(locale)
+		}
+	}
+	p.messagesHash = hashOf(p.messages)
+
 	return errors.Join(errs...)
+}
+
+// Unauthorized lists the panel's resources without a Can method, which
+// allow everything to anyone the Access gate lets in.
+func (p *Panel[U]) Unauthorized() []string {
+	var slugs []string
+	for _, r := range p.resources {
+		if !r.Authorizes() {
+			slugs = append(slugs, r.Slug())
+		}
+	}
+
+	return slugs
+}
+
+// loginRoute is the name of the route guests are sent to.
+func (p *Panel[U]) loginRoute() string {
+	if p.appLogin != "" {
+		return p.appLogin
+	}
+
+	return p.id + ".login"
 }
 
 // Routes registers the panel's routes. The tungsten package calls it from
 // its Web callback.
 func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 	p.signer = sign.New(cfg.App.Key)
+	p.debug = cfg.App.Debug
 
-	group := route.Prefix(p.path).Name(p.id+".").Middleware(authenticate[U]{p}, gate[U]{p}, share[U]{p})
+	base := route.Prefix(p.path).Name(p.id+".").Middleware(locale[U]{p}, errorPages[U]{p})
+	base.Post("/-/locale", p.switchLocale).Name("internal.locale")
+	base.Post("/logout", p.logout).Name("logout")
+	if p.appLogin == "" {
+		guest := base.Middleware(guest[U]{p}, share[U]{p})
+		guest.Get("/login", p.loginPage).Name("login")
+		guest.Post("/login", p.login).Name("login.store")
+		if p.reset != nil {
+			guest.Get("/password/forgot", p.passwordRequestPage).Name("password.request")
+			guest.Post("/password/forgot", p.sendResetLink).Name("password.email")
+			guest.Get("/password/reset/{token}", p.passwordResetPage).Name("password.reset")
+			guest.Post("/password/reset", p.resetPassword).Name("password.update")
+		}
+	}
+
+	group := base.Middleware(append([]web.Middleware{authenticate[U]{p}, gate[U]{p}, share[U]{p}}, p.middleware...)...)
 	group.Get("/", p.dashboard).Name("dashboard")
+	if p.profile {
+		group.Get("/profile", p.profilePage).Name("profile")
+		group.Put("/profile", p.updateProfile).Name("profile.update")
+	}
 	for _, r := range p.resources {
 		r.Register(host[U]{p}, group)
 	}
@@ -138,20 +375,36 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 	live := group.Middleware(middleware.Throttle{Limit: rate.PerMinute(600), Bucket: "tungsten.live"})
 	live.Post("/-/eval", p.eval).Name("internal.eval")
 	live.Post("/-/validate-step", p.validateStep).Name("internal.validate-step")
+	// Unknown URLs under the panel answer 404 inside the shell.
+	group.Fallback(func(*web.Request) *web.Response { return web.Abort(http.StatusNotFound) })
 }
+
+// GlobalRoutes registers routes outside the panel's path: the
+// "password.reset" route that RegisterGlobalResetRoute asks for.
+func (p *Panel[U]) GlobalRoutes(route *routing.Router) {
+	if p.reset != nil && p.reset.global {
+		route.Get("/password/reset/{token}", func(r *web.Request) *web.Response {
+			return web.RedirectRoute(p.id+".password.reset", "token", r.PathValue("token"), "email", r.URL.Query().Get("email"))
+		}).Name("password.reset")
+	}
+}
+
+// SendsResetLinks reports whether the panel mails password reset links,
+// which Laravel for Go builds from the app's "password.reset" route.
+func (p *Panel[U]) SendsResetLinks() bool { return p.reset != nil }
 
 func (p *Panel[U]) dashboard(r *web.Request) *web.Response {
 	route := p.id + ".dashboard"
 
-	return inertia.Render(resource.Component, inertia.Props{"page": wire.Page{
+	return resource.Render(r, wire.Page{
 		Kind:        "dashboard",
-		Title:       "Dashboard",
-		Breadcrumbs: []wire.Crumb{{Label: "Dashboard"}},
+		Title:       string(lang.Key("panel.dashboard")),
+		Breadcrumbs: []wire.Crumb{{Label: string(lang.Key("panel.dashboard"))}},
 		Actions:     []wire.Node{},
 		Body:        []wire.Node{},
 		Route:       route,
 		Signature:   p.sign(r, route, "", ""),
-	}})
+	}, nil)
 }
 
 // runAction handles POST /{panel}/-/actions/run: it checks that the page
@@ -277,116 +530,17 @@ func (h host[U]) UserKey(ctx context.Context) string {
 	return userKey[U](ctx)
 }
 
-// authenticate sends guests to the login route. Requests that expect JSON
-// get 401.
-type authenticate[U any] struct{ p *Panel[U] }
-
-func (m authenticate[U]) Handle(r *web.Request, next web.Next) *web.Response {
-	if auth.User[U](r) != nil {
-		return next(r)
+// Before asks the panel's Before hook about the signed-in user.
+func (h host[U]) Before(ctx context.Context, a resource.Ability) (allow, decided bool) {
+	if h.p.before == nil {
+		return false, false
 	}
-	if r.ExpectsJSON() {
-		return web.Fail(auth.ErrUnauthenticated)
-	}
-	// Save the URL, as auth.ErrUnauthenticated does for a route named
-	// "login", so auth.RedirectIntended returns the user here after any
-	// login route.
-	if r.Method == http.MethodGet && r.HasSession() {
-		r.Session().Put(intendedKey, r.FullURL())
+	u := auth.User[U](ctx)
+	if u == nil {
+		return false, false
 	}
 
-	return web.RedirectRoute(m.p.loginRoute)
-}
-
-// intendedKey is the session key auth.RedirectIntended reads.
-const intendedKey = "url.intended"
-
-// gate refuses users the panel's Access function denies, with 403 on every
-// panel URL.
-type gate[U any] struct{ p *Panel[U] }
-
-func (m gate[U]) Handle(r *web.Request, next web.Next) *web.Response {
-	if m.p.access == nil {
-		return next(r)
-	}
-	if err := m.p.access(r, auth.User[U](r)); err != nil {
-		return web.Fail(&web.Error{Status: http.StatusForbidden, Message: "You can't access this panel.", Err: err})
-	}
-
-	return next(r)
-}
-
-// share adds the shell's props: the panel, its navigation and the user.
-type share[U any] struct{ p *Panel[U] }
-
-func (m share[U]) Handle(r *web.Request, next web.Next) *web.Response {
-	inertia.Share(r, "tungsten", wire.Shared{
-		Protocol:   wire.Protocol,
-		Version:    Version,
-		Panel:      wire.Panel{ID: m.p.id, Path: m.p.path, Brand: m.p.brand},
-		Navigation: m.p.navigation(r),
-		User:       shellUser(auth.User[U](r)),
-	})
-
-	return next(r)
-}
-
-func (p *Panel[U]) navigation(r *web.Request) []wire.NavGroup {
-	type entry struct {
-		nav  resource.Nav
-		item wire.NavItem
-	}
-	var entries []entry
-	for _, res := range p.resources {
-		c := res.Config()
-		if c.Navigation.Hidden || !res.CanViewAny(r) {
-			continue
-		}
-		entries = append(entries, entry{nav: c.Navigation, item: wire.NavItem{
-			Label:  cmp.Or(c.Navigation.Label, c.PluralLabel),
-			URL:    p.path + "/" + c.Slug,
-			Icon:   string(c.Navigation.Icon),
-			Active: r.RouteIs(p.id + "." + c.Slug + ".*"),
-		}})
-	}
-	slices.SortStableFunc(entries, func(a, b entry) int { return cmp.Compare(a.nav.Sort, b.nav.Sort) })
-
-	groups := []wire.NavGroup{{Items: []wire.NavItem{{
-		Label:  "Dashboard",
-		URL:    p.path,
-		Icon:   "layout-dashboard",
-		Active: r.RouteIs(p.id + ".dashboard"),
-	}}}}
-	index := map[string]int{"": 0}
-	for _, e := range entries {
-		i, ok := index[e.nav.Group]
-		if !ok {
-			i = len(groups)
-			index[e.nav.Group] = i
-			groups = append(groups, wire.NavGroup{Label: e.nav.Group})
-		}
-		groups[i].Items = append(groups[i].Items, e.item)
-	}
-
-	return groups
-}
-
-// shellUser reads the name and email the shell shows from the user's JSON.
-func shellUser(u any) *wire.User {
-	if reflect.ValueOf(u).IsNil() {
-		return nil
-	}
-	encoded, err := json.Marshal(u)
-	if err != nil {
-		return nil
-	}
-	var fields struct {
-		Name  string `json:"name"`
-		Email string `json:"email"`
-	}
-	_ = json.Unmarshal(encoded, &fields)
-
-	return &wire.User{Name: fields.Name, Email: fields.Email}
+	return h.p.before(ctx, u, a)
 }
 
 // Any is a panel of any user type, as the tungsten package holds it.
@@ -394,4 +548,8 @@ type Any interface {
 	ID() string
 	Check() error
 	Routes(route *routing.Router, cfg *config.Config)
+	GlobalRoutes(route *routing.Router)
+	SendsResetLinks() bool
+	RegistersGlobalResetRoute() bool
+	Unauthorized() []string
 }

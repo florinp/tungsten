@@ -91,3 +91,10 @@ Each panel's `tungsten.theme` replaces the variables when it mounts. Only one pa
 - **Cost:** palette generation in Go (OKLCH maths, about 150 lines), plus tests against the Tailwind palettes.
 - **Cost:** three new semantic tokens that must be added to the host's CSS. `tungsten:doctor` checks that they are present.
 - **Rejected for v1:** per-panel Tailwind builds (option C). A plugin can add CSS through its own registry item instead.
+
+## Milestone 5 result (2026-12-03): theming as built
+
+- `theme.Theme{Primary, Gray, Danger, Success, Warning, Info, Radius, Font, DarkMode}` takes `palette.Color` values: the 22 Tailwind palettes (`palette.Indigo`), `palette.Hex("#…")` or `palette.FromOKLCH`. Generated palettes keep the input's hue on a fixed lightness curve (the mean of Tailwind's chromatic palettes) and lower chroma per shade until it fits sRGB. Against Tailwind's own blue the shades land within 0.065 L and 0.08 C, because Tailwind's lightness varies by hue; a hue-dependent curve was out of scope.
+- `Theme.Wire()` sends only the custom properties a theme sets, as `light` and `dark` maps: accents at 600 (light) and 500 (dark), the gray scale onto shadcn's surface tokens, and each `-foreground` picked by WCAG contrast (white when it reaches 4.5:1). `PanelTheme` in `@tungsten-admin/core` writes them as inline properties on `<html>` and restores the previous values on unmount, so two panels never leak into each other. `--font-sans` is inlined by `@theme inline`, so the font is set as `font-family` instead.
+- Dark mode is `off`, `light`, `dark` or `system`. The panel puts `tungsten-dark-mode`, `tungsten-dir` and `tungsten-locale` meta tags in the head. `tungsten.HeadScript`, printed by `tungsten:install` and pasted after `{{.Head}}`, reads them and `localStorage['tungsten.appearance']` before first paint. It does nothing on pages outside a panel.
+- Q4: the registry item `theme` (`registry:theme`) adds `--success`, `--warning` and `--info` with their foregrounds and the `@theme inline` mappings to `app.css`; `lib/theme.ts` now uses those token classes.
