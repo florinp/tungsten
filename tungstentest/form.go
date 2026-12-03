@@ -1,0 +1,250 @@
+package tungstentest
+
+import (
+	"encoding/json/v2"
+	"fmt"
+	"maps"
+	"net/http"
+	"reflect"
+	"slices"
+	"testing"
+
+	"go.laravel.com/webtest"
+
+	"github.com/florinp/tungsten/notify"
+	"github.com/florinp/tungsten/wire"
+)
+
+// FormTester is a resource's create or edit page.
+type FormTester struct {
+	p      *PanelTester
+	target string
+	res    *webtest.Response
+	page   wire.Page
+	form   wire.FormProps
+	state  State
+}
+
+// Create visits the create page of the resource with slug.
+func (p *PanelTester) Create(slug string) *FormTester {
+	p.t.Helper()
+
+	return p.form(p.path + "/" + slug + "/create")
+}
+
+// Edit visits the edit page of the record with key in the resource with slug.
+func (p *PanelTester) Edit(slug string, key any) *FormTester {
+	p.t.Helper()
+
+	return p.form(fmt.Sprintf("%s/%s/%s/edit", p.path, slug, keyOf(p.t, key)))
+}
+
+func (p *PanelTester) form(target string) *FormTester {
+	p.t.Helper()
+
+	f := &FormTester{p: p, target: target}
+	f.res = p.visit(http.MethodGet, target, nil, nil)
+	if f.res.Status != http.StatusOK {
+		p.t.Fatalf("tungstentest: GET %s answered %d, want 200:\n%s", target, f.res.Status, excerpt(f.res.Body))
+	}
+	f.read()
+
+	return f
+}
+
+// read takes the page structure, the form's props and its state from the
+// current response.
+func (f *FormTester) read() {
+	f.p.t.Helper()
+
+	f.res.AssertInertia("tungsten/Page")
+	f.page = f.res.Prop[wire.Page]("page")
+	f.state = f.res.Prop[State]("data.record")
+	for _, node := range f.page.Body {
+		if node.Type == "form" {
+			encoded, err := json.Marshal(node.Props)
+			if err == nil {
+				err = json.Unmarshal(encoded, &f.form)
+			}
+			if err != nil {
+				f.p.t.Fatalf("tungstentest: the form's props don't decode: %v", err)
+			}
+			return
+		}
+	}
+	f.p.t.Fatalf("tungstentest: %s has no form", f.target)
+}
+
+// Response returns the last response.
+func (f *FormTester) Response() *webtest.Response { return f.res }
+
+// State returns the form's current state.
+func (f *FormTester) State() State { return f.state }
+
+// Fill sets the given fields of the form's state.
+func (f *FormTester) Fill(state State) *FormTester {
+	maps.Copy(f.state, state)
+
+	return f
+}
+
+// Submit sends the form's state as the browser does, and follows the
+// redirect. After a successful submit, the tester is on the page it was
+// redirected to; after a failed one, it stays on the form.
+func (f *FormTester) Submit() *FormTester {
+	f.p.t.Helper()
+
+	method := http.MethodPost
+	if f.form.Method == "put" {
+		method = http.MethodPut
+	}
+	body, err := json.Marshal(f.state)
+	if err != nil {
+		f.p.t.Fatalf("tungstentest: the form state doesn't encode: %v", err)
+	}
+	state := f.state
+	f.res = f.p.visit(method, f.form.Action, body, http.Header{"Referer": {f.target}})
+	if f.res.Status != http.StatusOK {
+		f.p.t.Fatalf("tungstentest: submitting %s answered %d:\n%s", f.target, f.res.Status, excerpt(f.res.Body))
+	}
+	f.read()
+	if len(f.errors()) > 0 {
+		// A failed submit leaves the browser's state as it was.
+		f.state = state
+	}
+
+	return f
+}
+
+// errors reads the validation errors the page received.
+func (f *FormTester) errors() map[string]string {
+	f.p.t.Helper()
+
+	var page struct {
+		Props struct {
+			Errors map[string]string `json:"errors"`
+		} `json:"props"`
+	}
+	if err := json.Unmarshal([]byte(f.res.Body), &page); err != nil {
+		f.p.t.Fatalf("tungstentest: the response isn't an Inertia page: %v", err)
+	}
+
+	return page.Props.Errors
+}
+
+// AssertHasErrors fails the test unless each field has a validation error.
+func (f *FormTester) AssertHasErrors(fields ...string) *FormTester {
+	f.p.t.Helper()
+
+	errs := f.errors()
+	if len(errs) == 0 {
+		f.p.t.Errorf("tungstentest: the form has no errors, want errors for %v", fields)
+	}
+	for _, field := range fields {
+		if _, ok := errs[field]; !ok {
+			f.p.t.Errorf("tungstentest: %q has no error; the errors are %v", field, errs)
+		}
+	}
+
+	return f
+}
+
+// AssertHasNoErrors fails the test if the form has validation errors.
+func (f *FormTester) AssertHasNoErrors() *FormTester {
+	f.p.t.Helper()
+
+	if errs := f.errors(); len(errs) > 0 {
+		f.p.t.Errorf("tungstentest: the form has errors %v", errs)
+	}
+
+	return f
+}
+
+// AssertErrorMessage fails the test unless field's error is message.
+func (f *FormTester) AssertErrorMessage(field, message string) *FormTester {
+	f.p.t.Helper()
+
+	if got := f.errors()[field]; got != message {
+		f.p.t.Errorf("tungstentest: %q's error is %q, want %q", field, got, message)
+	}
+
+	return f
+}
+
+// AssertFormState fails the test unless the form's state holds each given
+// value.
+func (f *FormTester) AssertFormState(want State) *FormTester {
+	f.p.t.Helper()
+
+	for _, key := range slices.Sorted(maps.Keys(want)) {
+		if !sameJSON(f.state[key], want[key]) {
+			f.p.t.Errorf("tungstentest: the form's %q is %#v, want %#v", key, f.state[key], want[key])
+		}
+	}
+
+	return f
+}
+
+// AssertRedirectedTo fails the test unless the last submit was redirected to
+// path.
+func (f *FormTester) AssertRedirectedTo(path string) *FormTester {
+	f.p.t.Helper()
+
+	if f.target != path && f.page.Route != "" {
+		if len(f.res.Redirects) == 0 {
+			f.p.t.Errorf("tungstentest: the form was not redirected")
+			return f
+		}
+		if got := f.res.Redirects[len(f.res.Redirects)-1].Header.Get("Location"); got != path {
+			f.p.t.Errorf("tungstentest: redirected to %q, want %q", got, path)
+		}
+	}
+
+	return f
+}
+
+// PageProps returns the current page's structure.
+func (f *FormTester) PageProps() wire.Page { return f.page }
+
+// AssertNotified fails the test unless the last response flashed a
+// notification titled title.
+func (f *FormTester) AssertNotified(title string) *FormTester {
+	f.p.t.Helper()
+
+	assertNotified(f.p.t, f.res, title)
+
+	return f
+}
+
+func assertNotified(t testing.TB, res *webtest.Response, title string) {
+	t.Helper()
+
+	var page struct {
+		Flash map[string]wire.Flash `json:"flash"`
+	}
+	if err := json.Unmarshal([]byte(res.Body), &page); err != nil {
+		t.Errorf("tungstentest: the response isn't an Inertia page (status %d): %v", res.Status, err)
+		return
+	}
+	var titles []string
+	for _, n := range page.Flash[notify.FlashKey].Notifications {
+		if n.Title == title {
+			return
+		}
+		titles = append(titles, n.Title)
+	}
+	t.Errorf("tungstentest: no notification titled %q; the notifications are %q", title, titles)
+}
+
+func sameJSON(a, b any) bool {
+	ja, errA := json.Marshal(a)
+	jb, errB := json.Marshal(b)
+	if errA != nil || errB != nil {
+		return reflect.DeepEqual(a, b)
+	}
+	var va, vb any
+	_ = json.Unmarshal(ja, &va)
+	_ = json.Unmarshal(jb, &vb)
+
+	return reflect.DeepEqual(va, vb)
+}

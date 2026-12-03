@@ -1,0 +1,231 @@
+// Package resource turns a model type into a set of admin pages: a list, a
+// create form and an edit form (subsystems/resources-and-pages.md).
+package resource
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"strings"
+	"unicode"
+
+	"go.laravel.com/model"
+
+	"github.com/florinp/tungsten/data"
+	"github.com/florinp/tungsten/icon"
+	"github.com/florinp/tungsten/schema"
+	"github.com/florinp/tungsten/table"
+)
+
+// Definition is what a developer writes for a resource: its form and table.
+// Other behaviour is added by implementing the optional interfaces below.
+type Definition[T any] interface {
+	Form(s *schema.Schema) *schema.Schema
+	Table(t *table.Table[T]) *table.Table[T]
+}
+
+// Configurer sets a resource's configuration. Configure runs once, in New.
+type Configurer interface {
+	Configure(c *Config)
+}
+
+// Authorizer decides whether the signed-in user may do a to rec. rec is nil
+// for ViewAny and Create. Return nil to allow, or an error such as
+// auth.Deny("") to refuse with 403.
+type Authorizer[T any] interface {
+	Can(c Context, a Ability, rec *T) error
+}
+
+// Scoper narrows every query the resource makes: the list, and the lookup of
+// a record by key for pages and actions.
+type Scoper[T any] interface {
+	Query(c context.Context, q *model.Builder[T]) *model.Builder[T]
+}
+
+// Ability is an operation a user may be allowed to do (ADR-010).
+type Ability string
+
+const (
+	ViewAny   Ability = "viewAny"
+	View      Ability = "view"
+	Create    Ability = "create"
+	Update    Ability = "update"
+	Delete    Ability = "delete"
+	DeleteAny Ability = "deleteAny"
+)
+
+// PageKind names the kind of page a request is for.
+type PageKind string
+
+const (
+	ListPage   PageKind = "resource.list"
+	CreatePage PageKind = "resource.create"
+	EditPage   PageKind = "resource.edit"
+)
+
+// Context is what resource callbacks receive. It embeds the request's
+// context, so model, auth and service helpers accept it directly.
+type Context struct {
+	context.Context
+	Operation schema.Operation
+	Panel     string
+	Page      PageKind
+}
+
+// Config is a resource's configuration. Every field has a default derived
+// from the model type's name.
+type Config struct {
+	// Slug is the URL segment, such as "posts". The default is the
+	// kebab-case plural of the type name.
+	Slug string
+	// Label is the singular name, such as "Post".
+	Label string
+	// PluralLabel is the plural name, such as "Posts".
+	PluralLabel string
+	// RecordTitle is the state key whose value titles a record, such as
+	// "title". The default titles records by key, as "#42".
+	RecordTitle string
+	Navigation  Nav
+}
+
+// Nav places the resource in the panel's navigation.
+type Nav struct {
+	// Group is the label of the navigation group; empty means ungrouped.
+	Group string
+	Icon  icon.Icon
+	// Sort orders items within their group, lowest first.
+	Sort int
+	// Label overrides the item's label, which defaults to PluralLabel.
+	Label string
+	// Hidden leaves the resource out of the navigation.
+	Hidden bool
+}
+
+// Resource is a Definition wrapped with its configuration and data source.
+type Resource[T any] struct {
+	def    Definition[T]
+	config Config
+	source *data.Models[T]
+	host   Host
+	err    error
+}
+
+// New wraps def as a resource. Configuration mistakes are reported when the
+// panel registers it, so startup fails with every problem listed.
+func New[T any](def Definition[T]) *Resource[T] {
+	name := reflect.TypeFor[T]().Name()
+	words := splitWords(name)
+	label := sentence(words)
+	r := &Resource[T]{
+		def: def,
+		config: Config{
+			Slug:        strings.ToLower(strings.Join(append(words[:len(words)-1:len(words)-1], plural(words[len(words)-1])), "-")),
+			Label:       label,
+			PluralLabel: plural(label),
+		},
+	}
+	if c, ok := def.(Configurer); ok {
+		c.Configure(&r.config)
+	}
+
+	var scope func(ctx context.Context, q *model.Builder[T]) *model.Builder[T]
+	if s, ok := def.(Scoper[T]); ok {
+		scope = s.Query
+	}
+	r.source, r.err = data.NewModels[T](scope)
+
+	return r
+}
+
+// Slug returns the resource's URL segment.
+func (r *Resource[T]) Slug() string { return r.config.Slug }
+
+// Config returns the resource's configuration.
+func (r *Resource[T]) Config() Config { return r.config }
+
+// Check reports mistakes in the resource's definition: a reserved slug, or
+// form fields and table columns that the model does not have.
+func (r *Resource[T]) Check() error {
+	if r.err != nil {
+		return fmt.Errorf("resource %s: %w", r.config.Slug, r.err)
+	}
+
+	var errs []error
+	if r.config.Slug == "" || r.config.Slug == "-" || strings.ContainsAny(r.config.Slug, "/{}") {
+		errs = append(errs, fmt.Errorf("resource %s: the slug %q is reserved or invalid", reflect.TypeFor[T](), r.config.Slug))
+	}
+	fields := r.source.Fields()
+	for _, f := range r.form().Fields() {
+		name := f.FieldInfo(schema.Context{Context: context.Background()}).Name
+		if _, ok := fields.Field(name); !ok {
+			errs = append(errs, fmt.Errorf("resource %s: form field %q is not a field of %s", r.config.Slug, name, fields.Type()))
+		}
+	}
+	if err := r.table().Check(fields); err != nil {
+		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
+	}
+
+	return errors.Join(errs...)
+}
+
+// form builds the resource's form. Definitions are built per request, so
+// their callbacks can close over anything.
+func (r *Resource[T]) form() *schema.Schema {
+	return r.def.Form(schema.New("form"))
+}
+
+func (r *Resource[T]) table() *table.Table[T] {
+	return r.def.Table(table.New[T]("main"))
+}
+
+// can asks the definition's Authorizer, if any, whether the user may do a.
+func (r *Resource[T]) can(c Context, a Ability, rec *T) error {
+	if authorizer, ok := r.def.(Authorizer[T]); ok {
+		return authorizer.Can(c, a, rec)
+	}
+
+	return nil
+}
+
+func splitWords(name string) []string {
+	var words []string
+	start := 0
+	runes := []rune(name)
+	for i := 1; i < len(runes); i++ {
+		if unicode.IsUpper(runes[i]) && (unicode.IsLower(runes[i-1]) || i+1 < len(runes) && unicode.IsLower(runes[i+1])) {
+			words = append(words, string(runes[start:i]))
+			start = i
+		}
+	}
+	if len(runes) > 0 {
+		words = append(words, string(runes[start:]))
+	}
+	if len(words) == 0 {
+		return []string{"record"}
+	}
+	for i, w := range words {
+		words[i] = strings.ToLower(w)
+	}
+
+	return words
+}
+
+func sentence(words []string) string {
+	s := strings.Join(words, " ")
+
+	return strings.ToUpper(s[:1]) + s[1:]
+}
+
+// plural returns the English plural of a word or phrase, by its last word.
+func plural(s string) string {
+	lower := strings.ToLower(s)
+	switch {
+	case strings.HasSuffix(lower, "y") && len(lower) > 1 && !strings.ContainsRune("aeiou", rune(lower[len(lower)-2])):
+		return s[:len(s)-1] + "ies"
+	case strings.HasSuffix(lower, "s"), strings.HasSuffix(lower, "x"), strings.HasSuffix(lower, "ch"), strings.HasSuffix(lower, "sh"):
+		return s + "es"
+	}
+
+	return s + "s"
+}

@@ -1,0 +1,18 @@
+# Editors
+.idea/
+.DS_Store
+
+# Node
+node_modules/
+packages/core/dist/
+registry/public/
+
+# Sample app
+examples/blog/.env
+examples/blog/app
+examples/blog/public/build/
+examples/blog/public/hot
+examples/blog/storage/framework/air/
+examples/blog/storage/framework/air-queue/
+examples/blog/storage/*.sqlite
+examples/blog/.vite/
