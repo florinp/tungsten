@@ -102,7 +102,7 @@ func (r *Resource[T]) livePage(req *web.Request, ref wire.PageRef, schemaID stri
 		sc.Operation = schema.Create
 	case r.routeName("edit"):
 		c := Context{Context: req, Operation: schema.Edit, Panel: r.host.ID(), Page: EditPage}
-		rec, err := r.source.Find(req, ref.PageKey)
+		rec, err := r.find(req, ref.PageKey)
 		if err != nil {
 			return nil, sc, web.Fail(err)
 		}

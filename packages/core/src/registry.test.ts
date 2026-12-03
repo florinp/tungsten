@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createRegistry, defineAdmin } from './registry.js';
 
 const TextInput = () => null;
@@ -26,5 +26,15 @@ describe('createRegistry', () => {
 
   it('returns undefined for unknown types', () => {
     expect(registry.resolve({ id: 'x', type: 'field.rich-editor', props: {} })).toBeUndefined();
+  });
+
+  it('warns once when the server uses a key as another kind', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const node = { id: 'hook.x', type: 'custom', component: 'app.rating', props: { kind: 'layout' } };
+    expect(registry.resolve(node)).toBe(Rating);
+    registry.resolve(node);
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toContain('registered as a field');
+    warn.mockRestore();
   });
 });

@@ -60,7 +60,7 @@ func (r *Resource[T]) pageFor(req *web.Request, ref wire.PageRef) (pageCtx[T], e
 		if r.config.Simple {
 			return pageCtx[T]{}, errUnknownAction
 		}
-		rec, err := r.source.Find(req, ref.PageKey)
+		rec, err := r.find(req, ref.PageKey)
 		if err != nil {
 			return pageCtx[T]{}, err
 		}
@@ -70,7 +70,7 @@ func (r *Resource[T]) pageFor(req *web.Request, ref wire.PageRef) (pageCtx[T], e
 		if !r.hasViewPage() {
 			return pageCtx[T]{}, errUnknownAction
 		}
-		rec, err := r.source.Find(req, ref.PageKey)
+		rec, err := r.find(req, ref.PageKey)
 		if err != nil {
 			return pageCtx[T]{}, err
 		}
@@ -208,7 +208,7 @@ func (r *Resource[T]) rootAction(req *web.Request, s *stack[T], id string, call 
 	if s.page.kind == ListPage {
 		t := r.table()
 		if a, ok := t.FindRecordAction(id); ok {
-			rec, err := r.source.Find(req, call.RecordKey)
+			rec, err := r.find(req, call.RecordKey)
 			if err != nil {
 				return nil, err
 			}
@@ -573,9 +573,9 @@ func (e env[T]) ListURL() string { return e.r.indexURL() }
 
 func (e env[T]) CreateURL() string { return e.r.createURL() }
 
-func (e env[T]) EditURL(rec T) string { return e.r.editURL(e.r.source.Key(rec)) }
+func (e env[T]) EditURL(rec T) string { return e.r.editURL(e.r.keyOf(rec)) }
 
-func (e env[T]) ViewURL(rec T) string { return e.r.viewURL(e.r.source.Key(rec)) }
+func (e env[T]) ViewURL(rec T) string { return e.r.viewURL(e.r.keyOf(rec)) }
 
 func (e env[T]) HasViewPage() bool { return e.r.hasViewPage() }
 
@@ -614,7 +614,7 @@ func (e env[T]) Update(ctx context.Context, rec *T, state schema.State) error {
 	return e.r.save(ctx, schema.Edit, rec, e.r.submissionOf(state))
 }
 
-func (e env[T]) Delete(ctx context.Context, rec *T) error { return e.r.source.Delete(ctx, rec) }
+func (e env[T]) Delete(ctx context.Context, rec *T) error { return e.r.writer().Delete(ctx, rec) }
 
 func (e env[T]) CanCreate(ctx context.Context) error { return e.can(ctx, Create, nil) }
 

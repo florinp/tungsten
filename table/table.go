@@ -54,6 +54,7 @@ type Table[T any] struct {
 	columns        []Column[T]
 	filters        []Filter[T]
 	tabs           []*Tab[T]
+	exposed        bool
 	defaultSort    string
 	perPageOptions []int
 	defaultPerPage int
@@ -773,3 +774,66 @@ func encode(rec any) (map[string]any, error) {
 
 	return raw, err
 }
+
+// Requires lists what the table asks of its source: the columns it sorts
+// by (with the default sort) and searches in, its filters and its tabs. A
+// custom source that implements data.Capabilities is checked against it at
+// startup.
+func (t *Table[T]) Requires() data.Supports {
+	var s data.Supports
+	add := func(list *[]string, name string) {
+		if !slices.Contains(*list, name) {
+			*list = append(*list, name)
+		}
+	}
+	for _, col := range t.columns {
+		c := col.common()
+		if c.sortable {
+			add(&s.Sorts, c.name)
+		}
+		if c.search != (searchMode{}) {
+			add(&s.Searches, c.name)
+		}
+	}
+	if sort := strings.TrimPrefix(t.defaultSort, "-"); sort != "" {
+		add(&s.Sorts, sort)
+	}
+	for _, f := range t.filters {
+		add(&s.Filters, f.Name())
+	}
+	for _, tb := range t.tabs {
+		add(&s.Scopes, tb.id)
+	}
+
+	return s
+}
+
+// HasQuery reports whether a tab or a custom filter narrows the records
+// with a model query, which only a model source runs.
+func (t *Table[T]) HasQuery() bool {
+	for _, tb := range t.tabs {
+		if tb.query != nil {
+			return true
+		}
+	}
+	for _, f := range t.filters {
+		if cf, ok := f.(*CustomFilter[T]); ok && cf.query != nil {
+			return true
+		}
+	}
+
+	return false
+}
+
+// ExposeToWidgets passes the list's current query to the list page's
+// header widgets, which read it with resource.QueryFor or
+// resource.TableQuery, and reloads them whenever the table changes, so
+// their figures follow the search, filters and tab.
+func (t *Table[T]) ExposeToWidgets() *Table[T] {
+	t.exposed = true
+
+	return t
+}
+
+// ExposesToWidgets reports whether ExposeToWidgets was called.
+func (t *Table[T]) ExposesToWidgets() bool { return t.exposed }

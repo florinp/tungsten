@@ -34,9 +34,14 @@ func (p *PanelTester) Dashboard() *WidgetsTester {
 	return newWidgets(p, res)
 }
 
-// Widgets returns the list page's header and footer widgets.
+// Widgets returns the list page's header and footer widgets. After a
+// change to the table it opens the page again with the table's state.
 func (l *ListTester) Widgets() *WidgetsTester {
 	l.p.t.Helper()
+
+	if l.partial {
+		l.load(false)
+	}
 
 	return newWidgets(l.p, l.res)
 }
@@ -159,6 +164,40 @@ func (w *WidgetsTester) LoadWidgets() *WidgetsTester {
 	}
 	slices.Sort(groups)
 	w.data = w.check(w.first.LoadDeferredGroups(groups...))
+
+	return w
+}
+
+// FilterChart picks value in a chart's filter, as its select does: it
+// reopens the page with widgets[<id>][filter] in the query and loads the
+// widgets.
+func (w *WidgetsTester) FilterChart(id, value string) *WidgetsTester {
+	w.p.t.Helper()
+
+	w.mustWidget(id)
+	u := *w.first.Request.URL
+	q := u.Query()
+	q.Set("widgets["+id+"][filter]", value)
+	u.RawQuery = q.Encode()
+	res := w.p.visit(http.MethodGet, u.RequestURI(), nil, nil)
+	if res.Status != http.StatusOK {
+		w.p.t.Fatalf("tungstentest: GET %s answered %d, want 200:\n%s", u.RequestURI(), res.Status, excerpt(res.Body))
+	}
+	next := newWidgets(w.p, res)
+	*w = *next
+
+	return w.LoadWidgets()
+}
+
+// AssertChartFilter asserts the value a chart's filter shows.
+func (w *WidgetsTester) AssertChartFilter(id, value string) *WidgetsTester {
+	w.p.t.Helper()
+
+	var props wire.ChartWidgetProps
+	DecodeProps(w.p.t, w.mustWidget(id), &props)
+	if props.Filter != value {
+		w.p.t.Errorf("tungstentest: the chart %q filters by %q, want %q", id, props.Filter, value)
+	}
 
 	return w
 }

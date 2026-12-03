@@ -79,7 +79,11 @@ func TestStrictAuthorizationNeedsACanMethod(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "categories has no Can method") {
 		t.Errorf("Check() = %v", err)
 	}
-	if got := testapp.Panel().Unauthorized(); len(got) != 3 {
+	tp := testapp.Panel()
+	if err := tp.Check(); err != nil {
+		t.Fatal(err)
+	}
+	if got := tp.Unauthorized(); len(got) != 3 {
 		t.Errorf("the resources without Can are %v, want events, categories and articles", got)
 	}
 }

@@ -1,6 +1,7 @@
-import { usePoll } from '@inertiajs/react';
+import { router, usePoll } from '@inertiajs/react';
+import { useState } from 'react';
 import { useAdminPage } from './page.js';
-import type { Node, WidgetProps } from './wire.gen.js';
+import type { ChartWidgetProps, Node, WidgetProps } from './wire.gen.js';
 
 /**
  * widgetDataProp is the prop that holds a widget's data:
@@ -27,4 +28,31 @@ export function useWidget<T = unknown>(node: Node) {
   usePoll(pollMs, { only: [prop] }, { autoStart: pollMs > 0 });
 
   return { props, data, prop };
+}
+
+/**
+ * widgetFilterData is the reload data that picks value in a chart's
+ * filter: the query widgets[<id>][filter], which Go reads (and checks
+ * against the options) as c.Filter.
+ */
+export function widgetFilterData(widgetId: string, value: string) {
+  return { widgets: { [widgetId]: { filter: value } } };
+}
+
+/**
+ * useWidgetFilter holds a chart's filter value. Changing it reloads the
+ * chart's data only, with the value in the URL, so a reload keeps it.
+ */
+export function useWidgetFilter(node: Node) {
+  const props = node.props as ChartWidgetProps;
+  const [value, setValue] = useState(props.filter ?? '');
+
+  return {
+    options: props.filters ?? [],
+    value,
+    setFilter: (next: string) => {
+      setValue(next);
+      router.reload({ only: [widgetDataProp(node)], data: widgetFilterData(props.widgetId, next) });
+    },
+  };
 }

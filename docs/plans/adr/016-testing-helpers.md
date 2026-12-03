@@ -89,3 +89,7 @@ func TestPostsAdmin(t *testing.T) {
 ## Milestone 7 result (2026-12-03): view and widget helpers
 
 `PanelTester.View(slug, key)` returns a `ViewTester`. Its assertions compare an entry's formatted text: `AssertEntry`, `AssertEntryVisible`, `AssertEntryHidden`, `AssertEntryColor` and `AssertRepeatableCount`. Paths such as `comments.1.body` reach into repeatable items. `AssertRecordStateHidden` checks that no `data.record` is sent. The tester also has `Relation`, `MountAction`, the action visibility assertions and `Widgets`. `ActionTester.AssertEntry` checks a View modal. `PanelTester.Dashboard()` and the `Widgets()` method on the list, form and view testers return a `WidgetsTester`. `AssertWidgetDeferred` checks the `widget:<id>` group. `LoadWidgets` loads every widget group with `LoadDeferredGroups`. `ReloadWidget(id)` does the partial reload a poll sends. The stat, chart and table assertions read the loaded props with `Prop[T]`.
+
+## Milestone 8 result, first half (2026-12-04): plugins and custom pages
+
+Plugin authors test against `tungstentest/testuser`, a small app with a users table, a factory and `Options(panels, migrations...)`, so a plugin's tests need no app of their own. The plugin's `Boot` migrations run under `RefreshDatabase` as they would in an app. Custom pages and render hooks have helpers (`Page`, `PageForm`, `Hooks`, `AssertRenderHook*`), and chart filters have `FilterChart`. The list tester's reloads now include the table's `reloads`, as the browser's do.

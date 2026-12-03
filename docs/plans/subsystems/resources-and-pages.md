@@ -328,3 +328,8 @@ Hook behaviour is asserted with the database assertions (https://laravel.com/go/
 - **Default header actions** now depend on the view page. The view page gets Edit. When a view page exists, the edit page gets View and Delete; without one, it gets Delete only. `WithHeaderActions` covers the view page too, and record actions are allowed there.
 - **Relation managers on view pages.** They show under the infolist, read-only. Header and bulk actions are dropped, and of the row actions only view-only ones are kept. The server resolves actions from that read-only table, so a forged Dissociate posted from a view page is a 403. This replaces "edit page only" in "As built (M6)".
 - **Resource widgets**: see `subsystems/widgets.md`, "As built (M7)". `page.header` and `page.footer` hold the widget grids.
+
+## As built (M8, first half)
+
+- **Custom pages** are `panel.Page(slug)` values, not `page.Custom`. They render through the single `tungsten/Page` component with the kind `custom` (or `dashboard` for widget pages), except `Handle` pages that call `tungsten.Render`. `panel.md` lists the five bodies.
+- **Custom sources.** A definition with `Source() data.Source[T]` (`resource.WithSource[T]`) lists, finds, creates, updates and deletes through that source. `T` still needs a key field and JSON names, for the field map. Update gets the record with the new values set, plus the changed values. Bulk actions find the listed keys one by one, or page through `List` for "all matching". Relation managers, relationship fields, `Unique`, tab badges and model `Query` callbacks on tabs and custom filters are refused at startup, because they need a model. A relationship select that points at such a resource has no query and is not resolved through it.

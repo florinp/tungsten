@@ -27,7 +27,8 @@ import type { ColumnProps, FilterIndicator, Node, Selection, TableProps } from '
 
 /**
  * useTable reads a table node's data and changes its state with partial
- * reloads of data.tables.<id> only. The state stays in the URL, so a reload
+ * reloads of data.tables.<id> only, with the props the table names in
+ * reloads (header widgets it is exposed to). The state stays in the URL, so a reload
  * or a shared link shows the same rows (ADR-006). A table with a poll
  * interval reloads its rows on that interval.
  */
@@ -36,7 +37,7 @@ export function useTable(node: Node) {
   const data = useTableData(props.tableId);
   const tabCounts = useAdminPage().props.data?.tabs?.[props.tableId];
   const [loading, setLoading] = useState(false);
-  const only = [`data.tables.${props.tableId}`];
+  const only = [`data.tables.${props.tableId}`, ...(props.reloads ?? [])];
   const defaults: TableDefaults = { perPage: props.perPageOptions[0] ?? 10, tab: props.tabs?.[0]?.id, persist: props.persist };
   const state = data?.state;
 

@@ -6,14 +6,18 @@ import (
 
 	"go.laravel.com/auth"
 
+	"github.com/florinp/tungsten/hook"
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/lang"
+	"github.com/florinp/tungsten/layout"
 	"github.com/florinp/tungsten/panel"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/theme/palette"
 
 	applang "app/lang"
+	"github.com/florinp/tungsten/examples/plugins/announcements"
+
 	"app/models"
 )
 
@@ -57,6 +61,12 @@ func Panel() *panel.Panel[models.User] {
 			resource.New[models.Post](PostResource{}),
 			resource.New[models.Category](CategoryResource{}),
 			resource.New[models.KitchenSink](KitchenSinkResource{}),
+			resource.New[models.Link](LinkResource{}),
 		).
+		Pages(Pages()...).
+		// An example plugin: its own module, migration and registry items
+		// (examples/plugins/announcements).
+		Plugins(announcements.New().NavigationGroup("Content").NavigationSort(3)).
+		RenderHook(hook.SidebarFooter, layout.Custom("app.version").Props(map[string]string{"version": panel.Version})).
 		Dashboard(Widgets()...)
 }

@@ -242,10 +242,16 @@ const lockPath = "resources/js/components/tungsten/.tungsten-lock.json"
 type lock struct {
 	Version string            `json:"version"`
 	Files   map[string]string `json:"files"`
+	// Plugins holds what tungsten:plugin installed, by registry namespace.
+	Plugins map[string]pluginLock `json:"plugins,omitzero"`
 }
 
 func writeLock(dir string) error {
 	l := lock{Version: panel.Version, Files: map[string]string{}}
+	// Installing again keeps the plugins' records.
+	if old, err := readLock(dir); err == nil {
+		l.Plugins = old.Plugins
+	}
 	add := func(rel string) error {
 		data, err := os.ReadFile(filepath.Join(dir, rel))
 		if err != nil {
@@ -276,10 +282,5 @@ func writeLock(dir string) error {
 		}
 	}
 
-	encoded, err := json.Marshal(l, json.Deterministic(true), jsontext.WithIndent("  "))
-	if err != nil {
-		return err
-	}
-
-	return os.WriteFile(filepath.Join(dir, filepath.FromSlash(lockPath)), append(encoded, '\n'), 0o644)
+	return saveLock(dir, l)
 }

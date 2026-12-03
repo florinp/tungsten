@@ -25,7 +25,8 @@ const Fallback = "en"
 // app's on top.
 type Catalogue struct {
 	messages map[string]map[string]string
-	// own are the framework's keys, which the browser needs.
+	// own are the keys the browser needs: the framework's and those of
+	// catalogues marked ForBrowser.
 	own []string
 }
 
@@ -48,12 +49,45 @@ func NewCatalogue(apps ...fs.FS) (*Catalogue, error) {
 		if info, err := fs.Stat(app, "lang"); err == nil && info.IsDir() {
 			dir = "lang"
 		}
-		if err := c.load(app, dir); err != nil {
+		keys, err := c.loadKeys(app, dir)
+		if err != nil {
 			return nil, err
+		}
+		if _, ok := app.(browserFS); ok {
+			c.own = slices.Compact(slices.Sorted(slices.Values(append(c.own, keys...))))
 		}
 	}
 
 	return c, nil
+}
+
+// ForBrowser marks a catalogue whose messages the browser needs too, such
+// as a plugin's strings for its React components: Client sends its keys
+// along with the framework's. An app's other catalogues are resolved on
+// the server only.
+func ForBrowser(fsys fs.FS) fs.FS { return browserFS{fsys} }
+
+type browserFS struct{ fs.FS }
+
+// loadKeys loads fsys's messages and returns their keys.
+func (c *Catalogue) loadKeys(fsys fs.FS, dir string) ([]string, error) {
+	before := map[string]map[string]string{}
+	for locale, m := range c.messages {
+		before[locale] = maps.Clone(m)
+	}
+	if err := c.load(fsys, dir); err != nil {
+		return nil, err
+	}
+	var keys []string
+	for locale, m := range c.messages {
+		for key, msg := range m {
+			if old, ok := before[locale][key]; !ok || old != msg {
+				keys = append(keys, key)
+			}
+		}
+	}
+
+	return keys, nil
 }
 
 func (c *Catalogue) load(fsys fs.FS, dir string) error {
@@ -137,8 +171,9 @@ func (c *Catalogue) Missing(locale string) []string {
 	return missing
 }
 
-// Client returns the framework's messages in locale that the browser
-// uses: every key but the validation messages, which the server fills.
+// Client returns the messages in locale that the browser uses: the
+// framework's and those of catalogues marked ForBrowser, every key but the
+// validation messages, which the server fills.
 func (c *Catalogue) Client(locale string) map[string]string {
 	out := make(map[string]string, len(c.own))
 	for _, key := range c.own {

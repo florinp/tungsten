@@ -68,12 +68,19 @@ type Panel[U any] struct {
 	messagesHash string
 	debug        bool
 
+	// own holds what the app configured. The fields below are those
+	// parts joined with the plugins', set by Check (applyPlugins).
+	own     parts
+	plugins []Plugin
+
 	resources  []resource.Any
+	pages      []*CustomPage
 	widgets    []widget.Widget
 	dashCols   int
 	groups     []*NavGroup
 	items      []*NavItem
 	userMenu   []*MenuItem
+	hooks      []hookEntry
 	navUsing   func(ctx context.Context, groups []wire.NavGroup) []wire.NavGroup
 	middleware []web.Middleware
 	bulkLimit  int
@@ -222,21 +229,29 @@ func (p *Panel[U]) Locales(def string, more ...string) *Panel[U] {
 // as de.json, at the root of fsys or in its lang directory. Their keys win
 // over the framework's (ADR-012).
 func (p *Panel[U]) Translations(fsys fs.FS) *Panel[U] {
-	p.translations = append(p.translations, fsys)
+	p.own.translations = append(p.own.translations, fsys)
 
 	return p
 }
 
 // Resources sets the panel's resources.
 func (p *Panel[U]) Resources(rs ...resource.Any) *Panel[U] {
-	p.resources = rs
+	p.own.resources = rs
+
+	return p
+}
+
+// Pages adds custom pages (ADR-011), served at /{panel}/pages/{slug}.
+func (p *Panel[U]) Pages(ps ...*CustomPage) *Panel[U] {
+	p.own.pages = append(p.own.pages, ps...)
 
 	return p
 }
 
 // Dashboard sets the widgets on the dashboard page (subsystems/widgets.md).
+// More dashboards are custom pages with Widgets.
 func (p *Panel[U]) Dashboard(ws ...widget.Widget) *Panel[U] {
-	p.widgets = ws
+	p.own.widgets = ws
 
 	return p
 }
@@ -252,7 +267,7 @@ func (p *Panel[U]) DashboardColumns(n int) *Panel[U] {
 // Middleware adds middleware that runs on the panel's pages after
 // authentication and the access gate.
 func (p *Panel[U]) Middleware(mw ...web.Middleware) *Panel[U] {
-	p.middleware = append(p.middleware, mw...)
+	p.own.middleware = append(p.own.middleware, mw...)
 
 	return p
 }
@@ -271,10 +286,13 @@ func (p *Panel[U]) ID() string { return p.id }
 // URLPath returns the panel's URL path.
 func (p *Panel[U]) URLPath() string { return p.path }
 
-// Check reports mistakes in the panel and its resources, and loads its
-// catalogues.
+// Check registers the panel's plugins, then reports mistakes in the panel
+// and its resources, and loads its catalogues.
 func (p *Panel[U]) Check() error {
 	var errs []error
+	if err := p.applyPlugins(); err != nil {
+		errs = append(errs, err)
+	}
 	if p.id == "" || strings.ContainsAny(p.id, "./{} ") {
 		errs = append(errs, fmt.Errorf("panel: %q is not a valid panel ID", p.id))
 	}
@@ -325,6 +343,17 @@ func (p *Panel[U]) Check() error {
 			errs = append(errs, fmt.Errorf("panel %s: a navigation group has no label", p.id))
 		}
 	}
+	pages := map[string]bool{}
+	for _, c := range p.pages {
+		if pages[c.slug] {
+			errs = append(errs, fmt.Errorf("panel %s: two pages use the slug %q", p.id, c.slug))
+		}
+		pages[c.slug] = true
+		for _, err := range c.check() {
+			errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
+		}
+	}
+	errs = append(errs, p.checkHooks()...)
 
 	catalogue, err := lang.NewCatalogue(p.translations...)
 	if err != nil {
@@ -345,7 +374,8 @@ func (p *Panel[U]) Check() error {
 }
 
 // Unauthorized lists the panel's resources without a Can method, which
-// allow everything to anyone the Access gate lets in.
+// allow everything to anyone the Access gate lets in. It counts the
+// plugins' resources once Check has run.
 func (p *Panel[U]) Unauthorized() []string {
 	var slugs []string
 	for _, r := range p.resources {
@@ -397,6 +427,7 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 	for _, r := range p.resources {
 		r.Register(host[U]{p}, group)
 	}
+	p.pageRoutes(group)
 	group.Post("/-/actions/run", p.runAction).Name("internal.actions.run")
 	group.Post("/-/actions/mount", p.mountAction).Name("internal.actions.mount")
 	// Live fields post as the user types: allow a busy form, refuse a flood.
@@ -652,7 +683,9 @@ func (h host[U]) UserKey(ctx context.Context) string {
 func (h host[U]) RelatedQuery(ctx context.Context, t reflect.Type) (*db.Query, bool) {
 	for _, r := range h.p.resources {
 		if r.RecordType() == t {
-			return r.SelectQuery(ctx), true
+			if q := r.SelectQuery(ctx); q != nil {
+				return q, true
+			}
 		}
 	}
 
@@ -682,4 +715,5 @@ type Any interface {
 	RegistersGlobalResetRoute() bool
 	Unauthorized() []string
 	StagingDisk() string
+	PluginList() []Plugin
 }

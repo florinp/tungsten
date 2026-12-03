@@ -3,7 +3,7 @@
   "files": {
     "resources/js/components/tungsten/actions/action-button.tsx": "48bce4749dd272b5e7c41ff1b746e536d3dce85391cf9f4d020b7d00e1c4ea85",
     "resources/js/components/tungsten/actions/actions-layout.tsx": "699e6e73b4aa238113304a9154e48f570900015c84d36dd0beaa3600a8fd232d",
-    "resources/js/components/tungsten/actions/modals.tsx": "f28efc17c9ed760ff96ad15b2c3e96ad418a3f01e8a9e1fdb7b8e84adcb0086d",
+    "resources/js/components/tungsten/actions/modals.tsx": "b1d33008202d67e6b6f4e4eaa5641d62dd6c40cbd9cdb24a2d2a08f4573cdc62",
     "resources/js/components/tungsten/entries/entries.tsx": "dda59932a0493f1181b128ac73f1a95927d7c5e7d27095f13a982d33c578967f",
     "resources/js/components/tungsten/error.tsx": "59d31c72579967595ed504afd53b88237ce5c99a83a368caaeb84ee545da7cc0",
     "resources/js/components/tungsten/fields/checkbox-list.tsx": "87a80ed85970dc64a5589b15c86a7b1394a099d12909b211a46de7a2673bea05",
@@ -36,17 +36,29 @@
     "resources/js/components/tungsten/lib/slot.tsx": "33b5e741a12caf7706cccf15e5f1393d4dbf8f74902b524786f8e22a4763cb97",
     "resources/js/components/tungsten/lib/theme.ts": "cc2603c3c48da25890a10159549581f31c555d04bd53879168bd9a2fb0eec3ad",
     "resources/js/components/tungsten/link.tsx": "5cf0f0726e5e3bee0dbb77ba91e7ed98517642f75c815fbe4132046c1a9fd373",
-    "resources/js/components/tungsten/page.tsx": "77aa80b52e32c0e166326b26c2fcf9a4c0d8e6f818dc80656792ee96abc63bd7",
+    "resources/js/components/tungsten/page.tsx": "bbdeab602d0079fd0050cae5e181f099179c7e248dc078e7ca1a7d3271e3a6ac",
     "resources/js/components/tungsten/relations.tsx": "3382a22f9caa20ec345fb6257d46152bd57de0243b627cdf3a37491358079b69",
     "resources/js/components/tungsten/renderers.tsx": "8b80b83977865c4da6615dcc0dd8e836a6d458fc853b62c226659baec1e73e0e",
-    "resources/js/components/tungsten/shell.tsx": "eb3c3f8ceed273cf7792cac07bb45ca9840336936e0fa3854aab29e91128c0fe",
+    "resources/js/components/tungsten/shell.tsx": "651f88d515a0177f53c38d57847c29026bdd8a2358db8ec00706acd9d1142df8",
     "resources/js/components/tungsten/table/cells.tsx": "f814bcbd9d9fb7260b933157bd229499f9e85bb8e25b8c1f5e07a73304634d71",
     "resources/js/components/tungsten/table/filters.tsx": "3640e3c2a1dfbd97c0ac78cc34fa11545716b67a12c24c36d5b39623ad868395",
     "resources/js/components/tungsten/table/record-actions.tsx": "0803539cccf26432d790f3b27db1abd05e4bcafd7a0236f7e4c583d2b5bd280b",
-    "resources/js/components/tungsten/table/table.tsx": "31a356917ea0d5fec5e86c71774e474c9d19c846ece49e469242b387b7414368",
+    "resources/js/components/tungsten/table/table.tsx": "4c629ca313418a383fca9ef22b277bad8edcb809e34779966f483fb591be3a58",
     "resources/js/components/tungsten/widgets/chart-view.tsx": "70fc45545e2d25fb5fb5c38743b1b7ff4b77552882df598cc13b37a0c211bbd1",
-    "resources/js/components/tungsten/widgets/widgets.tsx": "c03b1768e6705a2d573aaf45adaebf8588603bcf061b8d529f6525c08e92f180",
+    "resources/js/components/tungsten/widgets/widgets.tsx": "78a5a032bb09548a933a876d07ab1e9fe8b27d7db3fea9ef7ace6a5c58edccc7",
     "resources/js/pages/tungsten/Page.tsx": "ad7fad1173cf73076d1ab6466b2b200f4eae0266f2d5e82da4823b6c84514b4a",
-    "resources/js/tungsten.tsx": "b3b80e00711c04730e9280d28e9dd5a27fdd3efa0f20c5acd328de76922aafda"
+    "resources/js/tungsten.tsx": "febf0e2e1f753cddf7329fe7aa2865da577ac4232f9f41236ba7e812cc3fc1a9"
+  },
+  "plugins": {
+    "@announcements": {
+      "url": "http://localhost:8778/r/{name}.json",
+      "items": [
+        "@announcements/banner"
+      ],
+      "files": {
+        "resources/js/components/announcements/banner.tsx": "e62a2f275e1e0097d96677a38b457b3481f5528fc2494eae51481ae8c0724572",
+        "resources/js/components/announcements/register.ts": "e484323eaf7da0c349b8a1ecfdc4079c1a16f3bd955979ed4e624a294ee82415"
+      }
+    }
   }
 }

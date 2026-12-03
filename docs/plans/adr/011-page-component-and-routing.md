@@ -82,3 +82,7 @@ A panel registered as `panel.New[U]("admin").Path("/admin")` owns these routes, 
 - The view route `GET /{panel}/{slug}/{key}` (`<panel>.<slug>.view`) is registered only for a resource with an infolist that is neither simple nor a relation. It is a page of kind `resource.view`, and its signed reference uses operation `view`, so actions posted from it are checked against the view page (and the View ability), not the edit page.
 - The dashboard (`<panel>.dashboard`) renders the panel's widgets as the page body.
 - `wire.Page` gained `header` and `footer`: the resource-page widget grids, rendered above the body and below the relation tabs.
+
+## Milestone 8 result, first half (2026-12-04)
+
+Custom pages keep the single component. `panel.Page(slug)` with a `Content`, `Form`, `Component` or `Widgets` body renders `tungsten/Page` with the kind `custom` (or `dashboard`) at `/{panel}/pages/{slug}`. A `Component` body is a node `{type: "custom", component: key, props: {kind: "page", config, data}}`, and core warns when the key is registered with another kind. The escape hatch is a `Handle` page whose handler calls `tungsten.Render(r, "admin/Reports", props)`: it renders the app's own Inertia page with the panel's shared props, and that page uses `Page.layout = [AdminLayout, { config }]` and `PageHeader` from `@/components/tungsten/page`. `tungsten.Render` fails outside a `Handle` page, so it cannot skip the page's `Can` check.

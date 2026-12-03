@@ -22,6 +22,7 @@
   "menuColor": "default",
   "menuAccent": "subtle",
   "registries": {
+    "@announcements": "http://localhost:8778/r/{name}.json",
     "@tungsten": "http://localhost:8765/{style}/{name}.json"
   }
 }

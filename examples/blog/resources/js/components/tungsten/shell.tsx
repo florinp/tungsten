@@ -1,6 +1,8 @@
 import {
   badgeFor,
   checkProtocol,
+  HookSlot,
+  useHook,
   pageLayout,
   PanelTheme,
   useAppearance,
@@ -89,6 +91,7 @@ export function Shell({ children }: { children: ReactNode }) {
   return (
     <TooltipProvider>
       {shared.theme && <PanelTheme theme={shared.theme} locale={shared.locale} />}
+      <HookSlot name="body.start" />
       {pageLayout(page, shared) === 'simple' ? (
         <SimpleLayout>
           {alert}
@@ -97,6 +100,7 @@ export function Shell({ children }: { children: ReactNode }) {
       ) : (
         <PanelLayout alert={alert}>{body}</PanelLayout>
       )}
+      <HookSlot name="body.end" />
       <Toaster position={rtl ? 'top-left' : 'top-right'} dir={rtl ? 'rtl' : 'ltr'} theme={resolved} />
     </TooltipProvider>
   );
@@ -129,13 +133,17 @@ function PanelLayout({ alert, children }: { alert: ReactNode; children: ReactNod
               <SidebarMenuButton size="lg" {...slot(<Link href={shared.panel.path} />, <Brand />)} />
             </SidebarMenuItem>
           </SidebarMenu>
+          <HookSlot name="sidebar.start" />
         </SidebarHeader>
         <SidebarContent>
+          <HookSlot name="sidebar.nav.start" wrap={(children) => <SidebarGroup>{children}</SidebarGroup>} />
           {shared.navigation.map((group, index) => (
             <NavGroupView key={group.label || index} group={group} />
           ))}
+          <HookSlot name="sidebar.nav.end" wrap={(children) => <SidebarGroup>{children}</SidebarGroup>} />
         </SidebarContent>
         <SidebarFooter>
+          <HookSlot name="sidebar.footer" />
           <UserMenu />
         </SidebarFooter>
         <SidebarRail />
@@ -144,6 +152,7 @@ function PanelLayout({ alert, children }: { alert: ReactNode; children: ReactNod
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ms-1" aria-label={t('shell.sidebar.toggle')} title={t('shell.sidebar.toggle')} />
           <Separator orientation="vertical" className="me-2 data-[orientation=vertical]:h-4" />
+          <HookSlot name="topbar.start" />
           <Breadcrumb aria-label={t('shell.breadcrumbs')}>
             <BreadcrumbList>
               {page.breadcrumbs.map((crumb, index) => (
@@ -156,9 +165,11 @@ function PanelLayout({ alert, children }: { alert: ReactNode; children: ReactNod
               ))}
             </BreadcrumbList>
           </Breadcrumb>
+          <HookSlot name="topbar.end" wrap={(children) => <div className="ms-auto flex items-center gap-2">{children}</div>} />
         </header>
         {alert && <div className="px-4 pt-4">{alert}</div>}
         <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</div>
+        <HookSlot name="footer" wrap={(children) => <footer className="px-4 pb-4 md:px-6">{children}</footer>} />
       </SidebarInset>
     </SidebarProvider>
   );
@@ -266,6 +277,9 @@ function UserMenu() {
   const logout = shared.auth?.logout;
 
   const sections: ReactNode[] = [];
+  const before = useHook('user-menu.before');
+  const after = useHook('user-menu.after');
+  if (before.length > 0) sections.push(<HookSlot key="before" name="user-menu.before" wrap={(children) => <div className="px-2 py-1.5">{children}</div>} />);
   const links = [
     profile && <DropdownMenuItem key="profile" {...slot(<Link href={profile} />, <><UserIcon />{t('shell.profile')}</>)} />,
     ...(shared.userMenu ?? []).map((item, index) =>
@@ -322,6 +336,7 @@ function UserMenu() {
       </DropdownMenuGroup>,
     );
   }
+  if (after.length > 0) sections.push(<HookSlot key="after" name="user-menu.after" wrap={(children) => <div className="px-2 py-1.5">{children}</div>} />);
   if (!user && sections.length === 0) return null;
 
   return (

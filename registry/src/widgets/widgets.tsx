@@ -3,6 +3,7 @@ import {
   RenderNodes,
   useT,
   useWidget,
+  useWidgetFilter,
   widgetDataProp,
   type ChartData,
   type ChartWidgetProps,
@@ -16,9 +17,11 @@ import { Deferred } from '@inertiajs/react';
 import { lazy, Suspense, type ReactNode } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Skeleton } from '@/components/ui/skeleton';
 import { gridClasses, gridItem } from '@/components/tungsten/lib/grid';
 import { Icon } from '@/components/tungsten/lib/icons';
+import { selectRoot } from '@/components/tungsten/lib/slot';
 import { textColor } from '@/components/tungsten/lib/theme';
 import { cn } from '@/lib/utils';
 
@@ -60,13 +63,14 @@ export function WidgetData({ node, fallback, children }: { node: Node; fallback:
   );
 }
 
-function WidgetCard({ props, children }: { props: WidgetProps; children: ReactNode }) {
+function WidgetCard({ props, action, children }: { props: WidgetProps; action?: ReactNode; children: ReactNode }) {
   return (
     <Card className="h-full">
-      {(props.heading || props.description) && (
+      {(props.heading || props.description || action) && (
         <CardHeader>
           {props.heading && <CardTitle>{props.heading}</CardTitle>}
           {props.description && <CardDescription>{props.description}</CardDescription>}
+          {action && <CardAction>{action}</CardAction>}
         </CardHeader>
       )}
       <CardContent className="min-w-0">{children}</CardContent>
@@ -156,7 +160,7 @@ export function ChartWidget({ node }: { node: Node }) {
   const placeholder = <Skeleton className="w-full" style={{ height: chart.maxHeight }} />;
 
   return (
-    <WidgetCard props={props}>
+    <WidgetCard props={props} action={<ChartFilter node={node} />}>
       <WidgetData node={node} fallback={placeholder}>
         {() =>
           data && data.datasets.length > 0 ? (
@@ -169,6 +173,28 @@ export function ChartWidget({ node }: { node: Node }) {
         }
       </WidgetData>
     </WidgetCard>
+  );
+}
+
+/** ChartFilter is a chart's filter select, when Go gave it options. */
+function ChartFilter({ node }: { node: Node }) {
+  const filter = useWidgetFilter(node);
+  const t = useT();
+  if (filter.options.length === 0) return null;
+
+  return (
+    <Select {...selectRoot(filter.options)} value={filter.value} onValueChange={(value: unknown) => filter.setFilter(String(value))}>
+      <SelectTrigger size="sm" aria-label={t('widgets.filter')}>
+        <SelectValue />
+      </SelectTrigger>
+      <SelectContent>
+        {filter.options.map((o) => (
+          <SelectItem key={o.value} value={o.value} disabled={o.disabled}>
+            {o.label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
   );
 }
 

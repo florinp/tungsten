@@ -243,3 +243,7 @@ Run against shadcn CLI 4.24.0, `@shadcn/registry` 0.3.0 and a fresh `laravel new
 
 - **Core ships as a packed tarball during development.** A `file:` link to `packages/core` makes Vite resolve a second React and a second `@inertiajs/react` from `packages/core/node_modules`. `npm pack` plus `--core path/to.tgz` avoids that.
 - **Browser automation note.** A password manager's "save login" overlay swallowed real mouse clicks on one tab. It was not an app bug, since the same handler worked through `element.click()` and in a fresh tab.
+
+## Milestone 8 result, first half (2026-12-04)
+
+Plugins ship UI as a registry of their own, under their own namespace. `laravel tungsten:plugin @ns=<url with {name}> <items...>` adds the namespace to `components.json`, installs the items with `npx tungsten sync` (never overwriting), and records the written files in `.tungsten-lock.json` under `plugins.<ns>` (`url`, `items`, `files`), so `tungsten:upgrade` and `tungsten:doctor` can tell them apart. The command prints the import line for a `register.ts` file and leaves `tungsten.tsx` to the developer. The example plugin (`examples/plugins/announcements`) builds its registry with `shadcn build` into `public/r`. The core gained `HookSlot`, `useHook`, `useWidgetFilter` and the `page` component kind.

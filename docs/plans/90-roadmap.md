@@ -241,6 +241,36 @@ flowchart LR
 
 **Dependencies:** M5, M6, M7. **Size:** L. **Release:** v1.0.0 after a release-candidate period.
 
+**Status (2026-12-04): first half done.** Built:
+
+- **Plugins.** `plugin.Plugin` (an alias of `panel.Plugin`), `plugin.Booter`, `panel.Registrar` (resources, pages, widgets, navigation groups and items, user-menu items, render hooks, middleware, translations, `Plugin(id)`), `Panel.Plugins` and `PluginList`. Registration rebuilds from scratch on each `Check`, and `Boot` runs once per plugin ID before the panels are checked. Error pages stay in panel middleware; there is no `Registrar.Errors`.
+- **Render hooks.** `hook.Name` for every slot in the doc except `HeadEnd` (use `head.Merge`), with resource, page-kind and route scopes, guests limited to the `auth.*` slots, and `HookSlot` in the registry's shell, page, table and modal files.
+- **Custom pages.** `panel.Page(slug)` with a `Content`, `Form`/`Save`, `Component`, `Widgets` or `Handle` body, and `tungsten.Render` for a React page inside the shell (`AdminLayout`, `PageHeader`). The blog has one of each, under Examples.
+- **Custom sources.** `resource.WithSource[T]`, `data.Slice`, `data.Capabilities` checked against `Table.Requires()` at startup, and an HTTP source in the blog (the links resource over `/api/demo/links`).
+- **Dashboards.** More dashboards as widget pages, chart `Filter` (value checked on the server), and `Table.ExposeToWidgets` with `resource.QueryFor` and `resource.TableQuery`.
+- **Plugin install.** `laravel tungsten:plugin @ns=url items...` and the example plugin `examples/plugins/announcements` (its own module: a resource, a banner hook, German strings, a migration through `Boot`, a registry with `banner.tsx` and `register.ts`). It installed into the blog with `go get` (here a `replace`) and `tungsten:plugin`, which met the acceptance criterion. Plugin strings now reach the browser (`lang.ForBrowser`).
+- **Testing.** `tungstentest/testuser`, `Page`, `PageForm`, the hook assertions and `FilterChart`. The tests are `plugins_test.go`, `sources_test.go`, `exposed_test.go` and `plugincmd_test.go` at the root, the plugin's own tests, and the blog's `pages_test.go` and dashboard tests.
+- **Browser check.** The banner showed on resource and custom pages, with its Dismiss button labelled from the plugin's strings. The chart filter changed the URL and reloaded only that chart. The posts "Shown" stat went from 42 to 12 on the Published tab. The post board, Reports, About, links dashboard and settings pages rendered, and settings saved.
+
+Deviations:
+
+- Custom pages have no header actions yet. Their forms refuse live fields, uploads, actions and remote selects.
+- A `tungsten.Render` page shows the shell's hooks but not `content.start` or `content.end`.
+- `panel.Defaults` is not built.
+- Typing through the browser tool did not reach inputs in this session, so form input was set through the DOM.
+
+**Remaining for the second half:** the `make:tungsten-*` generators, `tungsten:upgrade`, `tungsten:doctor`, per-version registry publishing with the base fixtures in CI, and the documentation site. Generators should emit:
+
+- `resource.New[T](Def)`, where `Def` has `Configure`, `Form`, `Table` and optionally `Infolist`, `HeaderWidgets` and `FooterWidgets`, `Source`, `Can` and `Relations`;
+- `panel.New[U](id)` with `Resources`, `Pages`, `Dashboard`, `Plugins` and `RenderHook`;
+- `panel.Page(slug)` with `Title`, `Navigation`, `Can` and one body (`Content`, `Form`/`State`/`Save`, `Component`/`Props`/`Data`, `Widgets`, `Handle` plus `tungsten.Render`);
+- React pages with `Page.layout = [AdminLayout, { config }]` and `PageHeader` from `@/components/tungsten/page`;
+- `widget.Stats`, `Chart` (with `Filter`), `Table` and `Custom`;
+- `layout.Custom(key)`, `form.Custom`, `entry.Custom` and `table.Custom`, registered in `defineAdmin` with a kind;
+- plugins implementing `ID`/`Register` (and `Boot`), with a registry whose `register.ts` exports `components`.
+
+`tungsten:doctor` can read `Panel.PluginList()`, node `component` keys and `props.kind` (hooks included), and the lock's `files` and `plugins` (`readLock`, `hashTree` in `plugincmd.go`).
+
 ---
 
 ## After v1

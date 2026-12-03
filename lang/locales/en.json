@@ -395,5 +395,6 @@
   "entries.copied": "Copied",
   "entries.more": "+:count more",
   "widgets.error": "This widget couldn't be loaded.",
-  "widgets.empty": "No data yet."
+  "widgets.empty": "No data yet.",
+  "widgets.filter": "Filter the chart"
 }

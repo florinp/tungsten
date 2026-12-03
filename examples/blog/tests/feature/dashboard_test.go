@@ -6,6 +6,8 @@ import (
 
 	"go.laravel.com/date"
 
+	"github.com/florinp/tungsten/wire"
+
 	"app/database/factories"
 	"app/models"
 	"app/tests"
@@ -65,7 +67,41 @@ func TestThePostsListShowsHeaderWidgets(t *testing.T) {
 	admin(t, client).List("posts").Widgets().
 		AssertWidgetDeferred("post_stats").
 		LoadWidgets().
+		AssertStat("post_stats", "Shown", "2").
 		AssertStat("post_stats", "Drafts", "1").
 		AssertStat("post_stats", "Published", "1").
 		AssertStat("post_stats", "Featured", "1")
+}
+
+func TestThePostsHeaderStatsFollowTheTable(t *testing.T) {
+	client := tests.New(t)
+	client.Create(factories.Post, factories.Published)
+	client.Create(factories.Post)
+
+	admin(t, client).List("posts").Tab("published").Widgets().LoadWidgets().
+		AssertStat("post_stats", "Shown", "1").
+		AssertStat("post_stats", "Drafts", "1")
+}
+
+func TestThePostsChartFiltersByStatus(t *testing.T) {
+	client := tests.New(t)
+	client.Create(factories.Post, factories.Published)
+	client.Create(factories.Post)
+
+	d := admin(t, client).Dashboard().AssertChartFilter("posts_per_month", "all").LoadWidgets()
+	if total(d.Chart("posts_per_month")) != 2 {
+		t.Errorf("all posts: %v", d.Chart("posts_per_month"))
+	}
+	d.FilterChart("posts_per_month", "published")
+	if total(d.Chart("posts_per_month")) != 1 {
+		t.Errorf("published posts: %v", d.Chart("posts_per_month"))
+	}
+}
+
+func total(c wire.ChartData) float64 {
+	sum := 0.0
+	for _, v := range c.Datasets[0].Data {
+		sum += v
+	}
+	return sum
 }

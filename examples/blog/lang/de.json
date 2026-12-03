@@ -130,5 +130,6 @@
   "entries.copied": "Kopiert",
   "entries.more": "+:count weitere",
   "widgets.error": "Dieses Widget konnte nicht geladen werden.",
-  "widgets.empty": "Noch keine Daten."
+  "widgets.empty": "Noch keine Daten.",
+  "widgets.filter": "Diagramm filtern"
 }

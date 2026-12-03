@@ -139,6 +139,8 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 		).
 		DefaultSort("-created_at").
 		PersistInSession().
+		// The header stats count what the list shows.
+		ExposeToWidgets().
 		Poll(30*time.Second).
 		EmptyState("No posts yet", "Posts you write show up here.", icon.FileText).
 		HeaderActions(
@@ -217,16 +219,25 @@ func changeStatus(t *table.Table[models.Post]) *action.RecordAction[models.Post]
 		SuccessNotification(notify.Success("Status changed"))
 }
 
-// HeaderWidgets shows post counts above the list. The edit and view pages
-// have none.
+// HeaderWidgets shows post counts above the list: the posts the list
+// shows, with its search, filters and tab (the table calls
+// ExposeToWidgets), then all drafts, published and featured posts. The
+// edit and view pages have none.
 func (PostResource) HeaderWidgets(page resource.PageKind) []widget.Widget {
 	if page != resource.ListPage {
 		return nil
 	}
 
 	return []widget.Widget{
-		widget.Stats("post_stats").Columns(3).Stats(func(c widget.Context) ([]widget.Stat, error) {
+		widget.Stats("post_stats").Columns(4).Stats(func(c widget.Context) ([]widget.Stat, error) {
 			var stats []widget.Stat
+			if q, ok := resource.QueryFor[models.Post](c); ok {
+				n, err := q.Count(c)
+				if err != nil {
+					return nil, err
+				}
+				stats = append(stats, widget.Stat{Label: "Shown", Value: strconv.Itoa(n), Icon: icon.Eye})
+			}
 			for _, tab := range []struct {
 				label  lang.Text
 				status models.PostStatus

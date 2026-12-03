@@ -228,14 +228,20 @@ func (r *Resource[T]) save(ctx context.Context, op schema.Operation, rec *T, sub
 			return err
 		}
 		var err error
-		if op == schema.Edit {
+		if op == schema.Edit && r.custom != nil {
+			// A custom source gets the record as saved, with the
+			// changed columns for a partial write.
+			changed := r.changed(*rec, updated, sub)
+			*rec = updated
+			err = r.custom.Update(ctx, rec, changed)
+		} else if op == schema.Edit {
 			err = r.source.Update(ctx, rec, r.changed(*rec, updated, sub))
 		} else {
 			*rec = updated
 			if r.relation != nil {
 				err = r.relation.create(ctx, rec)
 			} else {
-				err = r.source.Create(ctx, rec)
+				err = r.writer().Create(ctx, rec)
 			}
 		}
 		if err != nil {

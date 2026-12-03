@@ -13,7 +13,9 @@ type Source[T any] interface {
 	// db.IsNotFound when there is none.
 	Find(ctx context.Context, key string) (T, error)
 	Create(ctx context.Context, rec *T) error
-	// Update writes the changed columns of rec.
+	// Update writes the changed columns of rec. A resource with its own
+	// source passes rec with the new values already set, so the source may
+	// write the whole record instead.
 	Update(ctx context.Context, rec *T, changed Values) error
 	Delete(ctx context.Context, rec *T) error
 	// Key returns rec's key as text, as it appears in URLs.

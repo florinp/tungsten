@@ -1,4 +1,5 @@
 import {
+  HookSlot,
   RenderNodes,
   SchemaFormProvider,
   unplacedErrors,
@@ -239,7 +240,9 @@ function ActionForm({ entry, modal, slideOver, onDirty, onCancel }: ActionFormPr
                 <AlertDescription>{unplaced.join(' ')}</AlertDescription>
               </Alert>
             )}
+            <HookSlot name="modal.schema.before" />
             <RenderNodes nodes={mount.form} />
+            <HookSlot name="modal.schema.after" />
           </div>
           {buttons}
         </form>

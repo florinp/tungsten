@@ -13,17 +13,20 @@ package tungsten
 import (
 	"context"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 
 	laravel "go.laravel.com"
 	"go.laravel.com/config"
+	"go.laravel.com/inertia"
 	"go.laravel.com/routing"
 	"go.laravel.com/schedule"
 	"go.laravel.com/web"
 
 	"github.com/florinp/tungsten/internal/upload"
 	"github.com/florinp/tungsten/panel"
+	"github.com/florinp/tungsten/plugin"
 )
 
 // Package is the Laravel for Go package that serves a set of panels.
@@ -43,6 +46,19 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	var errs []error
 	global := 0
 	resets := false
+	booted := map[string]bool{}
+	for _, pn := range p.panels {
+		for _, pl := range pn.PluginList() {
+			b, ok := pl.(plugin.Booter)
+			if !ok || booted[pl.ID()] {
+				continue
+			}
+			booted[pl.ID()] = true
+			if err := b.Boot(app); err != nil {
+				errs = append(errs, fmt.Errorf("tungsten: plugin %s: %w", pl.ID(), err))
+			}
+		}
+	}
 	for _, pn := range p.panels {
 		if ids[pn.ID()] {
 			errs = append(errs, errors.New("tungsten: two panels use the ID "+pn.ID()))
@@ -82,7 +98,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			}
 		})
 	}
-	app.Commands(&InstallCommand{})
+	app.Commands(&InstallCommand{}, &PluginCommand{})
 	app.Schedule(func(_ context.Context, s *schedule.Schedule) {
 		s.Call(PruneUploadsTask, p.PruneUploads).Hourly()
 	})
@@ -124,4 +140,19 @@ func CheckResetRoute(routes []web.Route) error {
 	}
 
 	return errors.New(`tungsten: a panel sends password reset links, which Laravel for Go builds from the route named "password.reset", but the app has none: add one, or call RegisterGlobalResetRoute() on the panel`)
+}
+
+// Render renders component, an Inertia page of the app's own such as
+// "reports/Overview" (resources/js/pages/reports/Overview.tsx), inside the
+// panel's shell (ADR-011). Call it from a custom page's Handle function:
+//
+//	panel.Page("reports").Title("Reports").Handle(func(r *web.Request) *web.Response {
+//		return tungsten.Render(r, "reports/Overview", inertia.Props{"totals": totals})
+//	})
+//
+// The props get the page's title and breadcrumbs as "page", and the
+// panel's shell props are shared already. The React page wraps itself in
+// AdminLayout: Overview.layout = [AdminLayout, { config }].
+func Render(r *web.Request, component string, props inertia.Props) *web.Response {
+	return panel.RenderPage(r, component, props)
 }

@@ -1,4 +1,5 @@
 import {
+  HookSlot,
   TableFiltersProvider,
   useRegistry,
   useTable,
@@ -105,6 +106,7 @@ export function DataTable({ node }: { node: Node }) {
       )}
 
       <div className="flex flex-wrap items-center gap-2">
+        <HookSlot name="table.toolbar.start" />
         {props.searchable && <SearchInput value={data.state.search} onSearch={table.search} />}
         {filters.nodes.length > 0 && (
           <TableFiltersProvider value={filters}>
@@ -112,6 +114,7 @@ export function DataTable({ node }: { node: Node }) {
           </TableFiltersProvider>
         )}
         {table.toggleableColumns.length > 0 && <ColumnsMenu table={table} />}
+        <HookSlot name="table.toolbar.end" />
         {headerActions.length > 0 && (
           <div className="ms-auto flex items-center gap-2">
             {headerActions.map((action) => (

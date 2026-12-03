@@ -102,5 +102,9 @@ func (r *Resource[T]) RecordType() reflect.Type { return reflect.TypeFor[T]() }
 // SelectQuery returns the query of the resource's records, within its
 // scope, selecting their key.
 func (r *Resource[T]) SelectQuery(ctx context.Context) *db.Query {
+	if r.custom != nil {
+		return nil
+	}
+
 	return r.source.Builder(ctx).Select(r.source.Fields().Key().Column)
 }

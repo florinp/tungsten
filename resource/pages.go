@@ -81,7 +81,8 @@ type Any interface {
 	// RecordType returns the resource's record type.
 	RecordType() reflect.Type
 	// SelectQuery returns the query of the resource's records, within its
-	// scope, selecting their key.
+	// scope, selecting their key, or nil for a resource with its own
+	// source.
 	SelectQuery(ctx context.Context) *db.Query
 	// Authorizes reports whether the definition has a Can method.
 	Authorizes() bool
@@ -184,10 +185,27 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 			return r.tableData(req, ctx, t, q, state, env)
 		},
 	}
-	if err := r.renderWidgets(req, p, &page, props); err != nil {
+	var expose []exposed[T]
+	if t.ExposesToWidgets() {
+		e := exposed[T]{q: q}
+		if r.custom == nil {
+			e.build = func(ctx context.Context) *model.Builder[T] {
+				return t.Apply(table.Context{Context: ctx, Panel: r.host.ID()}, r.source.Fields(), q, r.source.Builder(ctx))
+			}
+		}
+		expose = append(expose, e)
+	}
+	reloads, err := r.renderWidgets(req, p, &page, props, expose...)
+	if err != nil {
 		return web.Fail(err)
 	}
-	if t.HasTabBadges() {
+	if t.ExposesToWidgets() && len(reloads) > 0 {
+		tp := node.Props.(wire.TableProps)
+		tp.Reloads = reloads
+		node.Props = tp
+		page.Body[0] = node
+	}
+	if t.HasTabBadges() && r.custom == nil {
 		props["data.tabs."+t.ID()] = inertia.Defer(func(ctx context.Context) (map[string]int, error) {
 			tc := table.Context{Context: ctx, Panel: r.host.ID()}
 			return t.TabCounts(tc, func() *model.Builder[T] { return r.source.Builder(ctx) })
@@ -199,12 +217,18 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 
 // tableData returns the rows of the page of records q asks for.
 func (r *Resource[T]) tableData(req *web.Request, ctx context.Context, t *table.Table[T], q data.Query, state wire.TableState, env action.Env[T]) (wire.TableData, error) {
-	tc := table.Context{Context: ctx, Panel: r.host.ID()}
-	records, err := r.source.ListFrom(ctx, t.Apply(tc, r.source.Fields(), q, r.source.Builder(ctx)), q)
+	var records data.Page[T]
+	var err error
+	if r.custom != nil {
+		records, err = r.custom.List(ctx, q)
+	} else {
+		tc := table.Context{Context: ctx, Panel: r.host.ID()}
+		records, err = r.source.ListFrom(ctx, t.Apply(tc, r.source.Fields(), q, r.source.Builder(ctx)), q)
+	}
 	if err != nil {
 		return wire.TableData{}, err
 	}
-	rows, err := t.Rows(ctx, env, r.source.Key, records, state)
+	rows, err := t.Rows(ctx, env, r.keyOf, records, state)
 
 	return lang.Localize(req, rows), err
 }
@@ -296,13 +320,13 @@ func (r *Resource[T]) store(req *web.Request) *web.Response {
 
 	notify.Flash(req, notify.Success(lang.Key("notifications.created")))
 
-	return web.Redirect(r.editURL(r.source.Key(rec)))
+	return web.Redirect(r.editURL(r.keyOf(rec)))
 }
 
 func (r *Resource[T]) edit(req *web.Request) *web.Response {
 	c := Context{Context: req, Operation: schema.Edit, Panel: r.host.ID(), Page: EditPage}
 	key := req.PathValue("key")
-	rec, err := r.source.Find(req, key)
+	rec, err := r.find(req, key)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -344,7 +368,7 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	page.Relations = relations
-	if err := r.renderWidgets(req, pageCtx[T]{kind: EditPage, c: c, rec: &rec}, &page, props); err != nil {
+	if _, err := r.renderWidgets(req, pageCtx[T]{kind: EditPage, c: c, rec: &rec}, &page, props); err != nil {
 		return web.Fail(err)
 	}
 	props["data.record"] = state
@@ -357,7 +381,7 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 func (r *Resource[T]) view(req *web.Request) *web.Response {
 	c := Context{Context: req, Operation: schema.View, Panel: r.host.ID(), Page: ViewPage}
 	key := req.PathValue("key")
-	rec, err := r.source.Find(req, key)
+	rec, err := r.find(req, key)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -394,7 +418,7 @@ func (r *Resource[T]) view(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	page.Relations = relations
-	if err := r.renderWidgets(req, p, &page, props); err != nil {
+	if _, err := r.renderWidgets(req, p, &page, props); err != nil {
 		return web.Fail(err)
 	}
 
@@ -404,7 +428,7 @@ func (r *Resource[T]) view(req *web.Request) *web.Response {
 func (r *Resource[T]) update(req *web.Request) *web.Response {
 	c := Context{Context: req, Operation: schema.Edit, Panel: r.host.ID(), Page: EditPage}
 	key := req.PathValue("key")
-	rec, err := r.source.Find(req, key)
+	rec, err := r.find(req, key)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -444,5 +468,5 @@ func (r *Resource[T]) recordTitle(rec T, state schema.State) string {
 		}
 	}
 
-	return fmt.Sprintf("#%s", r.source.Key(rec))
+	return fmt.Sprintf("#%s", r.keyOf(rec))
 }

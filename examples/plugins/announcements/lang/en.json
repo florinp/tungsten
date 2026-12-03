@@ -1,0 +1,11 @@
+{
+  "announcements.resource.label": "Announcement",
+  "announcements.resource.plural": "Announcements",
+  "announcements.fields.title": "Title",
+  "announcements.fields.body": "Message",
+  "announcements.fields.level": "Level",
+  "announcements.fields.active": "Active",
+  "announcements.levels.info": "Information",
+  "announcements.levels.warning": "Warning",
+  "announcements.banner.dismiss": "Dismiss"
+}

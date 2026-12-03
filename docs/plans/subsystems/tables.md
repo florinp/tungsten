@@ -296,3 +296,9 @@ Built as sketched, with these decisions:
 - **Polling** reloads `data.tables.<id>` with Inertia's `usePoll`.
 - **Selection** is cleared when the search, filters or tab change. "Select all" sends `{all, except, query}`, where `query` is the state's matching query (tab, search, filters), not the address bar. A persisted table's address bar may be empty.
 
+## As built (M8, first half)
+
+- **`data.Capabilities`.** A custom source may implement `Capabilities() data.Supports` (`Sorts`, `Searches`, `Filters`, `Scopes`). At startup, `Table.Requires()` (sortable and searchable columns, the default sort, filter names and tab IDs) is compared with it, and every missing name is an error, such as "the table declares the sort url, which its source does not support". A source without the method is trusted.
+- **`data.Slice[T](items, key)`** is an in-memory source for tests, prototypes and small lists. `Sortable`, `Searchable`, `Filter(name, match)`, `Scope(id, match)` and `NewKey(fn)` configure it, and `Capabilities` reports what was configured. Sorts and searches use the records' JSON names.
+- **HTTP source.** The blog's `admin.HTTPSource[T]` (`examples/blog/admin/httpsource.go`) is the worked example: it maps `data.Query` to `page`, `per_page`, `sort`, `search` and filter parameters, maps 404 to `db.NotFoundError` and declares its `Supports`. The links resource reads the demo API at `/api/demo/links` (`services/linkapi`).
+- `Table.ExposeToWidgets()` and `wire.TableProps.Reloads` are described in `widgets.md`.

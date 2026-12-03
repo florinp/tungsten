@@ -1,4 +1,15 @@
-import { ActionStackProvider, AdminProvider, createRegistry, pageLayout, RenderNodes, useShared, useWirePage, type AdminConfig } from '@tungsten-admin/core';
+import {
+  ActionStackProvider,
+  AdminProvider,
+  createRegistry,
+  HookSlot,
+  pageLayout,
+  RenderNodes,
+  useShared,
+  useWirePage,
+  type AdminConfig,
+  type Node,
+} from '@tungsten-admin/core';
 import { Head } from '@inertiajs/react';
 import { useMemo, type ReactNode } from 'react';
 import { Card, CardContent, CardHeader } from '@/components/ui/card';
@@ -44,6 +55,7 @@ export function AdminPage() {
   }
 
   if (pageLayout(page, shared) === 'simple') {
+    const login = page.kind === 'auth.login';
     return (
       <>
         <Head title={page.title} />
@@ -54,31 +66,58 @@ export function AdminPage() {
             {page.subheading && <p className="text-sm text-muted-foreground">{page.subheading}</p>}
           </CardHeader>
           <CardContent className="flex flex-col gap-4">
+            {login && <HookSlot name="auth.login.form.before" />}
             <RenderNodes nodes={page.body} />
+            {login && <HookSlot name="auth.login.form.after" />}
           </CardContent>
         </Card>
       </>
     );
   }
 
+  const list = page.kind === 'resource.list';
+  const form = page.kind === 'resource.create' || page.kind === 'resource.edit';
+
   return (
     <>
       <Head title={page.title} />
-      <div className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex flex-col gap-1">
-          <h1 className="text-2xl font-semibold tracking-tight">{page.title}</h1>
-          {page.subheading && <p className="text-sm text-muted-foreground">{page.subheading}</p>}
-        </div>
-        <div className="flex items-center gap-2">
-          {page.actions.map((action) => (
-            <ActionButton key={action.id} action={action} variant="outline" size="default" />
-          ))}
-        </div>
-      </div>
+      <HookSlot name="content.start" />
+      <PageHeader title={page.title} subheading={page.subheading} actions={page.actions} />
+      <HookSlot name="page.header.widgets.before" />
       {page.header && <RenderNodes nodes={page.header} />}
+      {list && <HookSlot name="list.table.before" />}
+      {form && <HookSlot name="form.before" />}
       <RenderNodes nodes={page.body} />
+      {form && <HookSlot name="form.after" />}
+      {list && <HookSlot name="list.table.after" />}
       {page.relations && <Relations relations={page.relations} />}
       {page.footer && <RenderNodes nodes={page.footer} />}
+      <HookSlot name="page.footer.widgets.after" />
+      <HookSlot name="content.end" />
     </>
+  );
+}
+
+/**
+ * PageHeader is a page's title, subheading and header actions, with the
+ * page.header.actions render hooks beside the actions. Custom React pages
+ * rendered with tungsten.Render use it too.
+ */
+export function PageHeader({ title, subheading, actions = [], children }: { title: string; subheading?: string; actions?: Node[]; children?: ReactNode }) {
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+        {subheading && <p className="text-sm text-muted-foreground">{subheading}</p>}
+      </div>
+      <div className="flex items-center gap-2">
+        <HookSlot name="page.header.actions.before" />
+        {actions.map((action) => (
+          <ActionButton key={action.id} action={action} variant="outline" size="default" />
+        ))}
+        {children}
+        <HookSlot name="page.header.actions.after" />
+      </div>
+    </div>
   );
 }

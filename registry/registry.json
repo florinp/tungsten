@@ -381,6 +381,7 @@
         "alert",
         "card",
         "chart",
+        "select",
         "skeleton",
         "@tungsten/lib",
         "@tungsten/table"

@@ -11,6 +11,7 @@ import (
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/resource"
+	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
 
@@ -159,14 +160,14 @@ func (m *MenuItem) VisibleWhen(fn func(ctx context.Context) bool) *MenuItem {
 // resources or items name but that are not declared follow them, in the
 // order they first appear.
 func (p *Panel[U]) NavigationGroups(groups ...*NavGroup) *Panel[U] {
-	p.groups = append(p.groups, groups...)
+	p.own.groups = append(p.own.groups, groups...)
 
 	return p
 }
 
 // NavigationItems adds custom links to the navigation.
 func (p *Panel[U]) NavigationItems(items ...*NavItem) *Panel[U] {
-	p.items = append(p.items, items...)
+	p.own.items = append(p.own.items, items...)
 
 	return p
 }
@@ -174,7 +175,7 @@ func (p *Panel[U]) NavigationItems(items ...*NavItem) *Panel[U] {
 // UserMenu adds entries to the user menu, between the profile link and the
 // logout button.
 func (p *Panel[U]) UserMenu(items ...*MenuItem) *Panel[U] {
-	p.userMenu = append(p.userMenu, items...)
+	p.own.userMenu = append(p.own.userMenu, items...)
 
 	return p
 }
@@ -208,6 +209,18 @@ func (p *Panel[U]) navigation(r *web.Request) []wire.NavGroup {
 			Icon:   string(c.Navigation.Icon),
 			Active: r.RouteIs(p.id + "." + c.Slug + ".*"),
 			Badge:  res.HasNavigationBadge(),
+		}})
+	}
+	for _, c := range p.pages {
+		if c.nav.Hidden || c.allowed(r) != nil {
+			continue
+		}
+		entries = append(entries, entry{group: c.nav.Group, sort: c.nav.Sort, item: wire.NavItem{
+			ID:     "page." + c.slug,
+			Label:  string(cmp.Or(c.nav.Label, c.title, lang.Text(schema.Headline(c.slug)))),
+			URL:    p.pageURL(c),
+			Icon:   string(c.nav.Icon),
+			Active: r.RouteIs(p.id + ".pages." + c.slug + "*"),
 		}})
 	}
 	for n, it := range p.items {

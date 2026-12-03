@@ -6,10 +6,14 @@ ignore ./node_modules
 
 require (
 	github.com/florinp/tungsten v0.0.0
+	github.com/florinp/tungsten/examples/plugins/announcements v0.0.0
 	go.laravel.com v0.1.1
 )
 
-replace github.com/florinp/tungsten => ../..
+replace (
+	github.com/florinp/tungsten => ../..
+	github.com/florinp/tungsten/examples/plugins/announcements => ../plugins/announcements
+)
 
 require (
 	github.com/cenkalti/backoff/v5 v5.0.3 // indirect

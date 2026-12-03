@@ -86,7 +86,9 @@ func (p *Panel[U]) allowed(ctx context.Context, u *U) error {
 type locale[U any] struct{ p *Panel[U] }
 
 func (m locale[U]) Handle(r *web.Request, next web.Next) *web.Response {
-	return next(r.WithContext(lang.WithLocale(r, m.p.catalogue, m.p.localeOf(r))))
+	ctx := context.WithValue(lang.WithLocale(r, m.p.catalogue, m.p.localeOf(r)), currentKey{}, current{id: m.p.id, path: m.p.path, plugin: m.p.plugin})
+
+	return next(r.WithContext(ctx))
 }
 
 // share adds the shell's props: the panel, its navigation, the user, the
@@ -130,7 +132,11 @@ func (p *Panel[U]) shareShell(r *web.Request) {
 	}
 	// A user the Access gate refuses sees no navigation.
 	u := auth.User[U](r)
-	if u != nil && p.allowed(r, u) == nil {
+	signedIn := u != nil && p.allowed(r, u) == nil
+	if hooks := p.renderHooks(r, p.hookPage(r), !signedIn); len(hooks) > 0 {
+		shared.Hooks = hooks
+	}
+	if signedIn {
 		shared.Navigation = p.navigation(r)
 		shared.UserMenu = p.menu(r)
 		shared.User = p.shellUser(u)

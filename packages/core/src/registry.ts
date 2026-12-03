@@ -1,7 +1,7 @@
 import type { ComponentType } from 'react';
 import type { Node } from './wire.gen.js';
 
-export type ComponentKind = 'field' | 'column' | 'entry' | 'layout' | 'widget' | 'action-modal';
+export type ComponentKind = 'field' | 'column' | 'entry' | 'layout' | 'widget' | 'action-modal' | 'page';
 
 // Renderers receive different props per node type, so the registry stores
 // them loosely and each caller states the props it passes.
@@ -31,13 +31,30 @@ export interface Registry {
 export function createRegistry(builtins: Record<string, AnyComponent>, config: AdminConfig = {}): Registry {
   const byType = { ...builtins, ...config.overrides };
   const byKey: Record<string, AnyComponent> = {};
+  const kinds: Record<string, ComponentKind> = {};
   for (const [key, entry] of Object.entries(config.components ?? {})) {
-    byKey[key] = typeof entry === 'function' || !('component' in entry) ? (entry as AnyComponent) : entry.component;
+    if (typeof entry === 'function' || !('component' in entry)) {
+      byKey[key] = entry as AnyComponent;
+    } else {
+      byKey[key] = entry.component;
+      kinds[key] = entry.kind;
+    }
   }
+  const warned = new Set<string>();
 
   return {
     resolve(node) {
-      if (node.component) return byKey[node.component];
+      if (node.component) {
+        // Go sends the kind it uses the key as; a registration with
+        // another kind is a mistake worth a warning, not a crash.
+        const used = (node.props as { kind?: unknown } | undefined)?.kind;
+        const registered = kinds[node.component];
+        if (registered && typeof used === 'string' && used !== registered && !warned.has(node.component)) {
+          warned.add(node.component);
+          console.warn(`Tungsten: "${node.component}" is registered as a ${registered} in tungsten.tsx, but the server uses it as a ${used}.`);
+        }
+        return byKey[node.component];
+      }
 
       return byType[node.type];
     },

@@ -8,6 +8,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/number"
 
+	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/table"
@@ -23,7 +24,9 @@ func Widgets() []widget.Widget {
 	return []widget.Widget{
 		widget.Stats("overview").Columns(4).Poll(10 * time.Second).Stats(overview),
 		widget.Chart("posts_per_month").Type(widget.Area).Heading("Posts per month").
-			Description("Posts created in the last six months.").Data(postsPerMonth),
+			Description("Posts created in the last six months.").
+			Filter(form.Option{Value: "all", Label: "All posts"}, form.Option{Value: string(models.PostPublished), Label: "Published"}).
+			Data(postsPerMonth),
 		widget.Chart("posts_by_status").Type(widget.Doughnut).Heading("Posts by status").Data(postsByStatus),
 		widget.Table("latest_posts", func(t *table.Table[models.Post]) *table.Table[models.Post] {
 			return t.
@@ -84,11 +87,16 @@ func sum(values []float64) float64 {
 	return total
 }
 
-// postsPerMonth counts the posts created in each of the last six months.
+// postsPerMonth counts the posts created in each of the last six months,
+// or only the published ones when the chart's filter says so.
 func postsPerMonth(c widget.Context) (widget.ChartData, error) {
 	now := date.Now(c).UTC()
 	first := time.Date(now.Year(), now.Month(), 1, 0, 0, 0, 0, time.UTC).AddDate(0, -5, 0)
-	posts, err := model.Query[models.Post]().Where("created_at", ">=", first).Get(c)
+	q := model.Query[models.Post]().Where("created_at", ">=", first)
+	if c.Filter == string(models.PostPublished) {
+		q = q.WhereEq("status", models.PostPublished)
+	}
+	posts, err := q.Get(c)
 	if err != nil {
 		return widget.ChartData{}, err
 	}

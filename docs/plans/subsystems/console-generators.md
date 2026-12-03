@@ -270,3 +270,11 @@ None directly. The commands install and diff registry items (research/shadcn.md 
 2. **Where to put generated files:** `admin/` at the app root or `internal/admin/`? **Recommended:** `admin/`, matching Laravel for Go's flat top-level packages (`handlers/`, `models/`; https://laravel.com/go/docs/structure).
 3. **The upgrade merge strategy:** `.diff` files or `.upstream` copies side by side? **Recommended:** `.diff` files in `storage/framework/` (not in `resources/`, so Vite never picks them up), with `--upstream-copies` as an option.
 4. **Pinning the shadcn CLI.** `npx shadcn@<pinned>` downloads per run when it is not installed. **Recommended:** add `shadcn` as an exact devDependency during install, so runs are offline-capable and reproducible.
+
+## As built (M8, first half, 2026-12-04)
+
+- **`tungsten:plugin` is built** (`plugincmd.go`): `laravel tungsten:plugin [--dry-run] @ns=<url> <items...>`. It writes the namespace to `components.json` with `addRegistry`, runs `npx tungsten sync <items>` through `process`, and stores `plugins.<ns>` (`url`, `items`, `files` with SHA-256) in the lock. `readLock`, `saveLock` and `hashTree` are shared helpers for `tungsten:upgrade` and `tungsten:doctor`. The tests fake the sync with `processtest`.
+- **Lock shape.** `{version, files: {path: sha256}, plugins?: {"@ns": {url, items, files}}}`. `tungsten:install` keeps `plugins` when it rewrites the lock.
+- **What `tungsten:doctor` can read:** `Panel.PluginList()` for plugins; `Panel.Check()` errors; the custom keys in nodes (`type: "custom"`, `component`, `props.kind` of `field`, `column`, `entry`, `layout`, `widget`, `page`), including render hook nodes in `tungsten.hooks`; the lock's `files` and `plugins`.
+- **Generator targets.** The APIs that `make:tungsten-*` should emit are in the roadmap's M8 status paragraph.
+- **Not built:** every `make:tungsten-*` generator, `tungsten:upgrade` and `tungsten:doctor`.

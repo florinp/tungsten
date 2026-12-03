@@ -9,6 +9,7 @@ import (
 
 	"go.laravel.com/inertia"
 
+	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
@@ -36,6 +37,7 @@ type ChartWidget struct {
 	kind      ChartType
 	maxHeight int
 	data      func(c Context) (ChartData, error)
+	filter    []form.Option
 }
 
 // ChartData is a chart's data.
@@ -89,6 +91,29 @@ func (w *ChartWidget) Data(fn func(c Context) (ChartData, error)) *ChartWidget {
 	return w
 }
 
+// Filter gives the chart a select in its header, with options. The chosen
+// value reaches Data as c.Filter; the first option is the default. The
+// value travels in the URL query widgets[<id>][filter], and one that is not
+// an option is replaced by the default.
+func (w *ChartWidget) Filter(options ...form.Option) *ChartWidget {
+	w.filter = options
+
+	return w
+}
+
+// filterValue returns the chosen filter value in query, or the default.
+func (w *ChartWidget) filterValue(query url.Values, id string) string {
+	if len(w.filter) == 0 {
+		return ""
+	}
+	value := query.Get("widgets[" + id + "][filter]")
+	if slices.ContainsFunc(w.filter, func(o form.Option) bool { return o.Value == value && !o.Disabled }) {
+		return value
+	}
+
+	return w.filter[0].Value
+}
+
 // MaxHeight sets the chart's height in pixels; the default is 280.
 func (w *ChartWidget) MaxHeight(px int) *ChartWidget {
 	w.maxHeight = px
@@ -104,12 +129,24 @@ func (w *ChartWidget) check() error {
 	if !slices.Contains(chartTypes, w.kind) {
 		errs = append(errs, fmt.Errorf("unknown chart type %q", w.kind))
 	}
+	seen := map[string]bool{}
+	for _, o := range w.filter {
+		if o.Value == "" || seen[o.Value] {
+			errs = append(errs, fmt.Errorf("the filter option %q is empty or listed twice", o.Value))
+		}
+		seen[o.Value] = true
+	}
 
 	return errors.Join(errs...)
 }
 
-func (w *ChartWidget) render(c Context, _ url.Values, s *settings) (wire.Node, inertia.Props, error) {
-	node := s.node("widget.chart", wire.ChartWidgetProps{WidgetProps: s.props(), ChartType: string(w.kind), MaxHeight: w.maxHeight})
+func (w *ChartWidget) render(c Context, query url.Values, s *settings) (wire.Node, inertia.Props, error) {
+	c.Filter = w.filterValue(query, s.id)
+	props := wire.ChartWidgetProps{WidgetProps: s.props(), ChartType: string(w.kind), MaxHeight: w.maxHeight, Filter: c.Filter}
+	for _, o := range w.filter {
+		props.Filters = append(props.Filters, wire.Option{Value: o.Value, Label: string(o.Label), Disabled: o.Disabled})
+	}
+	node := s.node("widget.chart", props)
 	data := s.data(func(ctx context.Context) (any, error) {
 		cd, err := w.data(c.with(ctx))
 		if err != nil {

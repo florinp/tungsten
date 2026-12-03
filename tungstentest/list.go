@@ -22,6 +22,8 @@ type ListTester struct {
 	res   *webtest.Response
 	page  wire.Page
 	sel   *wire.Selection
+	// partial is set while res is a partial reload of the table.
+	partial bool
 }
 
 // List visits the list page of the resource with slug, and fails the test
@@ -259,9 +261,11 @@ func (l *ListTester) load(partial bool) {
 	var header http.Header
 	target := l.url()
 	if partial {
+		// The browser reloads the props the table names with its rows,
+		// such as the header widgets it is exposed to.
 		header = http.Header{
 			"X-Inertia-Partial-Component": {"tungsten/Page"},
-			"X-Inertia-Partial-Data":      {"data.tables.main"},
+			"X-Inertia-Partial-Data":      {strings.Join(append([]string{"data.tables.main"}, l.reloads()...), ",")},
 		}
 		target = l.reloadURL()
 	}
@@ -270,9 +274,23 @@ func (l *ListTester) load(partial bool) {
 		l.p.t.Fatalf("tungstentest: GET %s answered %d, want 200:\n%s", target, l.res.Status, excerpt(l.res.Body))
 	}
 	l.res.AssertInertia("tungsten/Page")
+	l.partial = partial
 	if !partial {
 		l.page = l.res.Prop[wire.Page]("page")
 	}
+}
+
+// reloads returns the props the table reloads with its rows.
+func (l *ListTester) reloads() []string {
+	for _, node := range l.page.Body {
+		if node.Type == "table" {
+			var props wire.TableProps
+			DecodeProps(l.p.t, node, &props)
+			return props.Reloads
+		}
+	}
+
+	return nil
 }
 
 // Table returns the table's data prop.

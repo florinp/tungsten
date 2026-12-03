@@ -247,3 +247,16 @@ No extra library. Gap: none.
 - An app may run several panels; `tungsten.New(admin.Panel(), writer.Panel())` checks that their IDs differ. Each has its own login (or `UseAppLogin`), Access gate, theme, locales and navigation.
 - Panel routes: `<panel>.login`, `.login.store`, `.logout`, `.password.request`, `.password.email`, `.password.reset`, `.password.update`, `.profile`, `.profile.update`, `.dashboard` and `.internal.locale`, besides the resource routes (ADR-011).
 - Error pages: a panel middleware renders error responses under the panel path as a `tungsten/Page` of kind `error` inside the shell, with the status kept. It skips validation errors, JSON requests, 401s, errors that render themselves, and 5xx in debug mode. `Registrar.Errors` was not used because the kernel runs it outside the Inertia middleware. Unknown URLs under the panel reach a panel fallback, so a guest is sent to the login page and a signed-in user sees the 404 page.
+
+## As built (M8, first half)
+
+- **Plugins.** `Plugins(ps...)` and `PluginList()`. `Resources`, `Pages`, `Dashboard`, navigation, user menu, `Middleware` and `Translations` now record the app's own settings; `Check()` first rebuilds the effective lists from those and the plugins' (`plugins-and-extensibility.md`). Call `Check()` before `Unauthorized()`, so plugin resources are counted.
+- **Render hooks.** `RenderHook(name, components...)` and `ScopedRenderHook(name, scope, components...)`, the same as the plugin registrar's.
+- **Custom pages.** `Pages(panel.Page(slug)...)`. A page has a `Title`, `Subheading`, `Navigation(resource.Nav)` and `Can(func(ctx) error)`, which gives a 403 when it refuses. It has exactly one body:
+  - `Content(fn)`: a read-only schema (entries, layouts) over `State(fn)`;
+  - `Form(fn)` with `State` and `Save(func(ctx, state) error)`: a form posted to the page, validated with the M2 pipeline, then a "Saved" notification and a redirect back. Live fields, uploads, actions and remote selects are refused at startup, because their endpoints belong to resource pages;
+  - `Component(key)` with `Props` and `Data(fn)`: a React component registered with the kind `page`, which gets `props.config` and `props.data`;
+  - `Widgets(ws...)` with `Columns(n)`: an extra dashboard (page kind `dashboard`);
+  - `Handle(web.Handler)`: the developer's own handler, which may call `tungsten.Render(r, "admin/Reports", props)` to render a React page inside the shell with `AdminLayout`.
+- The routes are `GET /{panel}/pages/{slug}` (`<panel>.pages.<slug>`) and, for forms, `POST` (`<panel>.pages.<slug>.save`). Slugs are lower kebab case and unique per panel. A page shows in the navigation as `page.<slug>` unless `Nav.Hidden` or `Can` hides it. Header actions on custom pages are not built yet.
+- **Error pages** still render through panel middleware. `Registrar.Errors` is not used, and plugins have no error hook of their own (`plugins-and-extensibility.md`).

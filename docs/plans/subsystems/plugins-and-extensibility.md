@@ -285,6 +285,35 @@ tungstentest.Panel(client, "admin").ActingAs(&u).
 
 `tungstentest.User` (`testuser.User`) is a ready-made user model with a migration, for plugin tests that have no app.
 
+## As built (M8, first half, 2026-12-04)
+
+**Contract.** `plugin.Plugin` is an alias of `panel.Plugin` (`ID() string`, `Register(panel.Registrar) error`), because `panel` cannot import `plugin`. `plugin.Booter` adds `Boot(*laravel.Registrar) error`. `panel.Registrar` has `ID`, `Path`, `Resources`, `Pages(...*panel.CustomPage)`, `Widgets`, `NavigationGroups`, `NavigationItems`, `UserMenuItems`, `RenderHook`, `ScopedRenderHook`, `Middleware`, `Translations` and `Plugin(id)`. `Defaults` is not built yet. Go has no covariant return types, so `*Panel[U]` does not satisfy `Registrar`; plugins get an adapter over the panel instead. The app passes plugins with `Panel.Plugins(...)` and lists them with `PluginList()`.
+
+**Order and idempotency.** The panel keeps the app's own settings apart from what plugins add. `Check()` rebuilds the effective lists from scratch: the app's parts first, then each plugin in list order. A second `Register` of the package gives the same result. A plugin's translations go before the app's, so the app's strings win. Startup fails for an empty or duplicate plugin ID, for a `Register` error (wrapped as `panel admin: plugin x: ...`), for an unknown hook slot and for a hook that holds a field.
+
+**Boot.** `Boot` runs before the panels are checked, once per plugin ID across panels, each time the package registers. Laravel for Go may register a package more than once, each time with a fresh registrar, so `Boot` must add the same things every time.
+
+**Error pages.** M5 renders error pages through panel middleware, not `Registrar.Errors`, because the kernel runs error handlers outside the Inertia middleware. Plugins follow the same path: `Registrar.Middleware` is the hook for a plugin that wants to change error responses. There is no `Registrar.Errors`.
+
+**Render hooks.** Every slot in the table above exists as a `hook.Name` constant except `HeadEnd`; for the head, use `head.Merge` in a middleware. Hooks render per request in the share middleware into `tungsten.hooks` (shared), never `page.hooks`. Scopes match a page derived from the route name: `ScopeResource(slug)`, `ScopePage(kind)` (such as `resource.edit`, `dashboard`, `custom`, `auth.login`) and `ScopeRoute(pattern)`. A guest, or a user the panel refuses, sees only the `auth.*` slots. A hook that fails is reported and left out. `layout.Custom(key).PropsUsing(fn)` computes a custom block's props on each request, such as a banner's records. Core exports `HookSlot`, `useHook` and `hookNodes`. `PageHeader` from the registry's `page.tsx` places the `page.header.actions.*` slots. A React page rendered with `tungsten.Render` shows the shell's slots but not `content.start` or `content.end`, which `AdminPage` places.
+
+**Browser strings.** A plugin's `Translations` are marked `lang.ForBrowser`, so their keys reach the browser in `tungsten.messages` with the framework's. The app's own catalogues stay server-side.
+
+**Installing a plugin.** Two commands:
+
+```sh
+go get github.com/florinp/tungsten/examples/plugins/announcements
+laravel tungsten:plugin @announcements=https://example.com/r/{name}.json @announcements/banner
+```
+
+`tungsten:plugin` checks the namespace (`@lower-kebab`, not `@tungsten` or `@shadcn`), the `{name}` placeholder and that every item is in the namespace. It adds the namespace to `components.json`, runs `npx tungsten sync <items>` (the same never-overwrite sync as `tungsten:install`), and records the files the sync wrote, found by hashing `resources/js` before and after, in `.tungsten-lock.json` under `plugins.<namespace>` with the URL and items. `tungsten:install` keeps those records when it runs again. If an installed file is named `register.ts(x)`, the command prints the import line for `tungsten.tsx`. It does not edit that file. `--dry-run` prints the steps. It does not use `shadcn registry add`.
+
+**The example plugin** is `examples/plugins/announcements`, its own Go module. It adds an Announcements resource (with English and German strings), a `content.start` banner (`layout.Custom("announcements.banner").PropsUsing(...)`), and a migration through `Boot`. Its registry (`registry.json`, built with `node build.mjs` into `public/r`) has one item, `banner`, with `banner.tsx` and `register.ts`, which exports `components` to spread into `defineAdmin`. Its tests use `tungstentest/testuser`. The blog requires it through a `replace` and installed it with the two commands.
+
+**Testing.** `tungstentest/testuser` has `User`, `Users` (factory), `Admin`, `Migrations`, `Env`, `Panel(id)` (admins only, signing in at the app's `/login`) and `Options(panels, migrations...)`. `PanelTester` gained `Page`, `PageForm`, `Hooks`, `AssertRenderHook`, `AssertRenderHookOn` and `AssertRenderHookMissing`.
+
+**Not built yet:** `panel.Defaults`, the debug-mode `/{panel}/-/doctor` endpoint, `plugin.Requires` and protocol checks, and `make:tungsten-plugin`.
+
 ## Open questions
 
 1. **Should `Boot` receive the `laravel.Registrar` directly, or a narrowed interface?** **Recommended:** the real `*laravel.Registrar`. Plugins are trusted, and narrowing it would need constant upkeep.

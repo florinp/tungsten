@@ -280,3 +280,12 @@ Action helpers as built (`tungstentest/action.go`):
 Auth and shell helpers as built (M5): see ADR-016, "Milestone 5 result".
 
 View page, infolist and widget helpers as built (M7): see ADR-016, "Milestone 7 result".
+
+## M8 first half result (2026-12-04)
+
+- `PanelTester.Page(slug)` returns a `PageTester` with `AssertOK`, `AssertForbidden`, `AssertKind`, `AssertTitle`, `AssertEntry`, `Prop`, `Custom()` (the component page's props) and `Widgets()`.
+- `PanelTester.PageForm(slug)` returns the usual `FormTester` for a custom form page.
+- `Hooks(path)`, `AssertRenderHook(name, id)`, `AssertRenderHookOn(path, name, id)` and `AssertRenderHookMissing(path, name, id)` match hook nodes by ID or component key.
+- `WidgetsTester.FilterChart(id, value)` and `AssertChartFilter(id, value)`.
+- A list tester's reload after a change now asks for the table's `reloads` too, as the browser does. `ListTester.Widgets()` reopens the page after a change.
+- `tungstentest/testuser` is a small app for plugin tests: `User`, `Users`, `Admin`, `Migrations`, `Env`, `Panel(id)` and `Options(panels, migrations...)`. The example plugin's tests use it.

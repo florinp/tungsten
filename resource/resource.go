@@ -56,6 +56,18 @@ type WithHeaderActions[T any] interface {
 	HeaderActions(page PageKind, a *action.Factory[T]) []action.Any
 }
 
+// WithSource gives a resource a data source other than the model's table,
+// such as an HTTP API or a data.Slice (ADR-006). The record type still
+// needs a key field (ID, or a field tagged db:",pk") and JSON names. The
+// list's sorts, searches, filters and tabs reach the source as a
+// validated data.Query; a source that implements data.Capabilities is
+// checked against the table at startup. Relationships, relation managers,
+// Unique fields, tab badges and table Query callbacks need a model, so a
+// resource with its own source refuses them at startup.
+type WithSource[T any] interface {
+	Source() data.Source[T]
+}
+
 // Ability is an operation a user may be allowed to do (ADR-010).
 type Ability string
 
@@ -124,6 +136,9 @@ type Resource[T any] struct {
 	def    Definition[T]
 	config Config
 	source *data.Models[T]
+	// custom is the definition's own source, when it has one; source
+	// then serves only the field map.
+	custom data.Source[T]
 	host   Host
 	err    error
 	// relation is set on a relation manager's resource.
@@ -153,8 +168,74 @@ func New[T any](def Definition[T]) *Resource[T] {
 		scope = s.Query
 	}
 	r.source, r.err = data.NewModels[T](scope)
+	if ws, ok := def.(WithSource[T]); ok {
+		r.custom = ws.Source()
+	}
 
 	return r
+}
+
+// find returns the record with key, through the resource's source.
+func (r *Resource[T]) find(ctx context.Context, key string) (T, error) {
+	if r.custom != nil {
+		return r.custom.Find(ctx, key)
+	}
+
+	return r.source.Find(ctx, key)
+}
+
+// keyOf returns rec's key as text.
+func (r *Resource[T]) keyOf(rec T) string {
+	if r.custom != nil {
+		return r.custom.Key(rec)
+	}
+
+	return r.source.Key(rec)
+}
+
+// writer returns the source that creates, updates and deletes records.
+func (r *Resource[T]) writer() data.Source[T] {
+	if r.custom != nil {
+		return r.custom
+	}
+
+	return r.source
+}
+
+// checkSource reports what a resource with its own source declares that
+// needs a model, or that the source says it does not support.
+func (r *Resource[T]) checkSource() []error {
+	if r.custom == nil {
+		return nil
+	}
+	var errs []error
+	if w, ok := r.def.(WithRelations); ok && len(w.Relations()) > 0 {
+		errs = append(errs, fmt.Errorf("resource %s: relation managers need a model, but the resource has its own source", r.config.Slug))
+	}
+	sc := schema.Context{Context: context.Background()}
+	for _, f := range r.form().Fields() {
+		info := f.FieldInfo(sc)
+		if rf, ok := f.(schema.Related); ok && rf.Related() {
+			errs = append(errs, fmt.Errorf("resource %s: field %q is a relationship, which needs a model", r.config.Slug, info.Name))
+		}
+		if info.Unique {
+			errs = append(errs, fmt.Errorf("resource %s: field %q is Unique, which needs a model; check it in the source's Create and Update", r.config.Slug, info.Name))
+		}
+	}
+	t := r.table()
+	if t.HasTabBadges() {
+		errs = append(errs, fmt.Errorf("resource %s: tab badges count with a model query, but the resource has its own source", r.config.Slug))
+	}
+	if t.HasQuery() {
+		errs = append(errs, fmt.Errorf("resource %s: the table's tab and filter Query callbacks need a model; the source gets their IDs and states in data.Query", r.config.Slug))
+	}
+	if c, ok := r.custom.(data.Capabilities); ok {
+		for _, m := range c.Capabilities().Missing(t.Requires()) {
+			errs = append(errs, fmt.Errorf("resource %s: the table declares the %s, which its source does not support", r.config.Slug, m))
+		}
+	}
+
+	return errs
 }
 
 // Slug returns the resource's URL segment.
@@ -222,6 +303,7 @@ func (r *Resource[T]) Check() error {
 	if err := r.checkInfolist(); err != nil {
 		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
 	}
+	errs = append(errs, r.checkSource()...)
 	if err := r.checkWidgets(); err != nil {
 		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
 	}

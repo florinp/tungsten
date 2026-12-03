@@ -94,8 +94,8 @@ type Span struct {
 // the data.* props.
 type Page struct {
 	// Kind is the page kind: "resource.list", "resource.create",
-	// "resource.edit", "resource.view", "dashboard", "error", or an auth
-	// page:
+	// "resource.edit", "resource.view", "dashboard", "custom", "error", or
+	// an auth page:
 	// "auth.login", "auth.password-request", "auth.password-reset" or
 	// "auth.profile". Auth pages other than the profile render without the
 	// panel's sidebar.
@@ -155,12 +155,15 @@ type Shared struct {
 	Auth   AuthLinks `json:"auth"`
 	Locale Locale    `json:"locale"`
 	Theme  Theme     `json:"theme"`
-	// Messages are the framework's strings in the page's locale, by key,
-	// for the browser's own text (ADR-012).
+	// Messages are the framework's and the plugins' strings in the page's
+	// locale, by key, for the browser's own text (ADR-012).
 	Messages map[string]string `json:"messages"`
 	// Badges are the navigation badges by item ID. They load after the page
 	// as the deferred group "badges", so they are absent at first.
 	Badges map[string]Badge `json:"badges,omitzero"`
+	// Hooks are the render hooks' nodes for this page, by slot name, such
+	// as "sidebar.footer" (hook.Name). Slots with nothing are left out.
+	Hooks map[string][]Node `json:"hooks,omitzero"`
 }
 
 // Panel identifies the panel a page belongs to.
@@ -629,6 +632,9 @@ type TableProps struct {
 	// TableID names the table's data prop: data.tables.<TableID>.
 	TableID        string `json:"tableId"`
 	PerPageOptions []int  `json:"perPageOptions"`
+	// Reloads are other props reloaded with the rows, such as the data
+	// of header widgets the table is exposed to (ExposeToWidgets).
+	Reloads []string `json:"reloads,omitzero"`
 	// Pagination is "length-aware", which counts the records, or "simple",
 	// which only knows whether another page follows.
 	Pagination Pagination `json:"pagination"`
@@ -1298,6 +1304,11 @@ type ChartWidgetProps struct {
 	ChartType string `json:"chartType"`
 	// MaxHeight is the chart's height in pixels.
 	MaxHeight int `json:"maxHeight"`
+	// Filters are the options of the chart's filter select, if it has one.
+	Filters []Option `json:"filters,omitzero"`
+	// Filter is the chosen filter value, kept in the URL query
+	// widgets[<id>][filter].
+	Filter string `json:"filter,omitzero"`
 }
 
 // ChartData is a chart widget's data.
@@ -1339,4 +1350,24 @@ type TableWidgetProps struct {
 type CustomWidgetProps struct {
 	WidgetProps `json:",inline"`
 	Config      any `json:"config,omitzero"`
+}
+
+// CustomLayoutProps are the props of a custom layout: a "custom" node whose
+// component is registered in the app's tungsten.tsx. Its children are the
+// components it holds, rendered.
+type CustomLayoutProps struct {
+	// Kind is "layout".
+	Kind   string `json:"kind"`
+	Config any    `json:"config,omitzero"`
+}
+
+// CustomPageProps are the props of a custom page's body: a "custom" node
+// whose component is registered in the app's tungsten.tsx with the kind
+// "page".
+type CustomPageProps struct {
+	// Kind is "page".
+	Kind   string `json:"kind"`
+	Config any    `json:"config,omitzero"`
+	// Data is what the page's Data function returned.
+	Data any `json:"data,omitzero"`
 }

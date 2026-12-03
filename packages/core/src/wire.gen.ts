@@ -104,8 +104,8 @@ export interface Span {
 export interface Page {
   /**
    * Kind is the page kind: "resource.list", "resource.create",
-   * "resource.edit", "resource.view", "dashboard", "error", or an auth
-   * page:
+   * "resource.edit", "resource.view", "dashboard", "custom", "error", or
+   * an auth page:
    * "auth.login", "auth.password-request", "auth.password-reset" or
    * "auth.profile". Auth pages other than the profile render without the
    * panel's sidebar.
@@ -179,8 +179,8 @@ export interface Shared {
   locale: Locale;
   theme: Theme;
   /**
-   * Messages are the framework's strings in the page's locale, by key,
-   * for the browser's own text (ADR-012).
+   * Messages are the framework's and the plugins' strings in the page's
+   * locale, by key, for the browser's own text (ADR-012).
    */
   messages: Record<string, string>;
   /**
@@ -188,6 +188,11 @@ export interface Shared {
    * as the deferred group "badges", so they are absent at first.
    */
   badges?: Record<string, Badge>;
+  /**
+   * Hooks are the render hooks' nodes for this page, by slot name, such
+   * as "sidebar.footer" (hook.Name). Slots with nothing are left out.
+   */
+  hooks?: Record<string, Node[]>;
 }
 
 /** Panel identifies the panel a page belongs to. */
@@ -681,6 +686,11 @@ export interface TableProps {
   /** TableID names the table's data prop: data.tables.<TableID>. */
   tableId: string;
   perPageOptions: number[];
+  /**
+   * Reloads are other props reloaded with the rows, such as the data
+   * of header widgets the table is exposed to (ExposeToWidgets).
+   */
+  reloads?: string[];
   /**
    * Pagination is "length-aware", which counts the records, or "simple",
    * which only knows whether another page follows.
@@ -1429,6 +1439,13 @@ export interface ChartWidgetProps extends WidgetProps {
   chartType: string;
   /** MaxHeight is the chart's height in pixels. */
   maxHeight: number;
+  /** Filters are the options of the chart's filter select, if it has one. */
+  filters?: Option[];
+  /**
+   * Filter is the chosen filter value, kept in the URL query
+   * widgets[<id>][filter].
+   */
+  filter?: string;
 }
 
 /** ChartData is a chart widget's data. */
@@ -1474,6 +1491,30 @@ export interface TableWidgetProps extends WidgetProps {
  */
 export interface CustomWidgetProps extends WidgetProps {
   config?: unknown;
+}
+
+/**
+ * CustomLayoutProps are the props of a custom layout: a "custom" node whose
+ * component is registered in the app's tungsten.tsx. Its children are the
+ * components it holds, rendered.
+ */
+export interface CustomLayoutProps {
+  /** Kind is "layout". */
+  kind: string;
+  config?: unknown;
+}
+
+/**
+ * CustomPageProps are the props of a custom page's body: a "custom" node
+ * whose component is registered in the app's tungsten.tsx with the kind
+ * "page".
+ */
+export interface CustomPageProps {
+  /** Kind is "page". */
+  kind: string;
+  config?: unknown;
+  /** Data is what the page's Data function returned. */
+  data?: unknown;
 }
 
 /** Op is a condition's operator. */

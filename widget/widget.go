@@ -29,6 +29,12 @@ type Context struct {
 	// Record is the record of the edit or view page the widget is on, as a
 	// pointer to the resource's record type, or nil. Read it with RecordOf.
 	Record any
+	// Filter is a chart's chosen filter value (ChartWidget.Filter).
+	Filter string
+	// Table is the list's query on a list page whose table calls
+	// ExposeToWidgets, for the header widgets. Read it with
+	// resource.QueryFor or resource.TableQuery.
+	Table any
 }
 
 // RecordOf returns the record of the page the widget is on as *T, or false
