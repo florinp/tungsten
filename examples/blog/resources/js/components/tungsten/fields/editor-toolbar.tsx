@@ -53,12 +53,15 @@ export interface EditorToolbarProps {
   link?: { active: boolean; href: string; apply(url: string): void; remove(): void };
 }
 
-/** EditorToolbar draws a rich or markdown editor's formatting buttons. */
+/**
+ * EditorToolbar draws a rich or markdown editor's formatting buttons. On a
+ * phone they keep to one row that scrolls sideways, rather than taking two.
+ */
 export function EditorToolbar({ buttons, isActive, run, disabled, link }: EditorToolbarProps) {
   const t = useT();
 
   return (
-    <div role="toolbar" aria-label={t('forms.editor.toolbar')} className="flex flex-wrap items-center gap-0.5 border-b p-1">
+    <div role="toolbar" aria-label={t('forms.editor.toolbar')} className="flex flex-wrap items-center gap-0.5 border-b p-1 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:thin] max-sm:*:shrink-0">
       {buttons.map((name, i) => {
         if (name === '|') return <Separator key={i} orientation="vertical" className="mx-1 h-5" />;
         const Icon = icons[name];

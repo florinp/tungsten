@@ -35,13 +35,13 @@ export function MarkdownEditorField({ node }: { node: Node }) {
   return (
     <FieldShell field={field}>
       <Tabs {...tabsProps(tab, setTab)} className="gap-0 rounded-lg border">
-        <div className="flex flex-wrap items-center justify-between gap-1 border-b">
-          <TabsList variant="line" className="px-1">
+        <div className="flex flex-wrap items-center justify-between gap-1 border-b max-sm:flex-nowrap">
+          <TabsList variant="line" className="shrink-0 px-1">
             <TabsTrigger value="write">{t('forms.markdown-editor.write')}</TabsTrigger>
             <TabsTrigger value="preview">{t('forms.markdown-editor.preview')}</TabsTrigger>
           </TabsList>
           {tab === 'write' && editable && props.toolbar.length > 0 && (
-            <div className="[&>[role=toolbar]]:border-b-0">
+            <div className="min-w-0 [&>[role=toolbar]]:border-b-0">
               <EditorToolbar
                 buttons={props.toolbar}
                 isActive={() => false}
