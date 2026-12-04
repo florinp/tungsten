@@ -65,7 +65,7 @@ const aligned: Record<string, string> = { center: 'text-center', end: 'text-end'
 // under them, on an opaque background that follows the row's hover and
 // selected states.
 const stickyEnd =
-  'sticky end-0 z-[1] bg-background shadow-[inset_1px_0_0_var(--border)] rtl:shadow-[inset_-1px_0_0_var(--border)] in-[tr:hover]:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] in-[tr[data-state=selected]]:bg-muted';
+  'sticky end-0 z-[1] bg-background transition-colors shadow-[inset_1px_0_0_var(--border)] rtl:shadow-[inset_-1px_0_0_var(--border)] [tr:hover>&]:bg-[color-mix(in_srgb,var(--muted)_50%,var(--background))] [tr:has([aria-expanded=true])>&]:bg-[color-mix(in_srgb,var(--muted)_50%,var(--background))] [tr[data-state=selected]>&]:bg-muted';
 
 function columnClasses(props: ColumnProps): string {
   return cn(props.visibleFrom && shownFrom[props.visibleFrom], props.align && aligned[props.align], props.wrap && 'min-w-48 whitespace-normal');
