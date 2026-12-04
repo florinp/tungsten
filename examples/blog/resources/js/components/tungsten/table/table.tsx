@@ -291,6 +291,7 @@ export function DataTable({ node }: { node: Node }) {
 
       {/* While a change loads, the rows dim and take no clicks; the dimming waits a moment so a quick answer doesn't flicker. */}
       <div
+        data-slot="table-frame"
         className={cn('overflow-hidden rounded-lg border transition-opacity duration-150', table.loading && 'pointer-events-none opacity-50 delay-200')}
         aria-busy={table.loading}
       >

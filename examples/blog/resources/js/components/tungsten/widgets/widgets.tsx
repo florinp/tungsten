@@ -248,7 +248,10 @@ function ChartFilter({ node }: { node: Node }) {
   );
 }
 
-/** TableWidget shows a table of records in a card. */
+/**
+ * TableWidget shows a table of records in a card. The card is the table's
+ * frame, so the table drops its own border.
+ */
 export function TableWidget({ node }: { node: Node }) {
   const props = node.props as WidgetProps;
   const table = node.children?.[0];
@@ -256,7 +259,7 @@ export function TableWidget({ node }: { node: Node }) {
   return (
     <WidgetCard props={props}>
       <WidgetData node={node} fallback={<Skeleton className="h-48 w-full" />}>
-        {() => (table ? <RenderNode node={table} /> : null)}
+        {() => (table ? <div className="**:data-[slot=table-frame]:rounded-none **:data-[slot=table-frame]:border-0"><RenderNode node={table} /></div> : null)}
       </WidgetData>
     </WidgetCard>
   );
