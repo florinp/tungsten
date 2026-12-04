@@ -108,15 +108,18 @@ export function SchemaForm({ node }: { node: Node }) {
             </Alert>
           )}
           <RenderNodes nodes={node.children} />
-          <div className="flex items-center gap-2">
-            {!wizard && (
-              <Button type="submit" disabled={processing} aria-busy={processing}>
-                {processing && <Loader2Icon className="animate-spin" aria-hidden="true" />}
-                {props.submitLabel || t('forms.save')}
-              </Button>
-            )}
-            {props.cancelUrl && <Button variant="outline" {...linkSlot(<Link href={props.cancelUrl} />, t('forms.cancel'))} />}
-          </div>
+          {/* The buttons stay in reach at the bottom of the screen while the form is on it. */}
+          {(!wizard || props.cancelUrl) && (
+            <div className="sticky bottom-3 z-10 flex w-fit items-center gap-2 self-start rounded-lg border bg-background/95 p-2 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/80">
+              {!wizard && (
+                <Button type="submit" disabled={processing} aria-busy={processing}>
+                  {processing && <Loader2Icon className="animate-spin" aria-hidden="true" />}
+                  {props.submitLabel || t('forms.save')}
+                </Button>
+              )}
+              {props.cancelUrl && <Button variant="outline" {...linkSlot(<Link href={props.cancelUrl} />, t('forms.cancel'))} />}
+            </div>
+          )}
         </form>
       </FormChrome.Provider>
       <AlertDialog open={guard.pending} onOpenChange={(open: boolean) => !open && guard.stay()}>
