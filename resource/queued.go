@@ -8,7 +8,6 @@ import (
 	"net/url"
 	"reflect"
 	"slices"
-	"strconv"
 	"strings"
 
 	"go.laravel.com/db"
@@ -19,7 +18,6 @@ import (
 
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/data"
-	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/internal/csvfile"
 	"github.com/florinp/tungsten/internal/runs"
 	"github.com/florinp/tungsten/internal/validate"
@@ -424,7 +422,11 @@ func (r *Resource[T]) importRow(ctx context.Context, q *queued[T], row []string)
 		if cell == "" {
 			continue
 		}
-		state[name] = r.cellValue(name, cell, fields[name])
+		var column reflect.Type
+		if fd, ok := r.source.Fields().Field(name); ok {
+			column = fd.Type
+		}
+		state[name] = action.CellValue(fields[name], cell, column)
 	}
 	sc.State = state
 	entries := f.Entries(sc)
@@ -455,69 +457,6 @@ func messages(errs validation.Errors) []string {
 	}
 
 	return out
-}
-
-// cellValue converts a CSV cell to the state of the form field named name:
-// a number or a bool for a record field of that kind, a list for a field
-// that holds several values, else the text.
-func (r *Resource[T]) cellValue(name, cell string, field schema.Field) any {
-	switch f := field.(type) {
-	case *form.TagsInputField, *form.CheckboxListField:
-		return splitList(cell)
-	case *form.SelectField:
-		if f.IsMultiple() {
-			return splitList(cell)
-		}
-	case *form.ToggleField, *form.CheckboxField:
-		if b, ok := parseBool(cell); ok {
-			return b
-		}
-		return cell
-	}
-	fd, ok := r.source.Fields().Field(name)
-	if !ok {
-		return cell
-	}
-	t := fd.Type
-	for t.Kind() == reflect.Pointer {
-		t = t.Elem()
-	}
-	switch t.Kind() {
-	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64,
-		reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64,
-		reflect.Float32, reflect.Float64:
-		if v, err := strconv.ParseFloat(cell, 64); err == nil {
-			return v
-		}
-	case reflect.Bool:
-		if b, ok := parseBool(cell); ok {
-			return b
-		}
-	}
-
-	return cell
-}
-
-func splitList(cell string) []any {
-	var out []any
-	for part := range strings.SplitSeq(cell, ",") {
-		if part = strings.TrimSpace(part); part != "" {
-			out = append(out, part)
-		}
-	}
-
-	return out
-}
-
-func parseBool(s string) (bool, bool) {
-	switch strings.ToLower(s) {
-	case "1", "true", "yes", "y", "on":
-		return true, true
-	case "0", "false", "no", "n", "off":
-		return false, true
-	}
-
-	return false, false
 }
 
 // bulkPart runs a queued bulk action on the chunk of the selection after

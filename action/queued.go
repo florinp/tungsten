@@ -4,7 +4,6 @@ import (
 	"context"
 	"strings"
 
-	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 )
@@ -164,17 +163,6 @@ func (c ImportColumn) GuessHeader(ctx context.Context, headers []string) string 
 	}
 
 	return ""
-}
-
-// fromText reports whether a CSV cell can fill f: not a file, a repeater,
-// a key-value list or a hidden field.
-func fromText(f schema.Field) bool {
-	switch f.(type) {
-	case *form.FileUploadField, *form.RepeaterField, *form.KeyValueField, *form.HiddenField, *form.CustomField:
-		return false
-	}
-
-	return true
 }
 
 func normal(s string) string {
