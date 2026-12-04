@@ -19,6 +19,7 @@ export function RecordActions({ actions, row, tableId }: { actions: Node[]; row:
             action={action}
             url={state.url}
             disabled={state.disabled}
+            reason={state.tooltip}
             iconOnly
             options={{ recordKey: row.key, recordTitle: row.title, only: [`data.tables.${tableId}`, `data.tabs.${tableId}`] }}
           />
