@@ -5,6 +5,7 @@ import { Input } from '@/components/ui/input';
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, InputGroupText } from '@/components/ui/input-group';
 import { controlProps, FieldShell } from '@/components/tungsten/lib/field';
 import { Icon } from '@/components/tungsten/lib/icons';
+import { cn } from '@/lib/utils';
 
 export function TextInputField({ node }: { node: Node }) {
   const field = useFieldProps<TextInputProps, string | number | null>(node);
@@ -35,6 +36,13 @@ export function TextInputField({ node }: { node: Node }) {
     },
   };
 
+  // Near its limit a field counts its characters, so text past the limit
+  // isn't cut off unseen; at the limit the count is announced.
+  const length = typeof field.value === 'string' ? field.value.length : 0;
+  const max = props.maxLength ?? 0;
+  const counted = !numeric && max > 0 && length >= max * 0.9;
+  const full = counted && length >= max;
+
   const decorated = props.prefix || props.suffix || props.prefixIcon || props.suffixIcon || props.revealable;
 
   return (
@@ -62,6 +70,11 @@ export function TextInputField({ node }: { node: Node }) {
         </InputGroup>
       ) : (
         <Input {...input} />
+      )}
+      {counted && (
+        <p className={cn('text-end text-xs tabular-nums', full ? 'text-destructive' : 'text-muted-foreground')} aria-live={full ? 'polite' : 'off'}>
+          {t('forms.characters', { count: length, max })}
+        </p>
       )}
     </FieldShell>
   );
