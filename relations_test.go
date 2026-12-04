@@ -6,11 +6,14 @@ import (
 	"strings"
 	"testing"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/internal/testapp"
+	"github.com/florinp/tungsten/panel"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/table"
@@ -275,4 +278,53 @@ func TestRelationshipMistakesFailAtStartup(t *testing.T) {
 			t.Errorf("%s: Check() = %v, want %q", name, err, c.want)
 		}
 	}
+}
+
+// hiddenComments is the articles resource with a comments relation
+// manager the user may not see.
+type hiddenComments struct{ testapp.ArticleResource }
+
+func (hiddenComments) Relations() []resource.Relation {
+	return []resource.Relation{resource.Manage[testapp.Article, testapp.Comment]("comments", deniedComments{})}
+}
+
+type deniedComments struct{ testapp.CommentsRelation }
+
+func (deniedComments) Can(_ resource.Context, a resource.Ability, _ *testapp.Comment) error {
+	if a == resource.ViewAny {
+		return auth.Deny("")
+	}
+	return nil
+}
+
+func TestARelationManagerTheUserMayNotSeeTakesNoRequests(t *testing.T) {
+	p := panel.New[testapp.User]("hidden").UseAppLogin("login").
+		Resources(resource.New[testapp.Article](hiddenComments{}))
+	client := laraveltest.New(t, testapp.OptionsWith(testapp.Panel(), p), testEnv, laraveltest.RefreshDatabase)
+	admin := client.Create(testapp.Users, testapp.Admin)
+	hidden := tungstentest.Panel(t, client, "hidden").ActingAs(&admin)
+	article := client.Create(testapp.Articles)
+	c := client.Create(testapp.Comments, func(c *testapp.Comment) { c.ArticleID = &article.ID; c.Body = "Kept" })
+
+	f := hidden.Edit("articles", article)
+	if tabs := f.PageProps().Relations; len(tabs) != 0 {
+		t.Fatalf("the edit page shows the relation tabs %v, want none", tabs)
+	}
+	ref := wire.PageRef{Route: f.PageProps().Route, PageKey: f.PageProps().RecordKey, Signature: f.PageProps().Signature}
+
+	// Mounting, running and searching the relation's actions are refused.
+	mount := hidden.MountRequest(wire.MountRequest{PageRef: ref, ActionCall: wire.ActionCall{Action: "table.comments.header.create"}})
+	if mount.Status != http.StatusForbidden && mount.Status != http.StatusNotFound {
+		t.Errorf("mounting the hidden relation's create action answered %d, want 403 or 404", mount.Status)
+	}
+	run := f.RunAction(wire.ActionRun{PageRef: ref, ActionCall: wire.ActionCall{Action: "table.comments.record.edit", RecordKey: keyText(c.ID)}, Data: map[string]any{"body": "Changed"}})
+	if run.Status != http.StatusForbidden && run.Status != http.StatusNotFound {
+		t.Errorf("running the hidden relation's edit action answered %d, want 403 or 404", run.Status)
+	}
+	client.AssertDatabaseHas("comments", db.Values{"id": c.ID, "body": "Kept"})
+	create := f.RunAction(wire.ActionRun{PageRef: ref, ActionCall: wire.ActionCall{Action: "table.comments.header.create"}, Data: map[string]any{"body": "New"}})
+	if create.Status != http.StatusForbidden && create.Status != http.StatusNotFound {
+		t.Errorf("running the hidden relation's create action answered %d, want 403 or 404", create.Status)
+	}
+	client.AssertDatabaseMissing("comments", db.Values{"body": "New"})
 }

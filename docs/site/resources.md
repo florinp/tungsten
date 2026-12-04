@@ -210,4 +210,4 @@ A table that declares no actions of a kind gets the defaults for its relationshi
 | `has_many` | Create, Associate | Edit, Dissociate, Delete | Dissociate, Delete |
 | `belongs_to_many` | Create, Attach | Edit, Detach | Detach |
 
-Associate and Dissociate need a nullable foreign key and are left out without one. A relation definition may also have `Can`, asked for every ability including `Attach` and `Detach`, and `Query`. `RelationConfig` sets `Label`, `RecordLabel` and `RecordTitle`.
+Associate and Dissociate need a nullable foreign key and are left out without one. A relation definition may also have `Can`, asked for every ability including `Attach` and `Detach`, and `Query`. When `Can` denies `ViewAny`, the tab is hidden and every request for the manager's actions is refused. `Query` adds its conditions in parentheses, so an `OrWhere` in it can't reach another record's related records. `RelationConfig` sets `Label`, `RecordLabel` and `RecordTitle`.

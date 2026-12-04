@@ -42,8 +42,11 @@ type pageCtx[T any] struct {
 func (r *Resource[T]) pageFor(req *web.Request, ref wire.PageRef) (pageCtx[T], error) {
 	if r.relation != nil {
 		// The owner's resource has authorized its edit page, and bound
-		// this relation manager to the page's record.
-		return pageCtx[T]{kind: ListPage, c: Context{Context: req, Panel: r.host.ID(), Page: ListPage}}, nil
+		// this relation manager to the page's record. The manager's own
+		// ViewAny is checked on every request, as it is for its tab, so a
+		// user who can't see the tab can't reach its actions either.
+		c := Context{Context: req, Panel: r.host.ID(), Page: ListPage}
+		return pageCtx[T]{kind: ListPage, c: c}, r.can(c, ViewAny, nil)
 	}
 	switch ref.Route {
 	case r.routeName("index"):
