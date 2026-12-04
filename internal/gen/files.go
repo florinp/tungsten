@@ -22,6 +22,9 @@ type SmokeTest struct {
 	Table           string
 	Required        []string
 	Simple          bool
+	// Existing is how many records the test's own setup leaves in Table:
+	// one when the resource is over users, since the test signs one in.
+	Existing int
 }
 
 // ResourceTest writes a resource's smoke test.

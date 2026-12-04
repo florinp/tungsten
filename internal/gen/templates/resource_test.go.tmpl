@@ -19,11 +19,11 @@ func Test{{.Type}}Renders(t *testing.T) {
 	user := client.Create(factories.User)
 	admin := tungstentest.Panel(t, client, {{quote .Panel}}).ActingAs(&user)
 
-	admin.List({{quote .Slug}}).AssertCount(0)
+	admin.List({{quote .Slug}}).AssertCount({{.Existing}})
 {{- if not .Simple}}
 {{- if .Required}}
 	admin.Create({{quote .Slug}}).Submit().AssertHasErrors({{quote (index .Required 0)}})
-	client.AssertDatabaseCount({{quote .Table}}, 0)
+	client.AssertDatabaseCount({{quote .Table}}, {{.Existing}})
 {{- else}}
 	admin.Create({{quote .Slug}})
 {{- end}}

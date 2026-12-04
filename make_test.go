@@ -120,6 +120,10 @@ func TestTheGeneratedResourceCompilesAndPassesItsSmokeTest(t *testing.T) {
 		AssertErrorOutputContains("Created tests/feature/posts_resource_test.go").
 		AssertErrorOutputContains("Added the resource to admin/resources.go").
 		AssertErrorOutputContains("Post has comments")
+	// The smoke test signs in a user, so a resource over users starts with
+	// one record, not none.
+	client.Command("make:tungsten-resource User --register").AssertSuccessful().
+		AssertErrorOutputContains("Created tests/feature/users_resource_test.go")
 	client.Command("make:tungsten-page Settings --form").AssertSuccessful()
 	client.Command("make:tungsten-page Reports --react").AssertSuccessful().
 		AssertErrorOutputContains("Created resources/js/pages/admin/Reports.tsx")

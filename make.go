@@ -184,12 +184,23 @@ func (c *MakeResourceCommand) writeTest(out *console.Console, module string, mod
 		Table:           model.Table,
 		Required:        plan.Required,
 		Simple:          c.simple,
+		Existing:        signedIn(model.Name),
 	})
 	if err != nil {
 		return err
 	}
 
 	return c.write(out, "tests/feature/"+strings.TrimSuffix(plan.File, ".go")+"_resource_test.go", src)
+}
+
+// signedIn is how many records of the model the smoke test creates to sign
+// in with: one User, from the starter's User factory.
+func signedIn(model string) int {
+	if model == "User" {
+		return 1
+	}
+
+	return 0
 }
 
 // addToList adds entry to the Resources list in <dir>/resources.go,
