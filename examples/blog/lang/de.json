@@ -10,7 +10,7 @@
   "resources.edit.submit": "Änderungen speichern",
   "resources.breadcrumbs.create": "Erstellen",
   "resources.breadcrumbs.edit": "Bearbeiten",
-  "resources.view.title": ":title ansehen",
+  "resources.view.title": ":title",
   "resources.breadcrumbs.view": "Ansehen",
   "actions.create.label": "Neu: :label",
   "actions.create.heading": ":label erstellen",

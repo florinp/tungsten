@@ -8,7 +8,7 @@
   "resources.edit.submit": "Save changes",
   "resources.breadcrumbs.create": "Create",
   "resources.breadcrumbs.edit": "Edit",
-  "resources.view.title": "View :title",
+  "resources.view.title": ":title",
   "resources.breadcrumbs.view": "View",
   "resources.field-invalid": "The :attribute field is invalid.",
   "actions.create.label": "New :label",

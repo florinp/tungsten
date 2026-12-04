@@ -39,7 +39,7 @@ func TestTheViewPageShowsTheInfolist(t *testing.T) {
 		AssertRecordStateHidden().
 		AssertActionVisible("edit").
 		AssertActionVisible("ping")
-	if p := view.PageProps(); p.Kind != "resource.view" || p.Title != "View Notes" || p.Operation != "view" {
+	if p := view.PageProps(); p.Kind != "resource.view" || p.Title != "Notes" || p.Operation != "view" {
 		t.Errorf("the page is %s %q, %q", p.Kind, p.Title, p.Operation)
 	}
 
