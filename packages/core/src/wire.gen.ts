@@ -568,6 +568,12 @@ export interface FormProps {
    * template. Each has a Scope and is applied like an eval patch.
    */
   patches?: Node[];
+  /**
+   * Unguarded turns off the prompt about unsaved changes, for short
+   * forms such as sign-in and challenge pages, whose links lead to other
+   * auth pages.
+   */
+  unguarded?: boolean;
 }
 
 /** SectionProps are the props of a "layout.section" node. */

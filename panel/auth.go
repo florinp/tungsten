@@ -73,6 +73,13 @@ func (p *Panel[U]) authPage(r *web.Request, kind string, title, subheading lang.
 	if err != nil {
 		return web.Fail(err)
 	}
+	if kind == "auth.profile" || kind == "tenant.profile" {
+		// Profiles are edited like records, so leaving one with changes
+		// asks first.
+		props := node.Props.(wire.FormProps)
+		props.Unguarded = false
+		node.Props = props
+	}
 	body := []wire.Node{node}
 	for i, l := range links {
 		body = append(body, wire.Node{ID: fmt.Sprintf("link.%d", i), Type: "link", Props: l})
@@ -81,7 +88,8 @@ func (p *Panel[U]) authPage(r *web.Request, kind string, title, subheading lang.
 	return p.simplePage(r, kind, title, subheading, body, state)
 }
 
-// formNode renders the form s, which submits to action.
+// formNode renders the form s, which submits to action. Auth forms are
+// short, so they don't ask before the user leaves them.
 func (p *Panel[U]) formNode(r *web.Request, s *schema.Schema, action, method string, submit lang.Text, state map[string]any) (wire.Node, error) {
 	sc := schema.Context{Context: r, Operation: schema.Create, State: state}
 	children, err := s.Nodes(sc)
@@ -89,7 +97,7 @@ func (p *Panel[U]) formNode(r *web.Request, s *schema.Schema, action, method str
 		return wire.Node{}, err
 	}
 
-	return wire.Node{ID: s.ID(), Type: "form", Props: wire.FormProps{Action: action, Method: method, SubmitLabel: string(submit)}, Children: children}, nil
+	return wire.Node{ID: s.ID(), Type: "form", Props: wire.FormProps{Action: action, Method: method, SubmitLabel: string(submit), Unguarded: true}, Children: children}, nil
 }
 
 // simplePage renders a page of kind with body; state is the state of the

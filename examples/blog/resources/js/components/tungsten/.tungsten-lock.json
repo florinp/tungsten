@@ -41,7 +41,7 @@
     "resources/js/components/tungsten/fields/textarea.tsx": "69e6d24258acee436c594274d1e93bcd168db7a29591791ad2c0a93597cd0b16",
     "resources/js/components/tungsten/fields/toggle-buttons.tsx": "0da6dbefdb3b95a60790ce881ced44777659b0735bb1890e21cfac3413f737ff",
     "resources/js/components/tungsten/fields/toggle.tsx": "17c200e520b99c85d928d2ae7d61e6c185c44ef084f88e7fdaad5aec55319b9b",
-    "resources/js/components/tungsten/form.tsx": "28fa62725ae334065ecd5302d8e4bcd3f409e377285e07d36fd14ba135888fe6",
+    "resources/js/components/tungsten/form.tsx": "29a28a3178b8588fa88a563e97a4254a5d1ea42dca7996f358ac860119578b5a",
     "resources/js/components/tungsten/global-search-view.tsx": "7816aec0ddc4b582ac10ed69d9d45fe3d2f05eb416d834322b88ce6d26c748b5",
     "resources/js/components/tungsten/global-search.tsx": "1668ed4620608bf9d8bbf4744cd5821256e47725e1538f4c4c12701f8ded8750",
     "resources/js/components/tungsten/layouts/fieldset.tsx": "12836ed76224988cc5496ba584a7a5449081b93058493e5e801f20cee280afb2",

@@ -46,7 +46,8 @@ export function SchemaForm({ node }: { node: Node }) {
     schema: node.id,
     patches: props.patches,
   });
-  const guard = useUnsavedChanges(form.formState.isDirty, submitting);
+  // Auth forms, such as sign-in, are unguarded: their links lead on.
+  const guard = useUnsavedChanges(form.formState.isDirty && !props.unguarded, submitting);
 
   // Errors on paths no field shows would otherwise go unseen (ADR-004).
   const unplaced = Object.values(unplacedErrors(errors, node.children));

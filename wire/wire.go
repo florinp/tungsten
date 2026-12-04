@@ -504,6 +504,10 @@ type FormProps struct {
 	// each repeater item the form opens with, since items share one
 	// template. Each has a Scope and is applied like an eval patch.
 	Patches []Node `json:"patches,omitzero"`
+	// Unguarded turns off the prompt about unsaved changes, for short
+	// forms such as sign-in and challenge pages, whose links lead to other
+	// auth pages.
+	Unguarded bool `json:"unguarded,omitzero"`
 }
 
 // SectionProps are the props of a "layout.section" node.

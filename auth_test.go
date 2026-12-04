@@ -2,6 +2,7 @@ package tungsten_test
 
 import (
 	"context"
+	"encoding/json/v2"
 	"fmt"
 	"net/http"
 	"strings"
@@ -56,6 +57,44 @@ func TestThePanelsOwnLoginPage(t *testing.T) {
 	client.Get("/admin/posts").AssertOK()
 	// Signed-in users skip the login page.
 	client.WithoutRedirects().Get("/admin/login").AssertRedirect("/admin")
+}
+
+func TestSignInFormsDontGuardUnsavedChanges(t *testing.T) {
+	client := clientWith(t, ownLogin().Profile())
+	ada := client.Create(testapp.Users, testapp.Admin, func(u *testapp.User) { u.Email = "ada@example.com" })
+	admin := tungstentest.Panel(t, client, "admin")
+
+	// Leaving the login page for "Forgot your password?" with an address
+	// typed in must not ask first; the profile page is a form worth
+	// guarding.
+	if !formProps(t, admin.LoginPage().PageProps()).Unguarded {
+		t.Errorf("the login form guards unsaved changes")
+	}
+	if formProps(t, admin.ActingAs(&ada).Profile().PageProps()).Unguarded {
+		t.Errorf("the profile form doesn't guard unsaved changes")
+	}
+}
+
+// formProps returns the props of the page's form.
+func formProps(t *testing.T, page wire.Page) wire.FormProps {
+	t.Helper()
+
+	for _, n := range page.Body {
+		if n.Type == "form" {
+			var props wire.FormProps
+			raw, err := json.Marshal(n.Props)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := json.Unmarshal(raw, &props); err != nil {
+				t.Fatal(err)
+			}
+			return props
+		}
+	}
+	t.Fatalf("the page has no form")
+
+	return wire.FormProps{}
 }
 
 func TestTheBeforeHookDecidesFirst(t *testing.T) {

@@ -112,3 +112,7 @@ The app owns `inertia.Middleware`, including `AllErrors` (https://laravel.com/go
 - **Cost:** two state systems on an action page (React Hook Form inside modals, Inertia for page props). The boundary is explicit: React Hook Form never reads page props except through `useSchemaForm`.
 - **Not used:** Inertia's `<Form>` and `useForm`. Developers can still use them on their own custom Inertia pages (ADR-011).
 - **Not used:** Precognition, until Laravel for Go supports it. The eval endpoint (ADR-002) can return `errors` for `Live` fields if a developer opts into `LiveValidation()`, which covers the main use.
+
+## Review fix (2026-12-04): unguarded auth forms
+
+The unsaved-changes guard (`useUnsavedChanges`) fired on auth forms: an email typed on the login page, or a code on the MFA challenge, made "Forgot your password?" or "Use a recovery code" ask first. `wire.FormProps.Unguarded` now turns the guard off; the panel sets it on every auth form except the user's and the team's profile, which are edited like records (`TestSignInFormsDontGuardUnsavedChanges`). The registry `form` item passes `isDirty && !props.unguarded` to the hook.
