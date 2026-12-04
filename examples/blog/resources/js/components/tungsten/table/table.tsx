@@ -71,6 +71,33 @@ function columnClasses(props: ColumnProps): string {
   return cn(props.visibleFrom && shownFrom[props.visibleFrom], props.align && aligned[props.align], props.wrap && 'min-w-48 whitespace-normal');
 }
 
+// Below the sm breakpoint a row is a card: its checkbox beside a column of
+// "label … value" lines, the first column as its heading, and its actions
+// last. The header turns into a row of sort buttons. Columns shown only
+// from a wider breakpoint stay hidden, so they get none of this.
+const stacked = {
+  table: 'max-sm:block',
+  section: 'max-sm:block',
+  headRow: 'max-sm:flex max-sm:flex-wrap max-sm:items-center max-sm:gap-1 max-sm:p-2',
+  sortHead: 'max-sm:h-auto max-sm:p-0',
+  // With a checkbox, it takes the first column and the cells the second.
+  row: (lead: boolean) =>
+    cn(
+      'max-sm:grid max-sm:gap-x-3 max-sm:gap-y-1 max-sm:p-3',
+      lead ? 'max-sm:grid-cols-[auto_minmax(0,1fr)] max-sm:*:col-start-2 max-sm:[&>:first-child]:col-start-1' : 'max-sm:grid-cols-1',
+    ),
+  lead: 'max-sm:p-0 max-sm:pt-0.5',
+  heading: 'max-sm:p-0 max-sm:whitespace-normal max-sm:text-start max-sm:font-medium',
+  cell: 'max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-4 max-sm:p-0 max-sm:whitespace-normal max-sm:text-end max-sm:before:text-start max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]',
+  actions: 'max-sm:static max-sm:bg-transparent max-sm:p-0 max-sm:pt-1 max-sm:shadow-none',
+};
+
+function stackedCell(props: ColumnProps, first: boolean): string | undefined {
+  if (props.visibleFrom) return undefined;
+
+  return first ? stacked.heading : stacked.cell;
+}
+
 function columnStyle(props: ColumnProps): CSSProperties | undefined {
   return props.width ? { width: props.width } : undefined;
 }
@@ -95,6 +122,12 @@ export interface TableParts {
   cells: (row: Row) => ReactNode;
   /** row is a row with its cells, as the table draws it. */
   row: (row: Row) => ReactNode;
+  /**
+   * rowClass is the class of a row that draws cells(row) itself, so it
+   * stacks on a phone as the table's own rows do. lead says whether a cell,
+   * such as a drag handle, comes before them.
+   */
+  rowClass: (lead: boolean) => string;
 }
 
 /** Part is the props of a table part an opt-in item renders. */
@@ -134,21 +167,21 @@ export function DataTable({ node }: { node: Node }) {
   const cells = (row: Row) => (
     <>
       {selectable && !Reorder && (
-        <TableCell>
+        <TableCell className={stacked.lead}>
           <Checkbox aria-label={t('tables.selection.row')} {...checkedProps(selection.isSelected(row.key), (checked) => selection.selectRow(row.key, checked))} />
         </TableCell>
       )}
-      {columns.map((column) => {
+      {columns.map((column, index) => {
         const c = column.props as ColumnProps;
         const Cell = registry.resolve(column);
         return (
-          <TableCell key={column.id} className={columnClasses(c)} style={columnStyle(c)}>
+          <TableCell key={column.id} className={cn(columnClasses(c), stackedCell(c, index === 0))} style={columnStyle(c)} data-label={c.label}>
             {Cell ? <Cell node={column} cell={row.cells[c.name]} /> : row.cells[c.name]?.text}
           </TableCell>
         );
       })}
       {recordActions.length > 0 && (
-        <TableCell className={stickyEnd}>
+        <TableCell className={cn(stickyEnd, stacked.actions)}>
           <RecordActions actions={recordActions} row={row} tableId={props.tableId} />
         </TableCell>
       )}
@@ -161,8 +194,9 @@ export function DataTable({ node }: { node: Node }) {
     leading,
     trailing,
     cells,
+    rowClass: stacked.row,
     row: (row) => (
-      <TableRow key={row.key} data-state={selection.isSelected(row.key) ? 'selected' : undefined}>
+      <TableRow key={row.key} className={stacked.row(selectable && !Reorder)} data-state={selection.isSelected(row.key) ? 'selected' : undefined}>
         {cells(row)}
       </TableRow>
     ),
@@ -172,7 +206,8 @@ export function DataTable({ node }: { node: Node }) {
     <div className="flex flex-col gap-4">
       {props.tabs && props.tabs.length > 1 && (
         <Tabs {...tabsProps(data.state.tab ?? props.tabs[0]!.id, table.setTab)}>
-          <TabsList>
+          {/* On a narrow screen the tabs scroll sideways instead of widening the page. */}
+          <TabsList className="max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
             {props.tabs.map((tab) => (
               <TabsTrigger key={tab.id} value={tab.id}>
                 <Icon name={tab.icon} />
@@ -197,7 +232,7 @@ export function DataTable({ node }: { node: Node }) {
         {ReorderToggle && <ReorderToggle node={node} parts={parts} />}
         <HookSlot name="table.toolbar.end" />
         {headerActions.length > 0 && (
-          <div className="ms-auto flex items-center gap-2">
+          <div className="ms-auto flex flex-wrap items-center gap-2">
             {headerActions.map((action) => (
               <ActionButton key={action.id} action={action} variant="outline" options={{ only: reload, selection: table.headerActionSelection(action) }} />
             ))}
@@ -254,21 +289,21 @@ export function DataTable({ node }: { node: Node }) {
         className={cn('overflow-hidden rounded-lg border transition-opacity duration-150', table.loading && 'pointer-events-none opacity-50 delay-200')}
         aria-busy={table.loading}
       >
-        <Table>
-          <TableHeader>
-            <TableRow>
+        <Table className={stacked.table}>
+          <TableHeader className={stacked.section}>
+            <TableRow className={stacked.headRow}>
               {Reorder && <TableHead className="w-0" />}
               {selectable && !Reorder && (
-                <TableHead className="w-0">
+                <TableHead className={cn('w-0', stacked.sortHead)}>
                   <Checkbox aria-label={t('tables.selection.all-page')} disabled={data.rows.length === 0} {...indeterminateProps(selection.page, selection.selectPage)} />
                 </TableHead>
               )}
               {columns.map((column) => {
                 const c = column.props as ColumnProps;
                 return (
-                  <TableHead key={column.id} className={columnClasses(c)} style={columnStyle(c)}>
+                  <TableHead key={column.id} className={cn(columnClasses(c), c.sortable ? stacked.sortHead : 'max-sm:hidden')} style={columnStyle(c)}>
                     {c.sortable ? (
-                      <Button variant="ghost" size="sm" className={cn(c.align === 'end' ? '-me-2' : '-ms-2')} onClick={() => table.sortBy(c.name)} aria-label={t('tables.sort-by', { label: c.label })}>
+                      <Button variant="ghost" size="sm" className={cn(c.align === 'end' ? '-me-2' : '-ms-2', 'max-sm:m-0')} onClick={() => table.sortBy(c.name)} aria-label={t('tables.sort-by', { label: c.label })}>
                         {c.label}
                         <SortIcon direction={table.sortDirection(c.name)} />
                       </Button>
@@ -278,10 +313,10 @@ export function DataTable({ node }: { node: Node }) {
                   </TableHead>
                 );
               })}
-              {recordActions.length > 0 && <TableHead className={cn('w-0', stickyEnd)} />}
+              {recordActions.length > 0 && <TableHead className={cn('w-0 max-sm:hidden', stickyEnd)} />}
             </TableRow>
             {columnSearch && (
-              <TableRow className="hover:bg-transparent">
+              <TableRow className="hover:bg-transparent max-sm:hidden">
                 {leading > 0 && <TableHead />}
                 {columns.map((column) => {
                   const c = column.props as ColumnProps;
@@ -302,7 +337,7 @@ export function DataTable({ node }: { node: Node }) {
           ) : data.rows.length > 0 && Groups ? (
             <Groups node={node} parts={parts} />
           ) : (
-          <TableBody>
+          <TableBody className={stacked.section}>
             {data.rows.length === 0 ? (
               <TableRow className="hover:bg-transparent">
                 <TableCell colSpan={span}>

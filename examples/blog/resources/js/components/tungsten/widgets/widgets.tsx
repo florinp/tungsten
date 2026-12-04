@@ -91,7 +91,8 @@ const statColumns: Record<number, string> = {
 export function StatsWidget({ node }: { node: Node }) {
   const { props, data } = useWidget<StatsData>(node);
   const stats = node.props as StatsWidgetProps;
-  const grid = cn('grid gap-4', statColumns[Math.min(stats.columns, 6)]);
+  // Two to a row on a phone, so four stats don't fill the first screen.
+  const grid = cn('grid gap-4', stats.columns > 1 && 'grid-cols-2', statColumns[Math.min(stats.columns, 6)]);
 
   return (
     <section aria-label={props.heading} className="flex flex-col gap-3">

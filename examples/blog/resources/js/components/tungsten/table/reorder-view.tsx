@@ -7,6 +7,7 @@ import { GripVerticalIcon } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { TableBody, TableCell, TableRow } from '@/components/ui/table';
 import type { PartProps, TableParts } from '@/components/tungsten/table/table';
+import { cn } from '@/lib/utils';
 
 /**
  * ReorderView is the body of a table being reordered: each row drags by its
@@ -35,8 +36,8 @@ export default function ReorderView({ parts }: PartProps) {
     <DndContext sensors={sensors} collisionDetection={closestCenter} modifiers={[restrictToVerticalAxis]} onDragEnd={onDragEnd}>
       <SortableContext items={order} strategy={verticalListSortingStrategy}>
         <TableBody>
-          <TableRow className="hover:bg-transparent">
-            <TableCell colSpan={parts.span} className={failed ? 'text-xs text-destructive' : 'text-xs text-muted-foreground'} role={failed ? 'alert' : undefined}>
+          <TableRow className="hover:bg-transparent max-sm:block">
+            <TableCell colSpan={parts.span} className={cn('text-xs max-sm:block max-sm:whitespace-normal', failed ? 'text-destructive' : 'text-muted-foreground')} role={failed ? 'alert' : undefined}>
               {failed ? t('tables.reorder.failed') : t('tables.reorder.hint')}
             </TableCell>
           </TableRow>
@@ -56,8 +57,8 @@ function SortableRow({ row, parts }: { row: Row; parts: TableParts }) {
   const title = Object.values(row.cells)[0]?.text ?? row.key;
 
   return (
-    <TableRow ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} data-dragging={isDragging || undefined} className="data-dragging:relative data-dragging:z-10 data-dragging:bg-muted">
-      <TableCell className="w-0">
+    <TableRow ref={setNodeRef} style={{ transform: CSS.Translate.toString(transform), transition }} data-dragging={isDragging || undefined} className={cn('data-dragging:relative data-dragging:z-10 data-dragging:bg-muted', parts.rowClass(true))}>
+      <TableCell className="w-0 max-sm:p-0">
         <button ref={setActivatorNodeRef} type="button" className="flex cursor-grab touch-none items-center rounded-sm p-1 text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none" aria-label={t('tables.reorder.handle', { row: title })} {...attributes} {...listeners}>
           <GripVerticalIcon className="size-4" />
         </button>
