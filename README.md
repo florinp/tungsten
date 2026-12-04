@@ -129,13 +129,13 @@ laravel make:tungsten-panel admin    # writes admin/admin_panel.go and admin/res
 tungsten.New(admin.AdminPanel()),
 ```
 
-Install the admin UI. The command asks no questions: it adds `@tungsten-admin/core` from npm and copies the React components from the registry at this version's tag into `resources/js/components/tungsten/`.
+Install the admin UI. The command asks no questions: it adds `@tungsten-admin/core` from npm, copies the React components from the registry at this version's tag into `resources/js/components/tungsten/`, and writes the [agent skills](#agent-skills) to `.agents/skills/`.
 
 ```sh
 laravel tungsten:install
 ```
 
-It ends by printing a short script. Paste it into `resources/views/app.html`, right after `{{.Head}}`, so a dark panel doesn't flash white on reload.
+It ends by printing a short script. Paste it into `resources/views/app.html`, right after `{{.Head}}`, so a dark panel doesn't flash white on reload. It also prints the lines that list the skills in `AGENTS.md`.
 
 Add a resource, migrate, create a user and run the app. The starter's database is Postgres, so the `DATABASE_URL` in `.env` must point at a running server.
 
@@ -198,6 +198,22 @@ Start with [panels](docs/site/panels.md), [resources](docs/site/resources.md), [
 
 The design work lives in [`docs/plans`](docs/plans/README.md). It has the vision and scope, the architecture, one ADR per design decision, and the research notes on Laravel for Go, Filament, shadcn and Inertia that the decisions cite.
 
+## Agent skills
+
+[`skills/`](skills) holds skills for coding agents, in the style of the ones the Laravel for Go starter ships in `.agents/skills/`. They point the agent at the Markdown docs of the installed Tungsten version, which come with the Go module, so the agent reads the real API instead of guessing from Filament. `laravel tungsten:install` writes them to the app's `.agents/skills/`, and `tungsten:upgrade` updates the ones the app hasn't changed:
+
+| Skill | Covers |
+|---|---|
+| `writing-tungsten-panels` | Finding the docs, panels, resources, generators, startup checks, conventions |
+| `tungsten-forms-and-infolists` | Fields, layouts, conditions, validation, live fields, uploads, view pages |
+| `tungsten-tables-and-actions` | Columns, filters, tabs, actions, modals, exports, imports, data sources |
+| `tungsten-widgets-and-pages` | Dashboards, widgets, custom pages |
+| `tungsten-auth-and-tenancy` | Access gates, `Can`, sign-in features, tenant scoping |
+| `tungsten-frontend` | Custom React components, the installed UI, theming, upgrades |
+| `testing-tungsten-panels` | `tungstentest` |
+
+List them in the app's `AGENTS.md`, as `examples/blog/AGENTS.md` does; the install prints the lines. The sample app links to `skills/` instead of copying it.
+
 ## Repository layout
 
 | Path | Contents |
@@ -206,6 +222,7 @@ The design work lives in [`docs/plans`](docs/plans/README.md). It has the vision
 | `panel`, `resource`, `form`, `table`, `action`, `layout`, `entry`, `widget`, `schema` | The public Go API |
 | `data`, `cond`, `wire`, `tenancy`, `mfa`, `notify`, `plugin` | Data sources, conditions, the wire protocol and the optional subsystems |
 | `tungstentest` | Test helpers for apps |
+| `skills` | Skills for coding agents working on Tungsten apps |
 | `examples/blog` | The sample app |
 | `examples/plugins/announcements` | An example plugin |
 | `scripts/fixture.sh` | Installs the UI into a fresh starter and type-checks it, as CI does |

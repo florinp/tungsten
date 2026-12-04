@@ -60,6 +60,7 @@ The command asks no questions. It:
 3. Installs `@tungsten-admin/core` at the framework's exact version.
 4. Runs `npx tungsten sync` with the panel and the base adapter from the [GitHub registry](https://github.com/florinp/tungsten-registry) at `v0.2.1`, which installs the registry items and never overwrites a file that exists. It keeps the exact versions the registry pins its npm dependencies to, such as `recharts@3.8.0`. `resources/js/tungsten.tsx` is written on the first install only.
 5. Writes `resources/js/components/tungsten/.tungsten-lock.json`.
+6. Writes the [agent skills](#agent-skills) to `.agents/skills/`.
 
 Its flags:
 
@@ -71,8 +72,27 @@ Its flags:
 | `--preset` | `nova` | The shadcn preset `shadcn init` uses when the app has none. |
 | `--registry` | `florinp/tungsten-registry#v0.2.1` | Where the `@tungsten` items come from: a GitHub repository and ref, or a directory built by the registry's `scripts/build-local.mjs`. |
 | `--core` | `@tungsten-admin/core@0.2.1` | The npm package spec of the core package, such as a path to a packed `.tgz`. |
+| `--skip-skills` | off | Don't write the agent skills. |
 
 See [Commands](./commands.md) for every command.
+
+## Agent skills
+
+Laravel for Go's starter keeps skills for coding agents in `.agents/skills/` and lists them in `AGENTS.md`. `tungsten:install` adds Tungsten's next to them:
+
+| Skill | Covers |
+|---|---|
+| `writing-tungsten-panels` | Finding the docs, panels, resources, generators, startup checks, conventions |
+| `tungsten-forms-and-infolists` | Fields, layouts, conditions, validation, live fields, uploads, view pages |
+| `tungsten-tables-and-actions` | Columns, filters, tabs, actions, modals, exports, imports, data sources |
+| `tungsten-widgets-and-pages` | Dashboards, widgets, custom pages |
+| `tungsten-auth-and-tenancy` | Access gates, `Can`, sign-in features, tenant scoping |
+| `tungsten-frontend` | Custom React components, the installed UI, theming, upgrades |
+| `testing-tungsten-panels` | `tungstentest` |
+
+The skills send the agent to these docs, as Markdown in the Go module at the version the app uses (`.agents/skills/writing-tungsten-panels/scripts/docs-path.sh` prints where), so it reads the real API instead of guessing from Filament. The command doesn't edit `AGENTS.md`: it prints the lines that list the skills, to paste under the Laravel for Go ones.
+
+The skills are yours to edit. The lock records each file's hash, so [`tungsten:upgrade`](./upgrading.md#agent-skills) replaces only the ones you haven't changed.
 
 ## Add the head script
 

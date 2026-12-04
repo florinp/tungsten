@@ -22,6 +22,7 @@ laravel tungsten:upgrade
 | `--force a.tsx,b.tsx` | Replace these modified files with the new version anyway. Your copy is saved as `<path>.yours` next to the diff. |
 | `--registry <source>` | Where the new files come from: a GitHub repository and ref, or a local build of the registry. Defaults to `florinp/tungsten-registry#v<version>`. |
 | `--core <spec>` | The npm spec of `@tungsten-admin/core`, such as a path to a packed `.tgz`. |
+| `--skip-skills` | Leave the agent skills as they are. |
 
 Then run `npm run types:check` and `npm run build`.
 
@@ -74,6 +75,10 @@ It also writes `PROMPT.md` there, and prints it: a prompt for a coding agent tha
 After the upgrade, the lock file records the new version, the wire protocol, and the new version's hash for every file the sync wrote, including the modified ones. A modified file that you later merge up to the new version therefore counts as pristine again at the next upgrade. Deleted files keep their old record, so the next upgrade leaves them deleted too.
 
 The lock file's `plugins` records let the upgrade and the doctor tell plugin files from the framework's.
+
+## Agent skills
+
+The upgrade also moves the [agent skills](./installation.md#agent-skills) in `.agents/skills/` to the new version, by the hashes the lock records under `skills`. A skill you haven't changed is replaced, a new one is added, and one you deleted stays deleted. A skill you changed is kept, and the new version is written next to the diffs as `<path>.upstream`. An app installed before the skills existed gets them all at its next upgrade.
 
 ## Checking an install
 

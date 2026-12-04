@@ -45,3 +45,13 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `queues-and-workflows` — Queued jobs, durable workflows, events, listeners, and scheduled tasks.
 - `testing-laravel-go-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
 - `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
+
+The admin panels in `admin/` and `writer/` are built with Tungsten. Never guess Tungsten APIs from Filament PHP; start with `writing-tungsten-panels`, which locates the installed Tungsten docs:
+
+- `writing-tungsten-panels` — Tungsten docs, panels, resources and their optional methods, generators, startup checks, and conventions.
+- `tungsten-forms-and-infolists` — Fields, layouts, conditions, validation, live fields, relationships, repeaters, uploads, editors, and view-page entries.
+- `tungsten-tables-and-actions` — Columns, filters, tabs, record/header/bulk actions, modals, toasts, exports, imports, relation managers, and data sources.
+- `tungsten-widgets-and-pages` — Dashboards, stats, charts, table widgets, resource page widgets, and custom pages.
+- `tungsten-auth-and-tenancy` — The panel Access gate, resource `Can`, sign-in features, MFA, and tenant scoping.
+- `tungsten-frontend` — Custom React components in `resources/js/tungsten.tsx`, the installed components, render hooks, theming, install, upgrade, and doctor.
+- `testing-tungsten-panels` — Testing panels with `tungstentest`.

@@ -33,6 +33,8 @@ type UpgradeCommand struct {
 	force    string
 	registry string
 	core     string
+	// skipSkills leaves the agent skills as they are.
+	skipSkills bool
 	// doctor runs after the upgrade.
 	doctor *DoctorCommand
 }
@@ -49,6 +51,7 @@ func (c *UpgradeCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.force, "force", "", "comma-separated changed files to replace with the new version anyway (your copy is saved next to the diff)")
 	flags.StringVar(&c.registry, "registry", defaultRegistry, registryFlag)
 	flags.StringVar(&c.core, "core", defaultCore, "the npm package spec of @tungsten-admin/core, such as a path to a packed .tgz")
+	flags.BoolVar(&c.skipSkills, "skip-skills", false, "leave the skills for coding agents in "+skillsPath+" as they are")
 }
 
 // fileState is what the upgrade found for one installed file.
@@ -142,6 +145,15 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 				action = "replace, save your copy"
 			}
 			rows = append(rows, []string{rel, string(states[rel]), action})
+		}
+		if !c.skipSkills {
+			_, changes, err := syncSkills(dir, l.Skills, upgradeDir(target), false)
+			if err != nil {
+				return err
+			}
+			for _, ch := range changes {
+				rows = append(rows, []string{ch.file, ch.state, ch.result})
+			}
 		}
 		out.Table([]string{"File", "State", "Upgrade"}, rows)
 		out.Step("Would run")
@@ -304,6 +316,17 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 			}
 		}
 	}
+	if !c.skipSkills {
+		out.Step("Writing the agent skills to " + skillsPath)
+		sums, changes, err := syncSkills(dir, l.Skills, upgradeDir(target), true)
+		if err != nil {
+			return fmt.Errorf("tungsten:upgrade: writing the agent skills: %w", err)
+		}
+		l.Skills = sums
+		for _, ch := range changes {
+			rows = append(rows, row{ch.file, ch.state, ch.result})
+		}
+	}
 	slices.SortFunc(rows, func(a, b row) int { return strings.Compare(a.file, b.file) })
 
 	l.Version, l.Protocol, l.Registry, l.Files = target, wire.Protocol, registry.String(), files
@@ -326,6 +349,9 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 		out.Note("Agent prompt ("+diffDir+"/PROMPT.md)", prompt)
 	}
 	out.Success("The admin UI is on " + target + ". Run npm run types:check and npm run build to check it.")
+	if !c.skipSkills && !listsSkills(dir) {
+		out.Note("List the agent skills in AGENTS.md, under the Laravel for Go skills", SkillsNote)
+	}
 
 	return c.runDoctor(ctx, out)
 }

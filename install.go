@@ -116,6 +116,8 @@ type InstallCommand struct {
 	registry string
 	core     string
 	with     string
+	// skipSkills leaves out the agent skills.
+	skipSkills bool
 }
 
 // OptInItems are the registry items tungsten:install adds only when asked
@@ -215,6 +217,7 @@ func (c *InstallCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.registry, "registry", defaultRegistry, registryFlag)
 	flags.StringVar(&c.core, "core", defaultCore, "the npm package spec of @tungsten-admin/core, such as a path to a packed .tgz")
 	flags.StringVar(&c.with, "with", "", "opt-in items to install too, separated by commas: "+strings.Join(OptInItems, ", "))
+	flags.BoolVar(&c.skipSkills, "skip-skills", false, "don't write the skills for coding agents to "+skillsPath)
 }
 
 func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
@@ -314,6 +317,11 @@ func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
 			return err
 		}
 	}
+	if !c.skipSkills {
+		if err := c.installSkills(dir, out); err != nil {
+			return err
+		}
+	}
 
 	out.Success("The admin UI is installed.")
 	out.Note("Register a panel in bootstrap/app.go", `Packages: []laravel.Package{
@@ -323,8 +331,36 @@ func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
 	),
 },`)
 	out.Note("Add the panel's head script to resources/views/app.html, right after {{.Head}}, so dark mode shows without a flash on reload", HeadScript)
+	if !c.skipSkills && !listsSkills(dir) {
+		out.Note("List the agent skills in AGENTS.md, under the Laravel for Go skills", SkillsNote)
+	}
 
 	return nil
+}
+
+// installSkills writes the skills for coding agents and records them in
+// the lock, keeping any the developer changed or deleted.
+func (c *InstallCommand) installSkills(dir string, out *console.Console) error {
+	out.Step("Writing the agent skills to " + skillsPath)
+	l, err := readLock(dir)
+	if err != nil && !c.dryRun {
+		return err
+	}
+	sums, changes, err := syncSkills(dir, l.Skills, "", !c.dryRun)
+	if err != nil {
+		return fmt.Errorf("tungsten:install: writing the agent skills: %w", err)
+	}
+	for _, ch := range changes {
+		if ch.state == "modified" {
+			out.Line("  kept " + ch.file + ", which you changed")
+		}
+	}
+	if c.dryRun {
+		return nil
+	}
+	l.Skills = sums
+
+	return saveLock(dir, l)
 }
 
 // HeadScript applies a panel page's dark mode, text direction and language
@@ -450,13 +486,16 @@ type lock struct {
 	Registry string `json:"registry,omitzero"`
 	// Plugins holds what tungsten:plugin installed, by registry namespace.
 	Plugins map[string]pluginLock `json:"plugins,omitzero"`
+	// Skills holds the SHA-256 of each agent skill file under .agents/skills
+	// as it was written, by its path from the app's root.
+	Skills map[string]string `json:"skills,omitzero"`
 }
 
 func writeLock(dir, registry string, items []string) error {
 	l := lock{Version: panel.Version, Protocol: wire.Protocol, Registry: registry, Files: map[string]string{}, Items: items}
-	// Installing again keeps the plugins' records.
+	// Installing again keeps the plugins' and the skills' records.
 	if old, err := readLock(dir); err == nil {
-		l.Plugins = old.Plugins
+		l.Plugins, l.Skills = old.Plugins, old.Skills
 	}
 	add := func(rel string) error {
 		data, err := os.ReadFile(filepath.Join(dir, rel))
