@@ -106,11 +106,12 @@ export function AdminPage() {
 export function PageHeader({ title, subheading, actions = [], children }: { title: string; subheading?: string; actions?: Node[]; children?: ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-4">
-      <div className="flex flex-col gap-1">
-        <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
+      {/* A long title wraps beside the actions; they move below it only when the title would have less than 16rem. */}
+      <div className="flex min-w-0 flex-1 basis-64 flex-col gap-1">
+        <h1 className="text-2xl font-semibold tracking-tight text-balance break-words">{title}</h1>
         {subheading && <p className="text-sm text-muted-foreground">{subheading}</p>}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex shrink-0 items-center gap-2">
         <HookSlot name="page.header.actions.before" />
         {actions.map((action) => (
           <ActionButton key={action.id} action={action} variant="outline" size="default" />
