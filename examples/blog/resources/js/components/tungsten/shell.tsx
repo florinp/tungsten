@@ -170,16 +170,29 @@ function PanelLayout({ alert, children }: { alert: ReactNode; children: ReactNod
           <SidebarTrigger className="-ms-1" aria-label={t('shell.sidebar.toggle')} title={t('shell.sidebar.toggle')} />
           <Separator orientation="vertical" className="me-2 data-[orientation=vertical]:h-4" />
           <HookSlot name="topbar.start" />
-          <Breadcrumb aria-label={t('shell.breadcrumbs')}>
-            <BreadcrumbList>
-              {page.breadcrumbs.map((crumb, index) => (
-                <Fragment key={index}>
-                  {index > 0 && <BreadcrumbSeparator className="rtl:rotate-180" />}
-                  <BreadcrumbItem>
-                    {crumb.url ? <BreadcrumbLink {...slot(<Link href={crumb.url} />, crumb.label)} /> : <BreadcrumbPage>{crumb.label}</BreadcrumbPage>}
-                  </BreadcrumbItem>
-                </Fragment>
-              ))}
+          {/* The crumbs keep to one line in the bar: a long one, such as a record's title, is cut off with "…" and shown whole on hover. */}
+          <Breadcrumb aria-label={t('shell.breadcrumbs')} className="min-w-0">
+            <BreadcrumbList className="flex-nowrap">
+              {page.breadcrumbs.map((crumb, index) => {
+                // The middle crumbs give way, so the first and last stay
+                // whole; a trail of one or two shrinks as it must.
+                const middle = index > 0 && index < page.breadcrumbs.length - 1;
+                const keep = page.breadcrumbs.length > 2 && !middle;
+                return (
+                  <Fragment key={index}>
+                    {index > 0 && <BreadcrumbSeparator className="shrink-0 rtl:rotate-180" />}
+                    <BreadcrumbItem className={keep ? 'shrink-0' : 'min-w-0'}>
+                      {crumb.url ? (
+                        <BreadcrumbLink className="truncate" title={crumb.label} {...slot(<Link href={crumb.url} />, crumb.label)} />
+                      ) : (
+                        <BreadcrumbPage className="truncate" title={crumb.label}>
+                          {crumb.label}
+                        </BreadcrumbPage>
+                      )}
+                    </BreadcrumbItem>
+                  </Fragment>
+                );
+              })}
             </BreadcrumbList>
           </Breadcrumb>
           <div className="ms-auto flex items-center gap-2">
