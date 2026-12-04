@@ -73,9 +73,10 @@ func (PostResource) Form(s *schema.Schema) *schema.Schema {
 				ValidationMessage("regex", "The slug may only hold lowercase letters, digits and dashes.").
 				Prefix("/posts/"),
 			form.Select("status").Options(postStatuses...).Default(string(models.PostDraft)).Required(),
-			// Shown, required and saved only for published posts.
+			// Required and saved only for published posts. A draft shows it
+			// disabled, not hidden, so the Status row is never half empty.
 			form.DateTimePicker("published_at").Label("Published at").
-				VisibleWhen(form.Field("status").Eq(string(models.PostPublished))).
+				DisabledWhen(form.Field("status").Ne(string(models.PostPublished))).
 				RequiredWhen(form.Field("status").Eq(string(models.PostPublished))),
 			// Markdown, rendered and sanitized on the server where it is shown.
 			form.MarkdownEditor("body").Rows(12).ColumnSpanFull(),

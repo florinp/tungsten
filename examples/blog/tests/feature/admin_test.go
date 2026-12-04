@@ -100,7 +100,7 @@ func TestThePublishDateIsAskedForOnlyForPublishedPosts(t *testing.T) {
 	client := tests.New(t)
 
 	admin(t, client).Create("posts").
-		AssertFieldHidden("published_at").
+		AssertFieldDisabled("published_at").
 		Fill(tungstentest.State{"title": "Draft", "slug": "draft", "published_at": "2026-12-01T09:30:00Z"}).
 		Submit().
 		AssertHasNoErrors()
@@ -108,7 +108,7 @@ func TestThePublishDateIsAskedForOnlyForPublishedPosts(t *testing.T) {
 
 	admin(t, client).Create("posts").
 		Fill(tungstentest.State{"title": "Live", "slug": "live", "status": "published"}).
-		AssertFieldVisible("published_at").
+		AssertFieldEnabled("published_at").
 		AssertFieldRequired("published_at").
 		Submit().
 		AssertErrorMessage("published_at", "The Published at field is required.")
