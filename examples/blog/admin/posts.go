@@ -119,7 +119,8 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 			t.Text("title").Sortable().Searchable().Wrap().
 				Description(func(p models.Post) string { return "/posts/" + p.Slug }),
 			t.Text("author.name").Label("Author").Sortable().Searchable().Toggleable(false),
-			t.Text("tags.name").Label("Tags").Toggleable(false).VisibleFrom("lg"),
+			// Tags are badges, as on the post's page.
+			t.Badge("tags.name").Label("Tags").Color(func(models.Post) theme.Color { return theme.Info }).Toggleable(false).VisibleFrom("lg"),
 			t.Count("comments").Sortable().Toggleable(false),
 			t.Badge("status").Sortable().
 				FormatUsing(func(p models.Post) string { return statusLabel(p.Status) }).
