@@ -294,7 +294,7 @@ Built as sketched, with these decisions:
 - **Open question 2 (S7) is deferred.** Resources list only `data.Models`; `data.Capabilities` comes with the first custom source in a resource.
 - **Tabs.** The first tab is the default and stays out of the URL. A tab's query applies before filters and search. `CountBadge()` counts the tab's own query, without filters or search, in the deferred prop `data.tabs.<table id>`. Actions reload it with the table.
 - **Simple pagination** uses `SimplePaginate`: `meta.total` and `meta.lastPage` are `-1`, and `meta.hasMore` drives the Next button.
-- **`PersistInSession`** saves the table's query string under `tungsten.tables.<route>.<table id>` once it parses, and restores it for a URL with no table parameters. A saved state that no longer parses is dropped. The browser sends `page=1` for the default view, so resetting doesn't bring the saved one back.
+- **`PersistInSession`** saves the table's query string under `tungsten.tables.<route>.<table id>` once it parses, and restores it for a URL with no table parameters. A saved state that no longer parses is dropped. The searches (`search`, `search_cols[...]`) are left out of the saved state unless `PersistSearchInSession()` is set, so coming back never opens on an old search's near-empty list. The browser sends `page=1` for the default view, so resetting doesn't bring the saved one back.
 - **Polling** reloads `data.tables.<id>` with Inertia's `usePoll`.
 - **Selection** is cleared when the search, filters or tab change. "Select all" sends `{all, except, query}`, where `query` is the state's matching query (tab, search, filters), not the address bar. A persisted table's address bar may be empty.
 

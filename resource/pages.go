@@ -295,7 +295,7 @@ func (r *Resource[T]) parseTable(req *web.Request, t *table.Table[T], route stri
 	if table.HasParams(values) {
 		q, state, err := t.Parse(req, values, fields)
 		if err == nil {
-			req.Session().Put(key, table.Params(values).Encode())
+			req.Session().Put(key, t.Persisted(values).Encode())
 		}
 		return q, state, err
 	}

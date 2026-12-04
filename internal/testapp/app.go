@@ -429,6 +429,7 @@ func (CategoryResource) Form(s *schema.Schema) *schema.Schema {
 func (CategoryResource) Table(t *table.Table[Category]) *table.Table[Category] {
 	return t.
 		Columns(t.Text("name").Sortable().Searchable(), t.Text("slug")).
+		PersistSearchInSession().
 		RecordActions(t.ViewAction(), t.EditAction(), t.DeleteAction()).
 		HeaderActions(
 			t.ExportAction().Chunked(CategoryChunk),

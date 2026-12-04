@@ -62,6 +62,7 @@ type Table[T any] struct {
 	paramPrefix    string
 	poll           time.Duration
 	persist        bool
+	persistSearch  bool
 	empty          wire.TableEmptyState
 	recordActions  []*action.RecordAction[T]
 	headerActions  []*action.Action
@@ -138,11 +139,21 @@ func (t *Table[T]) Poll(d time.Duration) *Table[T] {
 	return t
 }
 
-// PersistInSession keeps the table's state, such as its filters and sort,
-// in the session, and restores it when the user comes back to the page
-// with no table parameters in the URL.
+// PersistInSession keeps the table's state, such as its filters, sort
+// and tab, in the session, and restores it when the user comes back to the
+// page with no table parameters in the URL. The search isn't kept: coming
+// back opens the whole list, not one an old search left nearly empty.
+// PersistSearchInSession keeps it too.
 func (t *Table[T]) PersistInSession() *Table[T] {
 	t.persist = true
+
+	return t
+}
+
+// PersistSearchInSession keeps the table's searches in the session with
+// the rest of its state; it implies PersistInSession.
+func (t *Table[T]) PersistSearchInSession() *Table[T] {
+	t.persist, t.persistSearch = true, true
 
 	return t
 }
@@ -208,6 +219,22 @@ func (t *Table[T]) DeclaredActions() (record, header, bulk bool) {
 
 // Persists reports whether the table keeps its state in the session.
 func (t *Table[T]) Persists() bool { return t.persist }
+
+// Persisted returns the table's parameters in values as the session keeps
+// them: without the searches, unless PersistSearchInSession is set.
+func (t *Table[T]) Persisted(values url.Values) url.Values {
+	out := Params(values)
+	if t.persistSearch {
+		return out
+	}
+	for key := range out {
+		if key == "search" || strings.HasPrefix(key, "search_cols[") {
+			delete(out, key)
+		}
+	}
+
+	return out
+}
 
 // HasTabBadges reports whether any tab shows a count.
 func (t *Table[T]) HasTabBadges() bool {

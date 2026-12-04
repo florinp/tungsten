@@ -216,8 +216,10 @@ BulkActions(
 
 ```go
 t.Poll(30*time.Second).        // reload the rows while the page is open
-	PersistInSession().         // restore filters and sort when the user comes back
+	PersistInSession().         // restore filters, sort and tab when the user comes back
 	EmptyState("No posts yet", "Posts you write show up here.", icon.FileText)
 ```
+
+`PersistInSession` doesn't keep the search, so coming back opens the whole list. `PersistSearchInSession()` keeps the searches too.
 
 `ExposeToWidgets()` passes the list's query to the page's header widgets, so their figures follow the search, filters and tab ([Widgets](./widgets.md#stats-that-follow-the-table)).

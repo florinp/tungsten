@@ -184,6 +184,23 @@ func TestPersistedTablesRestoreTheirState(t *testing.T) {
 	// A bad state is never saved.
 	admin.Client().Get("/admin/posts?filters[secret]=1").AssertStatus(http.StatusBadRequest)
 	admin.List("posts").AssertCount(2)
+
+	// The search isn't kept: coming back opens the whole list, with the
+	// filter the search was made under.
+	admin.List("posts").Filter("status", []string{"published"}).Search(published.Title).SearchColumn("body", published.Body)
+	if state := admin.List("posts").AssertFilterIndicators("Status: Published").Table().State; state.Search != "" || len(state.SearchColumns) != 0 {
+		t.Errorf("the restored state is %+v, want no search", state)
+	}
+}
+
+func TestATableMayKeepItsSearchInTheSession(t *testing.T) {
+	client := newClient(t)
+	goCat := client.Create(testapp.Categories, func(c *testapp.Category) { c.Name = "Go" })
+	rust := client.Create(testapp.Categories, func(c *testapp.Category) { c.Name = "Rust" })
+
+	admin := adminPanel(t, client)
+	admin.List("categories").Search("Go")
+	admin.List("categories").AssertCanSeeRecords(goCat).AssertCanNotSeeRecords(rust)
 }
 
 func TestSimplePaginationDoesNotCount(t *testing.T) {
