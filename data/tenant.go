@@ -166,6 +166,14 @@ func ScopeTenantQuery(ctx context.Context, fields *FieldMap, q *db.Query) *db.Qu
 	return q.Scope(func(q *db.Query) *db.Query { return q.WhereEq(fields.Column(rule.Column), t.Value) })
 }
 
+// FillTenant sets rec's tenant foreign key, rec being a pointer to a
+// record of fields' type, to ctx's tenant when the type has the tenant's
+// foreign key column. Fields that create related records, such as a
+// relationship repeater, call it.
+func FillTenant(ctx context.Context, fields *FieldMap, rec any) error {
+	return fillTenant(ctx, fields, nil, rec)
+}
+
 // fillTenant sets rec's tenant foreign key to ctx's tenant, when a column
 // rule scopes the type.
 func fillTenant(ctx context.Context, fields *FieldMap, explicit *TenantRule, rec any) error {

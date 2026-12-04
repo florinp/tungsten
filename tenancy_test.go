@@ -676,3 +676,47 @@ func TestTheTenantScopeHoldsAgainstOrWhereInScopesTabsAndFilters(t *testing.T) {
 	tm.client.AssertModelExists(&zeus)
 	tm.client.AssertModelExists(&hera)
 }
+
+// taskProjects edits projects with their tasks in a relationship repeater,
+// and has a tasks relation manager whose titles are unique.
+type taskProjects struct{ testapp.ProjectResource }
+
+func (taskProjects) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(
+		form.TextInput("name").Required(),
+		form.Repeater("tasks").RelationshipOf[testapp.Task]("tasks").Schema(form.TextInput("title").Required()),
+	)
+}
+
+func (taskProjects) Relations() []resource.Relation {
+	return []resource.Relation{resource.Manage[testapp.Project, testapp.Task]("tasks", uniqueTasks{})}
+}
+
+type uniqueTasks struct{ testapp.TasksRelation }
+
+func (uniqueTasks) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(form.TextInput("title").Required().Unique())
+}
+
+func TestRelatedRecordsKeepToTheTenant(t *testing.T) {
+	app := panel.New[testapp.User]("app").UseAppLogin("login").
+		Tenancy(testapp.TeamTenancy("")).
+		Resources(resource.New[testapp.Project](taskProjects{})).DatabaseNotifications()
+	tm := newTeamsWith(t, app)
+	apollo := tm.project(tm.acme, "Apollo")
+	zeus := tm.project(tm.globex, "Zeus")
+	tm.client.Create(testapp.Tasks, func(x *testapp.Task) { x.TeamID, x.ProjectID, x.Title = tm.globex.ID, &zeus.ID, "Shared" })
+
+	// Unique in a relation manager is checked within the tenant: Globex's
+	// task doesn't block Acme's, but Acme's own does.
+	tasks := tm.inAcme.Edit("projects", apollo).Relation("tasks")
+	tasks.MountAction("create").SetActionData(tungstentest.State{"title": "Shared"}).CallAction().AssertHasNoActionErrors()
+	tm.client.AssertDatabaseHas("tasks", db.Values{"title": "Shared", "team_id": tm.acme.ID, "project_id": apollo.ID})
+	tasks.Reload().MountAction("create").SetActionData(tungstentest.State{"title": "Shared"}).CallAction().AssertHasActionErrors("title")
+
+	// A relationship repeater's new records get the tenant.
+	tm.inAcme.Edit("projects", apollo).
+		Set("tasks", []any{map[string]any{"title": "From the repeater"}}).
+		Submit().AssertHasNoErrors()
+	tm.client.AssertDatabaseHas("tasks", db.Values{"title": "From the repeater", "team_id": tm.acme.ID, "project_id": apollo.ID})
+}

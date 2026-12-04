@@ -259,6 +259,9 @@ func (h *hasMany[C]) save(ctx context.Context, owner any, items []map[string]any
 				}
 			}
 		}
+		if err := data.FillTenant(ctx, h.b.Related, &created); err != nil {
+			return err
+		}
 		if err := model.Create(ctx, &created); err != nil {
 			return err
 		}

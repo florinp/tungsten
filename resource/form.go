@@ -124,16 +124,15 @@ func (r *Resource[T]) validationErrors(sc schema.Context, entries []schema.Entry
 // unique is the rule that no other record has the value in the column of
 // the field named name. In a panel with tenancy, other records are those
 // of the request's tenant (S18): model.Unique takes the tenant scope as a
-// WhereGroup.
+// WhereGroup. The source scopes by its rule, or, as in a relation
+// manager, by the tenant's column when the type has it.
 func (r *Resource[T]) unique(ctx context.Context, name string, rec *T) validation.Rule {
 	field, _ := r.source.Fields().Field(name)
 	u := model.Unique[T](field.Column)
 	if rec != nil {
 		u = u.Ignore(rec)
 	}
-	if r.tenant != nil && !r.tenant.None {
-		u = u.WhereGroup(func(q *model.Builder[T]) *model.Builder[T] { return r.source.TenantScope(ctx, q) })
-	}
+	u = u.WhereGroup(func(q *model.Builder[T]) *model.Builder[T] { return r.source.TenantScope(ctx, q) })
 
 	return u
 }
