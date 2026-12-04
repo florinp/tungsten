@@ -222,7 +222,9 @@ func (m *Models[T]) Key(rec T) string {
 func (m *Models[T]) query(ctx context.Context) *model.Builder[T] {
 	q := model.Query[T]()
 	if m.scope != nil {
-		q = m.scope(ctx, q)
+		// Scope parenthesizes what the scope adds, so an OrWhere in it
+		// can't widen the tenant's constraint below.
+		q = q.Scope(func(q *model.Builder[T]) *model.Builder[T] { return m.scope(ctx, q) })
 	}
 
 	return m.TenantScope(ctx, q)

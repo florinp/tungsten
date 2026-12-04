@@ -161,6 +161,7 @@ Option A holds, with the scoping one layer lower than sketched: `data.Models.que
 - Page signatures don't include the tenant; a replayed signature meets the scoped lookup and gets 404. Bulk selections drop foreign keys instead of answering 404.
 - Queued runs record the tenant and resolve it again, with the run's user, in each job. Notifications stay per user and panel.
 - The startup check also refuses one resource value shared by a panel with tenancy and one without.
+- Review fix (2026-12-04): every developer-supplied clause group is added with go.laravel.com's `Scope`, which puts it in parentheses: the resource and relation manager `Query` scopes, tab and filter queries (also tab badge counts), and `RelationshipQuery`. The tenant's constraint is added through `Scope` too, which also parenthesizes earlier conditions that hold an `OR`. Before, a tab such as `Where(a).OrWhere(b)` gave `team_id = ? AND a OR b` and leaked other tenants' rows into lists, exports and bulk "all matching" (`TestTheTenantScopeHoldsAgainstOrWhereInScopesTabsAndFilters`).
 
 ## Milestone 5 result (2026-12-03): auth as built
 

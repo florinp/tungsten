@@ -89,7 +89,9 @@ func (r *relationship) query(ctx context.Context) (*db.Query, error) {
 	}
 	q := r.b.Query(ctx)
 	if r.modify != nil {
-		q = r.modify(ctx, q)
+		// In parentheses, so an OrWhere can't widen the related
+		// resource's or the tenant's scope.
+		q = q.Scope(func(q *db.Query) *db.Query { return r.modify(ctx, q) })
 	}
 
 	return q, nil

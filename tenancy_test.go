@@ -1,6 +1,7 @@
 package tungsten_test
 
 import (
+	"context"
 	"fmt"
 	"net/http"
 	"strings"
@@ -613,4 +614,65 @@ func TestDoctorListsHowEachResourceIsScoped(t *testing.T) {
 		AssertOutputContains("shared by every tenant: labels").
 		AssertOutputContains("projects, tags by team_id").
 		AssertOutputContains("notes via project.team_id")
+}
+
+// orProjects has a scope, a tab and a filter that each end in OrWhere.
+// Each must stay inside its own parentheses, so the tenant's constraint
+// still applies to every branch.
+type orProjects struct{}
+
+func (orProjects) Query(_ context.Context, q *model.Builder[testapp.Project]) *model.Builder[testapp.Project] {
+	return q.Where("position", ">=", 0).OrWhere("name", "=", "Zeus")
+}
+
+func (orProjects) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(form.TextInput("name"))
+}
+
+func (orProjects) Table(t *table.Table[testapp.Project]) *table.Table[testapp.Project] {
+	return t.Columns(t.Text("name")).
+		Tabs(
+			t.Tab("all", "All"),
+			t.Tab("ah", "Apollo or Hera").CountBadge().Query(func(_ table.Context, q *model.Builder[testapp.Project]) *model.Builder[testapp.Project] {
+				return q.Where("name", "=", "Apollo").OrWhere("name", "=", "Hera")
+			}),
+		).
+		Filters(t.Filter("either").Schema(form.TextInput("name")).Query(func(q *model.Builder[testapp.Project], s schema.State) *model.Builder[testapp.Project] {
+			return q.Where("name", "=", s.String("name")).OrWhere("name", "=", "Hera")
+		})).
+		RecordActions(t.EditAction()).
+		HeaderActions(t.ExportAction()).
+		BulkActions(t.DeleteBulkAction())
+}
+
+func TestTheTenantScopeHoldsAgainstOrWhereInScopesTabsAndFilters(t *testing.T) {
+	app := panel.New[testapp.User]("app").UseAppLogin("login").
+		Tenancy(testapp.TeamTenancy("")).
+		Resources(resource.New[testapp.Project](orProjects{})).DatabaseNotifications()
+	tm := newTeamsWith(t, app)
+	apollo := tm.project(tm.acme, "Apollo")
+	zeus := tm.project(tm.globex, "Zeus")
+	hera := tm.project(tm.globex, "Hera")
+
+	// The scope's OrWhere doesn't reach Globex's Zeus: not in the list,
+	// not by key.
+	tm.inAcme.List("projects").AssertCanSeeRecords(apollo).AssertCanNotSeeRecords(zeus, hera).AssertCount(1)
+	tm.inAcme.AssertCannotReach(tm.inGlx, func(globex *tungstentest.PanelTester) { globex.Edit("projects", zeus) })
+
+	// Nor does the tab's, in the list, its badge count or the export.
+	tm.inAcme.List("projects").Tab("ah").AssertCanSeeRecords(apollo).AssertCanNotSeeRecords(zeus, hera).AssertTabCount("ah", 1)
+	tm.inAcme.List("projects").Tab("ah").MountAction("export").CallAction().AssertNotified("Started")
+	res := tm.inAcme.Fetch(http.MethodGet, tm.inAcme.DatabaseNotification("Export completed").Actions[0].URL)
+	if rows := readCSV(t, res.Body); fmt.Sprint(rows) != "[[Name] [Apollo]]" {
+		t.Errorf("Acme's export is %q, want only Apollo", rows)
+	}
+
+	// Nor the filter's.
+	tm.inAcme.List("projects").Filter("either", tungstentest.State{"name": "Apollo"}).AssertCanNotSeeRecords(zeus, hera).AssertCount(1)
+
+	// Deleting every matching record of the tab deletes only Acme's.
+	tm.inAcme.List("projects").Tab("ah").SelectAllMatching().CallBulkAction("delete").AssertStatus(http.StatusOK)
+	tm.client.AssertModelMissing(&apollo)
+	tm.client.AssertModelExists(&zeus)
+	tm.client.AssertModelExists(&hera)
 }

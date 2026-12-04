@@ -151,7 +151,9 @@ func (m *managed[T, R]) resourceFor(owner *Resource[T], rec *T, readOnly bool) (
 	scope := func(ctx context.Context, _ *model.Builder[R]) *model.Builder[R] {
 		b := model.Related[R, T](rec, m.name)
 		if s, ok := m.def.(Scoper[R]); ok {
-			b = s.Query(ctx, b)
+			// In parentheses, so an OrWhere can't reach other owners'
+			// records.
+			b = b.Scope(func(b *model.Builder[R]) *model.Builder[R] { return s.Query(ctx, b) })
 		}
 		return b
 	}

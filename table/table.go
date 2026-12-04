@@ -470,15 +470,17 @@ func (t *Table[T]) Parse(ctx context.Context, values url.Values, fields *data.Fi
 
 // Apply narrows b to the records q asks for: the active tab, the filters and
 // the search. Sorting and paging are the source's (data.Models.ListFrom).
+// Each tab's and filter's conditions go through Scope, in parentheses, so
+// an OrWhere in one can't widen the resource's or the tenant's scope.
 func (t *Table[T]) Apply(c Context, fields *data.FieldMap, q data.Query, b *model.Builder[T]) *model.Builder[T] {
 	for _, id := range q.Scopes {
 		if tb, ok := t.tab(id); ok && tb.query != nil {
-			b = tb.query(c, b)
+			b = b.Scope(func(b *model.Builder[T]) *model.Builder[T] { return tb.query(c, b) })
 		}
 	}
 	for _, f := range t.filters {
 		if state, ok := q.Filters[f.Name()]; ok {
-			b = f.apply(b, state, fields)
+			b = b.Scope(func(b *model.Builder[T]) *model.Builder[T] { return f.apply(b, state, fields) })
 		}
 	}
 	if terms := strings.Fields(q.Search); len(terms) > 0 {
@@ -612,7 +614,7 @@ func (t *Table[T]) TabCounts(c Context, base func() *model.Builder[T]) (map[stri
 		}
 		b := base()
 		if tb.query != nil {
-			b = tb.query(c, b)
+			b = b.Scope(func(b *model.Builder[T]) *model.Builder[T] { return tb.query(c, b) })
 		}
 		n, err := b.Count(c)
 		if err != nil {

@@ -121,21 +121,25 @@ func ruleFor(ctx context.Context, fields *FieldMap, explicit *TenantRule) (rule 
 }
 
 // scopeBuilder narrows q to ctx's tenant by rule. A rule that has no tenant
-// to scope by matches nothing.
+// to scope by matches nothing. The constraint goes through Scope, which
+// parenthesizes q's earlier conditions when they hold an OR, so it holds
+// for every branch of them.
 func scopeBuilder[T any](ctx context.Context, fields *FieldMap, explicit *TenantRule, q *model.Builder[T]) *model.Builder[T] {
 	rule, t, ok, err := ruleFor(ctx, fields, explicit)
 	if err != nil {
-		return q.WhereRaw("1 = 0")
+		return q.Scope(func(q *model.Builder[T]) *model.Builder[T] { return q.WhereRaw("1 = 0") })
 	}
 	if !ok {
 		return q
 	}
-	if rule.Via != "" {
-		path, column, _ := cutLast(rule.Via)
-		return q.WhereRelation(path, column, "=", t.Value)
-	}
 
-	return q.WhereEq(rule.Column, t.Value)
+	return q.Scope(func(q *model.Builder[T]) *model.Builder[T] {
+		if rule.Via != "" {
+			path, column, _ := cutLast(rule.Via)
+			return q.WhereRelation(path, column, "=", t.Value)
+		}
+		return q.WhereEq(rule.Column, t.Value)
+	})
 }
 
 // ScopeTenant narrows q, a query of records of type T, to ctx's tenant
@@ -159,7 +163,7 @@ func ScopeTenantQuery(ctx context.Context, fields *FieldMap, q *db.Query) *db.Qu
 		return q
 	}
 
-	return q.WhereEq(fields.Column(rule.Column), t.Value)
+	return q.Scope(func(q *db.Query) *db.Query { return q.WhereEq(fields.Column(rule.Column), t.Value) })
 }
 
 // fillTenant sets rec's tenant foreign key to ctx's tenant, when a column
