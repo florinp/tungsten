@@ -61,9 +61,14 @@ const shownFrom: Record<string, string> = {
   '2xl': 'hidden 2xl:table-cell',
 };
 const aligned: Record<string, string> = { center: 'text-center', end: 'text-end' };
+// The record actions stay at the table's end while its columns scroll
+// under them, on an opaque background that follows the row's hover and
+// selected states.
+const stickyEnd =
+  'sticky end-0 z-[1] bg-background shadow-[inset_1px_0_0_var(--border)] rtl:shadow-[inset_-1px_0_0_var(--border)] in-[tr:hover]:bg-[color-mix(in_oklab,var(--muted)_50%,var(--background))] in-[tr[data-state=selected]]:bg-muted';
 
 function columnClasses(props: ColumnProps): string {
-  return cn(props.visibleFrom && shownFrom[props.visibleFrom], props.align && aligned[props.align], props.wrap && 'whitespace-normal');
+  return cn(props.visibleFrom && shownFrom[props.visibleFrom], props.align && aligned[props.align], props.wrap && 'min-w-48 whitespace-normal');
 }
 
 function columnStyle(props: ColumnProps): CSSProperties | undefined {
@@ -143,7 +148,7 @@ export function DataTable({ node }: { node: Node }) {
         );
       })}
       {recordActions.length > 0 && (
-        <TableCell>
+        <TableCell className={stickyEnd}>
           <RecordActions actions={recordActions} row={row} tableId={props.tableId} />
         </TableCell>
       )}
@@ -269,7 +274,7 @@ export function DataTable({ node }: { node: Node }) {
                   </TableHead>
                 );
               })}
-              {recordActions.length > 0 && <TableHead className="w-0" />}
+              {recordActions.length > 0 && <TableHead className={cn('w-0', stickyEnd)} />}
             </TableRow>
             {columnSearch && (
               <TableRow className="hover:bg-transparent">
@@ -284,7 +289,7 @@ export function DataTable({ node }: { node: Node }) {
                     </TableHead>
                   );
                 })}
-                {recordActions.length > 0 && <TableHead />}
+                {recordActions.length > 0 && <TableHead className={stickyEnd} />}
               </TableRow>
             )}
           </TableHeader>

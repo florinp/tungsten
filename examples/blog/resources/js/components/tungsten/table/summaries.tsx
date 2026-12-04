@@ -45,8 +45,10 @@ function SummaryRow({ parts, label, values, muted }: { parts: TableParts; label:
           <TableCell key={column.id} className={cn('align-top', c.align === 'end' && 'text-end', c.align === 'center' && 'text-center')}>
             {before === 0 && i === 0 && <span className="block text-xs font-medium text-muted-foreground">{label}</span>}
             {list.map((v) => (
-              <span key={v.label} className="block text-xs whitespace-nowrap">
-                <span className="text-muted-foreground">{v.label}</span> <span className="font-medium tabular-nums">{v.text || '–'}</span>
+              // The value keeps to one line; the label may sit above it, so a
+              // summary doesn't widen its column past the column's values.
+              <span key={v.label} className="block text-xs whitespace-normal">
+                <span className="text-muted-foreground">{v.label}</span> <span className="font-medium whitespace-nowrap tabular-nums">{v.text || '–'}</span>
               </span>
             ))}
           </TableCell>
