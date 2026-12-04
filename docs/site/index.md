@@ -8,7 +8,7 @@ panel.New[models.User]("admin").
 	Resources(resource.New[models.Post](PostResource{}))
 ```
 
-That panel serves a list, create, edit and view page for posts at `/admin/posts`, with its own login page, navigation and dashboard. The current version is `0.2.0`.
+That panel serves a list, create, edit and view page for posts at `/admin/posts`, with its own login page, navigation and dashboard. The current version is `0.2.1`.
 
 ## How a page is drawn
 

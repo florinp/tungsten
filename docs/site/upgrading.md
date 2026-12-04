@@ -46,7 +46,7 @@ The sync also installs the npm dependencies of the stock shadcn items the regist
     }
   },
   "protocol": 1,
-  "version": "0.2.0"
+  "version": "0.2.1"
 }
 ```
 
