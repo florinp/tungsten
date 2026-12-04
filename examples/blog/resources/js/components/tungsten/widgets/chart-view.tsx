@@ -22,6 +22,9 @@ import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartToo
 
 // This module is loaded lazily (widgets.tsx), so Recharts is only
 // downloaded by pages that draw a chart.
+//
+// Series draw without Recharts' entrance animation: a chart replaces its
+// placeholder with its data, not with empty axes the data then grows into.
 
 /** ChartView draws chart data with shadcn's chart parts and Recharts (S4). */
 export default function ChartView({ type, data, height }: { type: string; data: ChartData; height: number }) {
@@ -49,7 +52,7 @@ export default function ChartView({ type, data, height }: { type: string; data: 
             {tooltip}
             {legendNode}
             {data.datasets.map((ds) => (
-              <Bar key={ds.key} dataKey={ds.key} fill={`var(--color-${ds.key})`} radius={4} />
+              <Bar key={ds.key} isAnimationActive={false} dataKey={ds.key} fill={`var(--color-${ds.key})`} radius={4} />
             ))}
           </BarChart>
         </ChartContainer>
@@ -62,7 +65,7 @@ export default function ChartView({ type, data, height }: { type: string; data: 
             {tooltip}
             {legendNode}
             {data.datasets.map((ds) => (
-              <Area key={ds.key} dataKey={ds.key} type="monotone" fill={`var(--color-${ds.key})`} fillOpacity={0.3} stroke={`var(--color-${ds.key})`} />
+              <Area key={ds.key} isAnimationActive={false} dataKey={ds.key} type="monotone" fill={`var(--color-${ds.key})`} fillOpacity={0.3} stroke={`var(--color-${ds.key})`} />
             ))}
           </AreaChart>
         </ChartContainer>
@@ -74,7 +77,7 @@ export default function ChartView({ type, data, height }: { type: string; data: 
           <PieChart>
             <ChartTooltip content={<ChartTooltipContent nameKey="slice" hideLabel />} />
             <ChartLegend content={<ChartLegendContent nameKey="slice" />} />
-            <Pie data={rows} dataKey="value" nameKey="slice" innerRadius={type === 'doughnut' ? '55%' : 0} />
+            <Pie isAnimationActive={false} data={rows} dataKey="value" nameKey="slice" innerRadius={type === 'doughnut' ? '55%' : 0} />
           </PieChart>
         </ChartContainer>
       );
@@ -87,7 +90,7 @@ export default function ChartView({ type, data, height }: { type: string; data: 
             {tooltip}
             {legendNode}
             {data.datasets.map((ds) => (
-              <Radar key={ds.key} dataKey={ds.key} fill={`var(--color-${ds.key})`} fillOpacity={0.4} stroke={`var(--color-${ds.key})`} />
+              <Radar key={ds.key} isAnimationActive={false} dataKey={ds.key} fill={`var(--color-${ds.key})`} fillOpacity={0.4} stroke={`var(--color-${ds.key})`} />
             ))}
           </RadarChart>
         </ChartContainer>
@@ -102,7 +105,7 @@ export default function ChartView({ type, data, height }: { type: string; data: 
             {tooltip}
             {legendNode}
             {data.datasets.map((ds) => (
-              <Scatter key={ds.key} name={ds.key} data={ds.points ?? []} fill={`var(--color-${ds.key})`} />
+              <Scatter key={ds.key} isAnimationActive={false} name={ds.key} data={ds.points ?? []} fill={`var(--color-${ds.key})`} />
             ))}
           </ScatterChart>
         </ChartContainer>
@@ -116,7 +119,7 @@ export default function ChartView({ type, data, height }: { type: string; data: 
         {tooltip}
         {legendNode}
         {data.datasets.map((ds) => (
-          <Line key={ds.key} dataKey={ds.key} type="monotone" stroke={`var(--color-${ds.key})`} strokeWidth={2} dot={false} />
+          <Line key={ds.key} isAnimationActive={false} dataKey={ds.key} type="monotone" stroke={`var(--color-${ds.key})`} strokeWidth={2} dot={false} />
         ))}
       </LineChart>
     </ChartContainer>

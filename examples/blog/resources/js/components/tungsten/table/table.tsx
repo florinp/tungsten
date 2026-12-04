@@ -249,7 +249,11 @@ export function DataTable({ node }: { node: Node }) {
         </div>
       )}
 
-      <div className="overflow-hidden rounded-lg border" aria-busy={table.loading}>
+      {/* While a change loads, the rows dim and take no clicks; the dimming waits a moment so a quick answer doesn't flicker. */}
+      <div
+        className={cn('overflow-hidden rounded-lg border transition-opacity duration-150', table.loading && 'pointer-events-none opacity-50 delay-200')}
+        aria-busy={table.loading}
+      >
         <Table>
           <TableHeader>
             <TableRow>

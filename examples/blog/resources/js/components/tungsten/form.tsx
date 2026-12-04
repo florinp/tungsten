@@ -10,6 +10,7 @@ import {
   type Node,
 } from '@tungsten-admin/core';
 import { Link } from '@inertiajs/react';
+import { Loader2Icon } from 'lucide-react';
 import { createContext, useContext, useEffect, useRef, type RefObject } from 'react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -109,7 +110,8 @@ export function SchemaForm({ node }: { node: Node }) {
           <RenderNodes nodes={node.children} />
           <div className="flex items-center gap-2">
             {!wizard && (
-              <Button type="submit" disabled={processing}>
+              <Button type="submit" disabled={processing} aria-busy={processing}>
+                {processing && <Loader2Icon className="animate-spin" aria-hidden="true" />}
                 {props.submitLabel || t('forms.save')}
               </Button>
             )}
