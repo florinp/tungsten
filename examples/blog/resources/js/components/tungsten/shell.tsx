@@ -142,6 +142,13 @@ function PanelLayout({ alert, children }: { alert: ReactNode; children: ReactNod
 
   return (
     <SidebarProvider open={open} onOpenChange={setOpen}>
+      {/* The first stop for the keyboard: past the sidebar to the page. */}
+      <a
+        href="#content"
+        className="sr-only rounded-md bg-background px-3 py-2 text-sm font-medium shadow-md ring-2 ring-ring focus:not-sr-only focus:fixed focus:start-2 focus:top-2 focus:z-50"
+      >
+        {t('shell.skip')}
+      </a>
       <Sidebar collapsible="icon" side={shared.locale?.dir === 'rtl' ? 'right' : 'left'}>
         <SidebarHeader>
           <SidebarMenu>
@@ -204,7 +211,9 @@ function PanelLayout({ alert, children }: { alert: ReactNode; children: ReactNod
           </div>
         </header>
         {alert && <div className="px-4 pt-4">{alert}</div>}
-        <div className="flex flex-1 flex-col gap-6 p-4 md:p-6">{children}</div>
+        <div id="content" tabIndex={-1} className="flex flex-1 flex-col gap-6 p-4 outline-none md:p-6">
+          {children}
+        </div>
         <HookSlot name="footer" wrap={(children) => <footer className="px-4 pb-4 md:px-6">{children}</footer>} />
       </SidebarInset>
     </SidebarProvider>
