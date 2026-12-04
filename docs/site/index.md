@@ -1,6 +1,6 @@
 # Tungsten
 
-Tungsten is an admin panel framework for [Laravel for Go](https://go.laravel.com), in the style of Filament. You describe panels, resources, forms, tables, actions and widgets in Go. The browser draws them with Inertia, React and shadcn/ui.
+Tungsten is an admin panel framework for [Laravel for Go](https://laravel.com/go), in the style of Filament. You describe panels, resources, forms, tables, actions and widgets in Go. The browser draws them with Inertia, React and shadcn/ui.
 
 ```go
 panel.New[models.User]("admin").
