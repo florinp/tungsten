@@ -92,6 +92,8 @@ function Confirmation({ entry, children }: { entry: ActionEntry; children: React
       <AlertDialogContent>
         <AlertDialogHeader>
           <AlertDialogTitle>{props.modalHeading || props.label}</AlertDialogTitle>
+          {/* A record action from a table row names its record, so the user can see which one it is about. */}
+          {entry.recordTitle && <p className="line-clamp-2 text-sm font-medium break-words">{entry.recordTitle}</p>}
           <AlertDialogDescription>{props.modalDescription || t('actions.modal.confirm')}</AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
