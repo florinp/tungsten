@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -265,4 +266,36 @@ func TestEmailCodesExpireAndWorkOnce(t *testing.T) {
 	code = tungstentest.EmailCode(t, sent, "ada@example.com")
 	client.Travel(11 * time.Minute)
 	other.CompleteMFA(code, "email").AssertErrorMessage("code", "The code is invalid.")
+}
+
+func TestTheChallengeThrottleHoldsAgainstConcurrentCodes(t *testing.T) {
+	client := tests.New(t)
+	user := adminWith(t, client, "ada@example.com")
+	withApp(t, client, user)
+
+	// Twelve browsers wait for their code, then all send a wrong one at
+	// once. Each attempt counts before its code is checked, so no more
+	// than the limit of five are checked at all.
+	const n = 12
+	forms := make([]*tungstentest.FormTester, n)
+	for i := range forms {
+		panel := tungstentest.Panel(t, client.NewBrowser(), "admin")
+		panel.Login("ada@example.com", "password")
+		forms[i] = panel.MFAChallenge().Fill(tungstentest.State{"code": "000000"})
+	}
+	var wg sync.WaitGroup
+	for _, f := range forms {
+		wg.Go(func() { f.Submit() })
+	}
+	wg.Wait()
+
+	checked := 0
+	for _, f := range forms {
+		if msg := f.Errors()["code"]; !strings.HasPrefix(msg, "Too many attempts.") {
+			checked++
+		}
+	}
+	if checked > 5 {
+		t.Errorf("%d of %d concurrent codes were checked, want at most 5", checked, n)
+	}
 }

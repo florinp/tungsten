@@ -170,8 +170,10 @@ func (p *Panel[U]) loginPage(r *web.Request) *web.Response {
 		map[string]any{p.identifier: "", "password": "", "remember": false}, links...)
 }
 
-// login handles POST /{panel}/login. Failed attempts are counted per
-// identifier and IP address; past the limit the form says how long to wait.
+// login handles POST /{panel}/login. Attempts are counted per identifier
+// and IP address before the password is checked, atomically, so parallel
+// requests can't all slip under the limit; a successful sign-in clears the
+// count. Past the limit the form says how long to wait.
 func (p *Panel[U]) login(r *web.Request) *web.Response {
 	state, err := r.Bind[map[string]any]()
 	if err != nil {
@@ -185,7 +187,7 @@ func (p *Panel[U]) login(r *web.Request) *web.Response {
 
 	key := "tungsten.login:" + p.id + ":" + strings.ToLower(login) + "|" + r.IP()
 	limit := rate.PerMinute(p.throttle)
-	if _, err := rate.Check(r, key, limit); err != nil {
+	if _, err := rate.Attempt(r, key, limit); err != nil {
 		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
 			return web.Fail(tooMany.On(p.identifier, lang.T(r, "auth.login.throttled")))
 		}
@@ -198,9 +200,6 @@ func (p *Panel[U]) login(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if u == nil {
-		if err := rate.Hit(r, key, limit); err != nil {
-			return web.Fail(err)
-		}
 		return web.Invalid(p.identifier, lang.T(r, "auth.login.failed"))
 	}
 	if err := rate.Clear(r, key); err != nil {

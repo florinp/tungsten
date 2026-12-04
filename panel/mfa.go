@@ -332,7 +332,7 @@ func (p *Panel[U]) challenge(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if !ok {
-		return p.failed(r, key, "code", "auth.mfa.invalid")
+		return p.failed(r, "code", "auth.mfa.invalid")
 	}
 	p.cleared(r, key)
 
@@ -373,10 +373,12 @@ func (p *Panel[U]) verifyCode(ctx context.Context, key string, st mfa.State, met
 	return false, nil
 }
 
-// limitCodes refuses a code check when the user had too many wrong codes in
-// the last minute, with an error on field.
+// limitCodes counts a code check, and refuses it when the user had too many
+// in the last minute, with an error on field. The attempt is counted before
+// the code is checked, atomically, so parallel requests can't all slip
+// under the limit; a right code clears the count.
 func (p *Panel[U]) limitCodes(r *web.Request, key, field string) *web.Response {
-	if _, err := rate.Check(r, "tungsten.mfa:"+key, rate.PerMinute(p.throttle)); err != nil {
+	if _, err := rate.Attempt(r, "tungsten.mfa:"+key, rate.PerMinute(p.throttle)); err != nil {
 		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
 			return web.Fail(tooMany.On(field, lang.T(r, "auth.mfa.throttled")))
 		}
@@ -386,12 +388,9 @@ func (p *Panel[U]) limitCodes(r *web.Request, key, field string) *web.Response {
 	return nil
 }
 
-// failed counts a wrong code or password and puts message on field.
-func (p *Panel[U]) failed(r *web.Request, key, field, message string) *web.Response {
-	if err := rate.Hit(r, "tungsten.mfa:"+key, rate.PerMinute(p.throttle)); err != nil {
-		return web.Fail(err)
-	}
-
+// failed puts message on field for a wrong code or password, which
+// limitCodes has counted.
+func (p *Panel[U]) failed(r *web.Request, field, message string) *web.Response {
 	return web.Invalid(field, lang.T(r, message))
 }
 
@@ -610,7 +609,7 @@ func (p *Panel[U]) confirmApp(r *web.Request) *web.Response {
 	}
 	step, ok := mfa.Verify(secret, text(state, "code"), date.Now(r), p.mfa.App.Window, 0)
 	if !ok {
-		return p.failed(r, key, "code", "auth.mfa.invalid")
+		return p.failed(r, "code", "auth.mfa.invalid")
 	}
 	p.cleared(r, key)
 	codes := mfa.NewRecoveryCodes(p.mfa.App.RecoveryCodes)
@@ -708,7 +707,7 @@ func (p *Panel[U]) confirmEmail(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	if !ok {
-		return p.failed(r, key, "code", "auth.mfa.invalid")
+		return p.failed(r, "code", "auth.mfa.invalid")
 	}
 	p.cleared(r, key)
 	if err := mfa.SetEmail(r, key, true); err != nil {
@@ -758,7 +757,7 @@ func (p *Panel[U]) confirmed(r *web.Request, key string, st mfa.State, state map
 		}
 	}
 	if !ok {
-		return p.failed(r, key, "password", "auth.mfa.confirm.failed")
+		return p.failed(r, "password", "auth.mfa.confirm.failed")
 	}
 	p.cleared(r, key)
 
