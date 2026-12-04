@@ -12,8 +12,8 @@ import {
 import { useId } from 'react';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Field, FieldLabel, FieldSet, FieldLegend } from '@/components/ui/field';
-import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { DateButton } from '@/components/tungsten/lib/date-button';
 import { checkedProps, selectRoot } from '@/components/tungsten/lib/slot';
 
 // Radix selects can't hold an empty value, so "any" has a value of its own.
@@ -105,8 +105,21 @@ export function DateRangeFilter({ node }: { node: Node }) {
     <FieldSet className="gap-2">
       <FieldLegend variant="label">{props.label}</FieldLegend>
       <div className="grid grid-cols-2 gap-2">
-        <Input type="date" aria-label={t('tables.filters.date-from', { label: props.label })} value={range.from ?? ''} max={range.until || undefined} onChange={(e) => setValue({ ...range, from: e.target.value })} />
-        <Input type="date" aria-label={t('tables.filters.date-until', { label: props.label })} value={range.until ?? ''} min={range.from || undefined} onChange={(e) => setValue({ ...range, until: e.target.value })} />
+        {/* The same calendar as a form's date fields, so every date filter looks alike. */}
+        <DateButton
+          aria-label={t('tables.filters.date-from', { label: props.label })}
+          value={range.from ?? ''}
+          max={range.until || undefined}
+          placeholder={t('forms.date.placeholder')}
+          onChange={(from) => setValue({ ...range, from: from || undefined })}
+        />
+        <DateButton
+          aria-label={t('tables.filters.date-until', { label: props.label })}
+          value={range.until ?? ''}
+          min={range.from || undefined}
+          placeholder={t('forms.date.placeholder')}
+          onChange={(until) => setValue({ ...range, until: until || undefined })}
+        />
       </div>
     </FieldSet>
   );
