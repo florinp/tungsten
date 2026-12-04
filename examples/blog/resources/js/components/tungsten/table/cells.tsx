@@ -66,13 +66,19 @@ export function TextCell({ node, cell }: CellProps) {
 /** BadgeCell shows the value as a coloured badge. */
 export function BadgeCell({ node, cell }: CellProps) {
   if (!cell?.text) return null;
+  // A list, such as a post's tags, is a badge for each item.
+  const items = cell.items?.length ? cell.items : [cell.text];
 
   return (
     <CellShell node={node} cell={cell}>
-      <Badge variant="outline" className={badgeColor(cell.color)}>
-        <Icon name={cell.icon} />
-        {cell.text}
-      </Badge>
+      <span className="inline-flex flex-wrap gap-1">
+        {items.map((item, i) => (
+          <Badge key={i} variant="outline" className={badgeColor(cell.color)}>
+            <Icon name={cell.icon} />
+            {item}
+          </Badge>
+        ))}
+      </span>
     </CellShell>
   );
 }
