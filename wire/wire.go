@@ -1257,6 +1257,9 @@ type Cell struct {
 	Tooltip string `json:"tooltip,omitzero"`
 	// Image is the URL of an image column's image.
 	Image string `json:"image,omitzero"`
+	// Items are a badge column's values, one badge each, when the value is
+	// a list, such as a post's tags.
+	Items []string `json:"items,omitzero"`
 }
 
 // RowAction is a record action's state for one row.

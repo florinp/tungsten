@@ -212,6 +212,16 @@ func TestSummariesAreFormattedPerColumn(t *testing.T) {
 // A table of one page sends no page totals, and says so: a partial reload
 // merges the props it gets into the old ones, so a key it left out would
 // keep the totals of the page before.
+// A badge column of a list, such as a post's tags, shows a badge for each.
+func TestABadgeColumnShowsEachItemOfAList(t *testing.T) {
+	tb := New[order]("main")
+	raw := map[string]any{"tags": []any{map[string]any{"name": "go"}, map[string]any{"name": "web"}}}
+	cell := tb.Badge("tags.name").Cell(context.Background(), order{}, raw)
+	if cell.Text != "go, web" || len(cell.Items) != 2 || cell.Items[0] != "go" || cell.Items[1] != "web" {
+		t.Errorf("the cell is %+v, want the items go and web", cell)
+	}
+}
+
 func TestSummariesWithoutAPageSayTheyHaveNone(t *testing.T) {
 	out, err := json.Marshal(wire.TableSummaries{All: map[string][]wire.SummaryValue{"total": {{Label: "Sum", Text: "4"}}}})
 	if err != nil {

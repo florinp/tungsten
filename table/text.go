@@ -175,6 +175,11 @@ func (c *TextColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wir
 		cell = c.timeCell(ctx, value)
 	default:
 		cell.Text = text(ctx, value)
+		if list, ok := value.([]any); ok && c.kind == "column.badge" {
+			for _, item := range list {
+				cell.Items = append(cell.Items, text(ctx, item))
+			}
+		}
 	}
 	switch c.markup {
 	case "markdown":
