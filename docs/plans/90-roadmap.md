@@ -284,6 +284,8 @@ Deviations:
 - The doctor does not check the `password.reset` route, translation completeness or stock primitive drift, and there is no `/-/doctor` endpoint.
 - `table.Custom` does not exist; custom table cells are not supported yet.
 
+**Since ADR-018** the version follows Laravel for Go's: the release candidate became 0.2.0, on `go.laravel.com` v0.2.0, and "v1.0.0" below means the end of the release-candidate work, not a version number.
+
 **What v1.0.0 still needs:** a release-candidate period with the generators and the upgrade used on real apps; real hosting (register the npm scope, push and tag the tungsten-registry and tungsten-core repositories (ADR-017: the registry is read from GitHub and needs no host), publish `@tungsten-admin/core`, and deploy the docs site); a green run of the CI workflow on GitHub, including the fixture matrix; and a release script that tags Go, npm and the registry together.
 
 ---

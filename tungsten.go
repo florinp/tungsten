@@ -140,7 +140,7 @@ func (p *Package) registerNotifications(app *laravel.Registrar) {
 	app.Services(&runs.Service{Runner: runner{panels: p.panels}})
 	app.Jobs(runs.Jobs...)
 	app.Channels(func(channel *routing.Channels) {
-		channel.Private(notify.ChannelPattern, func(r *web.Request) (bool, error) {
+		channel.PrivateRequest(notify.ChannelPattern, func(r *web.Request) (bool, error) {
 			user := r.PathValue("user")
 			for _, pn := range p.panels {
 				if pn.OwnsNotifications(r, user) {

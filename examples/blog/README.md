@@ -12,7 +12,7 @@ from checkouts of tungsten-core and tungsten-registry next to this repository:
 
 ```sh
 # from the directory that holds tungsten, tungsten-core and tungsten-registry
-(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-1.0.0-rc.1.tgz
+(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-0.2.0.tgz
 node tungsten-registry/scripts/build-local.mjs        # tungsten-registry/dist/<item>.json
 
 cd tungsten/examples/blog
@@ -20,7 +20,7 @@ cp .env.example .env && laravel key:generate
 npm install
 laravel tungsten:install \
   --registry ../../../tungsten-registry/dist \
-  --core ../../../tungsten-core/tungsten-admin-core-1.0.0-rc.1.tgz
+  --core ../../../tungsten-core/tungsten-admin-core-0.2.0.tgz
 npm run build
 laravel migrate:fresh --seed                          # test@example.com / password is an admin
 laravel serve

@@ -108,7 +108,7 @@ func registryItems(t *testing.T, dir string) map[string]registryItem {
 }
 
 // tungstenItem returns the name of the @tungsten item an address names: a
-// GitHub address (florinp/tungsten-registry/panel#v1.0.0), a built item
+// GitHub address (florinp/tungsten-registry/panel#v0.2.0), a built item
 // file (/dist/panel.json), or, in M7's registry, @tungsten/panel. Stock
 // shadcn items, such as button, are not @tungsten items.
 func tungstenItem(address string) (string, bool) {

@@ -4,7 +4,7 @@ Tungsten is an admin panel framework for [Laravel for Go](https://go.laravel.com
 
 The name comes from the metal light-bulb filaments are made of.
 
-The version is `1.0.0-rc.1`. Nothing is published yet. The npm package lives in [tungsten-core](https://github.com/florinp/tungsten-core) and the component registry in [tungsten-registry](https://github.com/florinp/tungsten-registry); until they're published you build them from checkouts next to this one (see [Running the sample app](#running-the-sample-app)).
+The version is `0.2.0`, for Laravel for Go v0.2: Tungsten's major and minor version follow Laravel for Go's, and the patch is its own. Nothing is published yet. The npm package lives in [tungsten-core](https://github.com/florinp/tungsten-core) and the component registry in [tungsten-registry](https://github.com/florinp/tungsten-registry); until they're published you build them from checkouts next to this one (see [Running the sample app](#running-the-sample-app)).
 
 ## What it looks like
 
@@ -100,7 +100,7 @@ The [roadmap](docs/plans/90-roadmap.md) lists what each milestone shipped and, a
 
 ```sh
 # From the directory that holds tungsten, tungsten-core and tungsten-registry
-(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-1.0.0-rc.1.tgz
+(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-0.2.0.tgz
 node tungsten-registry/scripts/build-local.mjs        # writes tungsten-registry/dist
 
 cd tungsten/examples/blog
@@ -108,7 +108,7 @@ cp .env.example .env && laravel key:generate
 npm install
 laravel tungsten:install \
   --registry ../../../tungsten-registry/dist \
-  --core ../../../tungsten-core/tungsten-admin-core-1.0.0-rc.1.tgz
+  --core ../../../tungsten-core/tungsten-admin-core-0.2.0.tgz
 npm run build
 laravel migrate:fresh --seed
 laravel serve

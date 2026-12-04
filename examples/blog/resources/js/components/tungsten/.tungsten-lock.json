@@ -1,7 +1,7 @@
 {
-  "version": "1.0.0-rc.1",
+  "version": "0.2.0",
   "protocol": 1,
-  "registry": "florinp/tungsten-registry#v1.0.0-rc.1",
+  "registry": "florinp/tungsten-registry#v0.2.0",
   "files": {
     "resources/js/components/tungsten/actions/action-button.tsx": "48bce4749dd272b5e7c41ff1b746e536d3dce85391cf9f4d020b7d00e1c4ea85",
     "resources/js/components/tungsten/actions/actions-layout.tsx": "699e6e73b4aa238113304a9154e48f570900015c84d36dd0beaa3600a8fd232d",

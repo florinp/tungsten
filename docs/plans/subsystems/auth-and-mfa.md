@@ -96,7 +96,7 @@ The method receives the app's existing policies:
 ```go
 // policies/posts.go (app code, unchanged Laravel for Go style)
 func UpdatePost(p *models.Post) auth.Ability[models.User] {
-	return func(u *models.User) error {
+	return func(_ context.Context, u *models.User) error {
 		if u.ID == p.AuthorID || u.IsAdmin { return nil }
 		return auth.Deny("You don't own this post.")
 	}

@@ -30,7 +30,7 @@ The steps, in order:
 | `--core` | `@tungsten-admin/core@<version>` | The npm package spec of the core package, such as a path to a packed `.tgz`. |
 | `--with` | none | Opt-in items to install too, separated by commas: `rich-editor`, `markdown-editor`, `code-editor`, `builder` ([Editors](./forms.md#editors)), `query-builder`, `table-grouping`, `table-summaries`, `table-reorder` ([Tables](./tables.md#query-builder)) and `global-search` ([Global search](./panels.md#global-search)). |
 
-`<version>` is `panel.Version`, currently `1.0.0-rc.1`. The shadcn CLI version is pinned too, since its commands are not a public API.
+`<version>` is `panel.Version`, currently `0.2.0`. The shadcn CLI version is pinned too, since its commands are not a public API.
 
 The lock records the opt-in items; running the command again keeps them, and `tungsten:upgrade` updates them with the panel. Running the command again also keeps the plugin records in the lock file. Files that exist are left alone; use [`tungsten:upgrade`](#tungsten-upgrade) to update them.
 
@@ -77,7 +77,7 @@ Prints a table of checks, each OK, WARN or FAIL, with the fix:
 
 | Check | What it compares |
 |---|---|
-| Laravel for Go | the `go.laravel.com` version in the binary against the tested range (v0.1.1 up to below v0.2.0) |
+| Laravel for Go | the `go.laravel.com` version in the binary against the tested range (v0.2.0 up to below v0.3.0, the minor line Tungsten follows) |
 | Installed UI version and protocol | the lock file's `version` and `protocol` against the Go module's |
 | Installed files | each file in the lock against its hash: unchanged, changed, deleted |
 | `@tungsten-admin/core` | `node_modules/@tungsten-admin/core/package.json` against the Go module's version |
