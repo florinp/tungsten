@@ -178,3 +178,16 @@ func TestAdminsCanSignIn(t *testing.T) {
 	panel.Login("admin@example.com", "password").AssertHasNoErrors().AssertRedirectedTo("/admin/posts")
 	client.Get("/admin/posts").AssertOK()
 }
+
+// A featured post can't be deleted. Delete stays in its place, disabled,
+// and says why, so the user isn't left wondering where it went.
+func TestDeletingAFeaturedPostIsRefusedWithAReason(t *testing.T) {
+	client := tests.New(t)
+	post := client.Create(factories.Post, func(p *models.Post) { p.Featured = true })
+	reason := "Unfeature the post before deleting it."
+
+	list := admin(t, client).List("posts").AssertActionDisabled("delete", reason, post)
+	admin(t, client).Edit("posts", post).AssertActionDisabled("delete", reason)
+	list.CallRecordAction("delete", post).AssertStatus(http.StatusForbidden)
+	client.AssertModelExists(&post)
+}
