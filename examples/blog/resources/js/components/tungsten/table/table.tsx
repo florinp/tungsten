@@ -18,7 +18,7 @@ import {
   type TableHandle,
   type TableMeta,
 } from '@tungsten-admin/core';
-import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, Columns3Icon, FilterIcon, SearchIcon, XIcon } from 'lucide-react';
+import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, Columns3Icon, FilterIcon, SearchIcon, SearchXIcon, XIcon } from 'lucide-react';
 import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -187,6 +187,10 @@ export function DataTable({ node }: { node: Node }) {
       )}
     </>
   );
+  // A search or filter that matches nothing says so, not that the table has
+  // no records yet.
+  const filtered = isFiltered(data.state);
+  const empty = filtered ? { heading: t('tables.empty.no-matches'), description: t('tables.empty.no-matches.description') } : props.emptyState;
   const parts: TableParts = {
     table,
     columns,
@@ -343,13 +347,11 @@ export function DataTable({ node }: { node: Node }) {
                 <TableCell colSpan={span}>
                   <Empty>
                     <EmptyHeader>
-                      <EmptyMedia variant="icon">
-                        <Icon name={props.emptyState.icon} />
-                      </EmptyMedia>
-                      <EmptyTitle>{props.emptyState.heading}</EmptyTitle>
-                      {props.emptyState.description && <EmptyDescription>{props.emptyState.description}</EmptyDescription>}
+                      <EmptyMedia variant="icon">{filtered ? <SearchXIcon /> : <Icon name={props.emptyState.icon} />}</EmptyMedia>
+                      <EmptyTitle>{empty.heading}</EmptyTitle>
+                      {empty.description && <EmptyDescription>{empty.description}</EmptyDescription>}
                     </EmptyHeader>
-                    {isFiltered(data.state) && (
+                    {filtered && (
                       <EmptyContent>
                         <Button variant="outline" size="sm" onClick={() => table.clearSearchAndFilters()}>
                           {t('tables.empty.clear')}

@@ -164,6 +164,8 @@
   "tables.since.years": ":count year|:count years",
   "tables.empty.heading": "No records found",
   "tables.empty.clear": "Clear search and filters",
+  "tables.empty.no-matches": "No matches",
+  "tables.empty.no-matches.description": "No records match the search or filters.",
   "tables.pagination.none": "No results",
   "tables.pagination.overview": "Showing :first to :last of :total results",
   "tables.pagination.simple": "Showing :first to :last",

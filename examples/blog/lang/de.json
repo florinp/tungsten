@@ -88,6 +88,8 @@
   "tables.yes": "Ja",
   "tables.no": "Nein",
   "tables.empty.heading": "Keine Einträge gefunden",
+  "tables.empty.no-matches": "Keine Treffer",
+  "tables.empty.no-matches.description": "Keine Einträge passen zur Suche oder zu den Filtern.",
   "tables.pagination.none": "Keine Ergebnisse",
   "tables.pagination.overview": ":first bis :last von :total Ergebnissen",
   "tables.pagination.simple": ":first bis :last",
