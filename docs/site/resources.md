@@ -119,7 +119,7 @@ func (CategoryResource) Configure(c *resource.Config) {
 
 ## Header actions
 
-By default the list page has Create, the edit page has Delete (with View first when there is a view page), and the view page has Edit. A `HeaderActions` method replaces them per page:
+By default the list page has Create, the edit page has Delete (then View when there is a view page, so View sits where Edit was on the view page), and the view page has Edit. A `HeaderActions` method replaces them per page:
 
 ```go
 func (PostResource) HeaderActions(page resource.PageKind, a *action.Factory[models.Post]) []action.Any {

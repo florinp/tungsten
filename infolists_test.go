@@ -2,6 +2,7 @@ package tungsten_test
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -72,8 +73,17 @@ func TestTheViewActionLinksToTheViewPageAndEditLinksBack(t *testing.T) {
 		t.Errorf("the view action links to %q", row.Actions["view"].URL)
 	}
 
-	// The edit page offers View before Delete; the view page offers Edit.
-	admin.Edit("articles", article).AssertActionVisible("view").AssertActionVisible("delete")
+	// The edit page offers Delete, then View; the view page offers Edit.
+	// View ends the row, where Edit was on the view page, so a second
+	// click on Edit doesn't land on Delete.
+	edit := admin.Edit("articles", article).AssertActionVisible("view").AssertActionVisible("delete")
+	var order []string
+	for _, a := range edit.PageProps().Actions {
+		order = append(order, a.ID)
+	}
+	if !slices.Equal(order, []string{"page.delete", "page.view"}) {
+		t.Errorf("the edit page's actions are %v, want Delete, then View", order)
+	}
 	admin.View("articles", article).AssertActionVisible("edit").AssertActionHidden("delete")
 
 	// Resources without an infolist have no view page.

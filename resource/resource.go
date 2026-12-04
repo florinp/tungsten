@@ -388,8 +388,10 @@ func (r *Resource[T]) headerActions(kind PageKind) []action.Any {
 	case ListPage:
 		return []action.Any{f.CreateAction()}
 	case EditPage:
+		// Delete comes first, so View ends the row where Edit was on the
+		// view page: a second click on Edit doesn't land on Delete.
 		if r.hasViewPage() {
-			return []action.Any{f.ViewAction(), f.DeleteAction()}
+			return []action.Any{f.DeleteAction(), f.ViewAction()}
 		}
 		return []action.Any{f.DeleteAction()}
 	case ViewPage:
