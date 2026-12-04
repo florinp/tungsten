@@ -56,9 +56,9 @@ laravel tungsten:install
 The command asks no questions. It:
 
 1. Runs `shadcn init` if the app has no `components.json`.
-2. Adds the `@tungsten` registry to `components.json`.
+2. Picks the base adapter for the `style` in `components.json`: `slot` for `base-*` styles, `slot-radix` for `radix-*` ones.
 3. Installs `@tungsten-admin/core` at the framework's exact version.
-4. Runs `npx tungsten sync @tungsten/panel`, which installs the registry items and never overwrites a file that exists. It keeps the exact versions the registry pins its npm dependencies to, such as `recharts@3.8.0`. `resources/js/tungsten.tsx` is written on the first install only.
+4. Runs `npx tungsten sync` with the panel and the base adapter from the [GitHub registry](https://github.com/florinp/tungsten-registry) at `v1.0.0-rc.1`, which installs the registry items and never overwrites a file that exists. It keeps the exact versions the registry pins its npm dependencies to, such as `recharts@3.8.0`. `resources/js/tungsten.tsx` is written on the first install only.
 5. Writes `resources/js/components/tungsten/.tungsten-lock.json`.
 
 Its flags:
@@ -69,7 +69,7 @@ Its flags:
 | `--skip-npm` | off | Only check that the app has a frontend; run no npm or npx command. |
 | `--base` | `base` | The component library `shadcn init` sets up when the app has none: `base` or `radix`. |
 | `--preset` | `nova` | The shadcn preset `shadcn init` uses when the app has none. |
-| `--registry` | `https://registry.tungsten-admin.dev/v1.0.0-rc.1/{style}/{name}.json` | The `@tungsten` registry URL, with `{style}` and `{name}` placeholders. |
+| `--registry` | `florinp/tungsten-registry#v1.0.0-rc.1` | Where the `@tungsten` items come from: a GitHub repository and ref, or a directory built by the registry's `scripts/build-local.mjs`. |
 | `--core` | `@tungsten-admin/core@1.0.0-rc.1` | The npm package spec of the core package, such as a path to a packed `.tgz`. |
 
 See [Commands](./commands.md) for every command.

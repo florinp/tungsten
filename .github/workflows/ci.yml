@@ -21,19 +21,32 @@ jobs:
   go:
     name: Go (fmt, vet, test)
     runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tungsten
     steps:
-      # Full history: a test builds registry snapshots of older commits with
-      # git archive and runs `node registry/build.mjs` on them (needs node, npx).
+      # Full history: the upgrade test reads M7's registry from an older
+      # commit with git archive. It reads the current registry, and the tsgen
+      # test core's wire types, from checkouts next to this one.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          path: tungsten
+      - uses: actions/checkout@v7
+        with:
+          repository: florinp/tungsten-registry
+          path: tungsten-registry
+      - uses: actions/checkout@v7
+        with:
+          repository: florinp/tungsten-core
+          path: tungsten-core
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
+          go-version-file: tungsten/go.mod
           cache-dependency-path: |
-            go.sum
-            examples/blog/go.sum
-            examples/plugins/announcements/go.sum
+            tungsten/go.sum
+            tungsten/examples/blog/go.sum
+            tungsten/examples/plugins/announcements/go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -50,57 +63,15 @@ jobs:
           go vet ./...
           go test ./...
       - name: go vet and go test (examples/blog)
-        working-directory: examples/blog
+        working-directory: tungsten/examples/blog
         run: |
           go vet ./...
           go test ./...
       - name: go vet and go test (examples/plugins/announcements)
-        working-directory: examples/plugins/announcements
+        working-directory: tungsten/examples/plugins/announcements
         run: |
           go vet ./...
           go test ./...
-
-  core:
-    name: packages/core
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: packages/core
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-          cache-dependency-path: packages/core/package-lock.json
-      - run: npm ci --no-audit --no-fund
-      - run: npx vitest run
-      - run: npx tsc --noEmit
-      - run: npm run build
-      - name: npm pack
-        run: |
-          mkdir -p "$RUNNER_TEMP/core"
-          npm pack --pack-destination "$RUNNER_TEMP/core"
-      - uses: actions/upload-artifact@v7
-        with:
-          name: core-tgz
-          path: ${{ runner.temp }}/core/*.tgz
-          if-no-files-found: error
-
-  registry:
-    name: Registry build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-      - run: node registry/build.mjs
-      - uses: actions/upload-artifact@v7
-        with:
-          name: registry-public
-          path: registry/public
-          if-no-files-found: error
 
   docs:
     name: Documentation site
@@ -121,14 +92,13 @@ jobs:
 
   fixture:
     name: Fixture (${{ matrix.base }}-${{ matrix.preset }}${{ matrix.with && ', opt-in items' || '' }})
-    needs: [core, registry]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        # The bases the registry is built for (registry/build.mjs), on nova,
-        # plus one style with another icon library (maia: Hugeicons), since
-        # the CLI rewrites icon imports at install time.
+        # The bases the registry has an adapter for (its slot and slot-radix
+        # items), on nova, plus one style with another icon library (maia:
+        # Hugeicons), since the CLI rewrites icon imports at install time.
         base: [base, radix]
         preset: [nova]
         with: ['']
@@ -143,26 +113,28 @@ jobs:
             preset: nova
             with: rich-editor,markdown-editor,code-editor,builder,query-builder,table-grouping,table-summaries,table-reorder,global-search
     steps:
-      # scripts/fixture.sh reads the starter's files from an older commit.
+      # scripts/fixture.sh reads the starter's files from an older commit,
+      # builds the registry from its checkout and packs core from its own.
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0
+          path: tungsten
+      - uses: actions/checkout@v7
+        with:
+          repository: florinp/tungsten-registry
+          path: tungsten-registry
+      - uses: actions/checkout@v7
+        with:
+          repository: florinp/tungsten-core
+          path: tungsten-core
       - uses: actions/setup-go@v7
         with:
-          go-version-file: go.mod
-          cache-dependency-path: examples/blog/go.sum
+          go-version-file: tungsten/go.mod
+          cache-dependency-path: tungsten/examples/blog/go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
-      - uses: actions/download-artifact@v8
-        with:
-          name: registry-public
-          path: registry/public
-      - uses: actions/download-artifact@v8
-        with:
-          name: core-tgz
-          path: ${{ runner.temp }}/core
       - name: Install the admin UI into a fresh starter, then types:check and build
         run: |
-          CORE=$(ls "$RUNNER_TEMP"/core/tungsten-admin-core-*.tgz) PRESET="${{ matrix.preset }}" WITH="${{ matrix.with }}" \
-            scripts/fixture.sh "${{ matrix.base }}" "$RUNNER_TEMP/fixture"
+          PRESET="${{ matrix.preset }}" WITH="${{ matrix.with }}" \
+            tungsten/scripts/fixture.sh "${{ matrix.base }}" "$RUNNER_TEMP/fixture"

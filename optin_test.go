@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"go.laravel.com/laraveltest"
@@ -24,7 +25,7 @@ func optInClient(t *testing.T, dir string, p panel.Any) (*laraveltest.Client, *p
 	sync := processtest.AnswerFunc(func(cmd *process.Command) processtest.Answer {
 		files := []string{"resources/js/pages/tungsten/Page.tsx", "resources/js/components/tungsten/renderers.tsx"}
 		for _, arg := range cmd.Args[2:] {
-			if name, ok := cutTungsten(arg); ok && name != "panel" {
+			if name, ok := cutTungsten(arg); ok && name != "panel" && name != "slot" {
 				files = append(files, "resources/js/components/tungsten/extras/"+name+".ts")
 			}
 		}
@@ -44,11 +45,18 @@ func optInClient(t *testing.T, dir string, p panel.Any) (*laraveltest.Client, *p
 }
 
 func cutTungsten(arg string) (string, bool) {
-	const prefix = "@tungsten/"
-	if len(arg) > len(prefix) && arg[:len(prefix)] == prefix {
-		return arg[len(prefix):], true
+	return tungstenItem(arg)
+}
+
+// syncOf is the sync command tungsten:install runs for a base-* app with
+// the default registry and the opt-in items, as processtest shows it: each
+// address is quoted for its #.
+func syncOf(items ...string) string {
+	cmd := "npx tungsten sync"
+	for _, item := range append([]string{"panel", "slot"}, items...) {
+		cmd += " 'florinp/tungsten-registry/" + item + "#v" + panel.Version + "'"
 	}
-	return "", false
+	return cmd
 }
 
 func lockItems(t *testing.T, dir string) []string {
@@ -73,8 +81,8 @@ func TestInstallAddsOptInItemsOnlyWhenAsked(t *testing.T) {
 	_ = os.Remove(filepath.Join(dir, lockFile))
 	client, processes := optInClient(t, dir, panel.New[testapp.User]("admin"))
 
-	client.Command("tungsten:install --registry http://registry.test/{style}/{name}.json").AssertSuccessful()
-	processes.AssertRan("npx tungsten sync @tungsten/panel")
+	client.Command("tungsten:install").AssertSuccessful()
+	processes.AssertRan(syncOf())
 	if items := lockItems(t, dir); len(items) != 0 {
 		t.Errorf("a plain install recorded the opt-in items %v", items)
 	}
@@ -82,19 +90,19 @@ func TestInstallAddsOptInItemsOnlyWhenAsked(t *testing.T) {
 		t.Error("a plain install wrote opt-in modules")
 	}
 
-	client.Command("tungsten:install --registry http://registry.test/{style}/{name}.json --with rich-editor,@tungsten/builder").AssertSuccessful()
-	processes.AssertRan("npx tungsten sync @tungsten/panel @tungsten/builder @tungsten/rich-editor")
+	client.Command("tungsten:install --with rich-editor,@tungsten/builder").AssertSuccessful()
+	processes.AssertRan(syncOf("builder", "rich-editor"))
 	if items := lockItems(t, dir); !slices.Equal(items, []string{"builder", "rich-editor"}) {
 		t.Errorf("the lock records the opt-in items %v", items)
 	}
 
 	// A later install keeps the items installed before.
-	client.Command("tungsten:install --registry http://registry.test/{style}/{name}.json --with code-editor").AssertSuccessful()
-	processes.AssertRan("npx tungsten sync @tungsten/panel @tungsten/builder @tungsten/code-editor @tungsten/rich-editor")
+	client.Command("tungsten:install --with code-editor").AssertSuccessful()
+	processes.AssertRan(syncOf("builder", "code-editor", "rich-editor"))
 
 	// So does an upgrade.
 	_ = os.WriteFile(filepath.Join(dir, lockFile), []byte(`{"version": "0.1.0", "items": ["builder"], "files": {}}`), 0o644)
-	client.Command("tungsten:upgrade --dry-run").AssertSuccessful().AssertOutputContains("npx tungsten sync @tungsten/panel @tungsten/builder")
+	client.Command("tungsten:upgrade --dry-run").AssertSuccessful().AssertOutputContains(strings.ReplaceAll(syncOf("builder"), "'", ""))
 }
 
 func TestInstallRefusesAnUnknownOptInItem(t *testing.T) {
@@ -160,8 +168,38 @@ func TestInstallNeverOverwritesTheDevelopersConfig(t *testing.T) {
 		Respond("npm install *", processtest.Result{}).
 		Respond("npx tungsten sync *", sync)
 
-	client.Command("tungsten:install --registry http://registry.test/{style}/{name}.json").AssertSuccessful()
+	client.Command("tungsten:install").AssertSuccessful()
 	if got, _ := os.ReadFile(config); string(got) != mine {
 		t.Errorf("after the install resources/js/tungsten.tsx is %q, want the developer's", got)
 	}
+}
+
+func TestInstallPicksTheBaseAdapterForTheAppsStyle(t *testing.T) {
+	dir := installedApp(t)
+	_ = os.WriteFile(filepath.Join(dir, "components.json"), []byte(`{"style": "radix-maia"}`), 0o644)
+	client, processes := optInClient(t, dir, panel.New[testapp.User]("admin"))
+
+	client.Command("tungsten:install").AssertSuccessful()
+	processes.AssertRan(strings.Replace(syncOf(), "/slot#", "/slot-radix#", 1))
+
+	_ = os.WriteFile(filepath.Join(dir, "components.json"), []byte(`{"style": "new-york"}`), 0o644)
+	client.Command("tungsten:install").AssertExitCode(1).AssertErrorOutputContains(`style is "new-york"`)
+}
+
+func TestInstallTakesALocalRegistryBuild(t *testing.T) {
+	dir := installedApp(t)
+	build := t.TempDir()
+	client, processes := optInClient(t, dir, panel.New[testapp.User]("admin"))
+
+	client.Command("tungsten:install --registry " + build).AssertSuccessful()
+	processes.AssertRan("npx tungsten sync " + filepath.Join(build, "panel.json") + " " + filepath.Join(build, "slot.json"))
+	var l struct {
+		Registry string `json:"registry"`
+	}
+	data, _ := os.ReadFile(filepath.Join(dir, lockFile))
+	if err := json.Unmarshal(data, &l); err != nil || l.Registry != build {
+		t.Errorf("the lock records the registry %q, want %s", l.Registry, build)
+	}
+
+	client.Command("tungsten:install --registry ./no-such-dir").AssertExitCode(2).AssertErrorOutputContains("neither owner/repo#ref nor a directory")
 }

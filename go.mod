@@ -2,11 +2,7 @@ module github.com/florinp/tungsten
 
 go 1.27
 
-ignore (
-	./examples
-	./packages
-	./registry
-)
+ignore ./examples
 
 require (
 	github.com/microcosm-cc/bluemonday v1.0.27

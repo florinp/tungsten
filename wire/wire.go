@@ -1,11 +1,10 @@
 // Package wire holds the JSON shapes the panel sends to the browser (ADR-001).
 //
 // These types are the source of truth for @tungsten-admin/core's TypeScript
-// types: `go generate ./wire` runs internal/cmd/tsgen, which writes
-// packages/core/src/wire.gen.ts from this package's source.
+// types: internal/cmd/tsgen writes them from this package's source into the
+// core package's src/wire.gen.ts, which lives in the tungsten-core
+// repository (its scripts/sync-go.sh runs tsgen).
 package wire
-
-//go:generate go run ../internal/cmd/tsgen -in wire.go,../cond/cond.go -out ../packages/core/src/wire.gen.ts
 
 import "github.com/florinp/tungsten/cond"
 

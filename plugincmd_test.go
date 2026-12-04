@@ -32,7 +32,7 @@ func installedApp(t *testing.T) string {
 		}
 	}
 	write("package.json", `{"name": "app"}`)
-	write("components.json", `{"style": "base-nova", "registries": {"@tungsten": "http://localhost/{style}/{name}.json"}}`)
+	write("components.json", `{"style": "base-nova", "registries": {}}`)
 	write("resources/js/tungsten.tsx", "export default {};\n")
 	write(lockFile, `{"version": "0.1.0", "files": {"resources/js/tungsten.tsx": "abc"}}`)
 

@@ -8,20 +8,19 @@ A Laravel for Go app with one admin panel at `/admin` and a `PostResource`
 ## Running it
 
 Until `@tungsten-admin/core` and the registry are published, both are built
-from this repository:
+from checkouts of tungsten-core and tungsten-registry next to this repository:
 
 ```sh
-# from the repository root
-(cd packages/core && npm install && npm pack)       # tungsten-admin-core-0.1.0.tgz
-(cd registry && node build.mjs)                       # registry/public/<style>/*.json
-python3 -m http.server 8765 -d registry/public &      # serves the registry
+# from the directory that holds tungsten, tungsten-core and tungsten-registry
+(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-1.0.0-rc.1.tgz
+node tungsten-registry/scripts/build-local.mjs        # tungsten-registry/dist/<item>.json
 
-cd examples/blog
+cd tungsten/examples/blog
 cp .env.example .env && laravel key:generate
 npm install
 laravel tungsten:install \
-  --registry 'http://localhost:8765/{style}/{name}.json' \
-  --core ../../packages/core/tungsten-admin-core-0.1.0.tgz
+  --registry ../../../tungsten-registry/dist \
+  --core ../../../tungsten-core/tungsten-admin-core-1.0.0-rc.1.tgz
 npm run build
 laravel migrate:fresh --seed                          # test@example.com / password is an admin
 laravel serve

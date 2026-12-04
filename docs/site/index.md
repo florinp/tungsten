@@ -22,7 +22,7 @@ Validation, authorization, queries and actions run on the server. Conditions suc
 |---|---|---|
 | `github.com/florinp/tungsten` | The Go module: panels, resources, forms, tables, actions, widgets, auth, the install commands. | The framework. Update it with `go get`. |
 | `@tungsten-admin/core` | A headless npm package: the wire types, the renderer registry, and the form, table, action and widget hooks. It has no markup. | The framework. `tungsten:install` pins its exact version. |
-| The `@tungsten` shadcn registry | The React components: the shell, fields, columns, entries, modals and widgets, built on shadcn/ui. | You. They are copied into your app. |
+| The `@tungsten` shadcn registry ([florinp/tungsten-registry](https://github.com/florinp/tungsten-registry)) | The React components: the shell, fields, columns, entries, modals and widgets, built on shadcn/ui. | You. They are copied into your app. |
 
 The registry items are installed into your app as source files:
 

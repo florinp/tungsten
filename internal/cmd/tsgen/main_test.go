@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -48,7 +49,19 @@ export interface Condition {
 	}
 }
 
+// TestTheCommittedWireTypesAreUpToDate checks @tungsten-admin/core's copy
+// of the wire types in the tungsten-core checkout, TUNGSTEN_CORE_DIR or
+// ../tungsten-core next to this repository. That repository's CI checks it
+// too, against this module.
 func TestTheCommittedWireTypesAreUpToDate(t *testing.T) {
+	core := os.Getenv("TUNGSTEN_CORE_DIR")
+	if core == "" {
+		core = "../../../../tungsten-core"
+	}
+	committed := filepath.Join(core, "src", "wire.gen.ts")
+	if _, err := os.Stat(committed); err != nil {
+		t.Skip("no tungsten-core checkout at " + core + "; set TUNGSTEN_CORE_DIR")
+	}
 	var srcs [][]byte
 	for _, name := range []string{"../../../wire/wire.go", "../../../cond/cond.go"} {
 		src, err := os.ReadFile(name)
@@ -57,9 +70,9 @@ func TestTheCommittedWireTypesAreUpToDate(t *testing.T) {
 		}
 		srcs = append(srcs, src)
 	}
-	want, err := os.ReadFile("../../../packages/core/src/wire.gen.ts")
+	want, err := os.ReadFile(committed)
 	if err != nil {
-		t.Fatalf("%v: run go generate ./wire", err)
+		t.Fatal(err)
 	}
 
 	got, err := Generate(srcs...)
@@ -67,7 +80,7 @@ func TestTheCommittedWireTypesAreUpToDate(t *testing.T) {
 		t.Fatalf("Generate: %v", err)
 	}
 	if string(got) != string(want) {
-		t.Error("packages/core/src/wire.gen.ts is out of date: run go generate ./wire")
+		t.Error(committed + " is out of date: run scripts/sync-go.sh in tungsten-core")
 	}
 }
 

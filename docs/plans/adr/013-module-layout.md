@@ -1,6 +1,6 @@
 # ADR-013: Module and repository layout
 
-- **Status:** Accepted (planning)
+- **Status:** Accepted (planning). The repository layout is superseded by ADR-017: `packages/core` and `registry/` moved to their own repositories, and the registry is read from GitHub.
 - **Related:** ADR-003, `03-architecture.md`
 
 ## Context

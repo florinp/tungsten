@@ -11,10 +11,13 @@
 # scripts/fixture/starter; the rest is read from git at the commit that added
 # the blog sample, before anything was installed into it.
 #
-# Needs registry/public built (node registry/build.mjs). Environment:
+# The registry items come from a local build of a tungsten-registry checkout
+# (its scripts/build-local.mjs), so nothing is fetched from GitHub.
+# Environment:
+#   REGISTRY_DIR  the tungsten-registry checkout (default ../tungsten-registry)
 #   CORE    path to a packed @tungsten-admin/core .tgz; packed from
-#           packages/core into a temporary directory when unset
-#   PORT    port for the local registry server (default 8781)
+#           CORE_DIR into a temporary directory when unset
+#   CORE_DIR      the tungsten-core checkout (default ../tungsten-core)
 #   PRESET  shadcn preset for init (default nova)
 #   INSTALLER  a prebuilt examples/blog binary to run instead of `go run .`
 #   WITH    opt-in items to install too, for tungsten:install --with
@@ -27,14 +30,13 @@ fi
 base=$1
 dir=$2
 repo=$(cd "$(dirname "$0")/.." && pwd)
-port=${PORT:-8781}
 preset=${PRESET:-nova}
 starter_rev=da33bdc # "Add tsgen, @tungsten-admin/core, the @tungsten registry and the blog sample"
-version=$(node -p "require('$repo/packages/core/package.json').version")
-registry="http://127.0.0.1:$port/v$version/{style}/{name}.json"
+registry_dir=${REGISTRY_DIR:-$repo/../tungsten-registry}
+core_dir=${CORE_DIR:-$repo/../tungsten-core}
 
-if [ ! -d "$repo/registry/public/v$version" ]; then
-  echo "fixture: registry/public/v$version is missing; run node registry/build.mjs first" >&2
+if [ ! -f "$registry_dir/registry.json" ]; then
+  echo "fixture: no tungsten-registry checkout at $registry_dir; set REGISTRY_DIR" >&2
   exit 1
 fi
 if [ -e "$dir" ] && [ -n "$(ls -A "$dir")" ]; then
@@ -44,15 +46,8 @@ fi
 mkdir -p "$dir"
 dir=$(cd "$dir" && pwd)
 
-pids=()
 tmp=$(mktemp -d)
-cleanup() {
-  for pid in "${pids[@]:-}"; do
-    [ -n "$pid" ] && kill "$pid" 2>/dev/null || true
-  done
-  rm -rf "$tmp"
-}
-trap cleanup EXIT
+trap 'rm -rf "$tmp"' EXIT
 
 step() { printf '\n==> %s\n' "$*"; }
 
@@ -72,20 +67,15 @@ cp -R "$repo/scripts/fixture/starter/." "$dir/"
 
 core=${CORE:-}
 if [ -z "$core" ]; then
-  step "Packing @tungsten-admin/core"
-  (cd "$repo/packages/core" && npm ci --no-audit --no-fund && npm pack --pack-destination "$tmp")
+  step "Packing @tungsten-admin/core from $core_dir"
+  (cd "$core_dir" && npm ci --no-audit --no-fund && npm pack --pack-destination "$tmp")
   core=$(ls "$tmp"/tungsten-admin-core-*.tgz)
 fi
 core=$(cd "$(dirname "$core")" && pwd)/$(basename "$core")
 
-step "Serving registry/public on port $port"
-npx -y http-server@14.1.1 "$repo/registry/public" -a 127.0.0.1 -p "$port" --silent -c-1 &
-pids+=($!)
-for _ in $(seq 1 60); do
-  curl -fsS "http://127.0.0.1:$port/v$version/$base-$preset/panel.json" >/dev/null 2>&1 && break
-  sleep 1
-done
-curl -fsS "http://127.0.0.1:$port/v$version/$base-$preset/panel.json" >/dev/null
+step "Building the registry from $registry_dir"
+registry="$tmp/registry"
+node "$registry_dir/scripts/build-local.mjs" --out "$registry"
 
 step "laravel tungsten:install --base $base --preset $preset"
 if [ -n "${INSTALLER:-}" ]; then

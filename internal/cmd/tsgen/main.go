@@ -1,7 +1,10 @@
 // Command tsgen writes TypeScript types for the Go wire package, so the
 // browser and the server agree on the protocol's shapes (ADR-001).
 //
-//	go run ./internal/cmd/tsgen -out packages/core/src/wire.gen.ts
+//	go run ./internal/cmd/tsgen -in wire/wire.go,cond/cond.go -out ../tungsten-core/src/wire.gen.ts
+//
+// @tungsten-admin/core, in its own repository, runs it from there
+// (scripts/sync-go.sh) and checks the result in CI.
 //
 // It reads the package's source rather than reflecting on it, so it keeps
 // doc comments and declaration order, and needs no build of the package.

@@ -284,7 +284,7 @@ Deviations:
 - The doctor does not check the `password.reset` route, translation completeness or stock primitive drift, and there is no `/-/doctor` endpoint.
 - `table.Custom` does not exist; custom table cells are not supported yet.
 
-**What v1.0.0 still needs:** a release-candidate period with the generators and the upgrade used on real apps; real hosting (register the npm scope, the GitHub repository and `tungsten-admin.dev`, deploy the registry with `registry/deploy.sh`, publish `@tungsten-admin/core`, and deploy the docs site); a green run of the CI workflow on GitHub, including the fixture matrix; and a release script that tags Go, npm and the registry together.
+**What v1.0.0 still needs:** a release-candidate period with the generators and the upgrade used on real apps; real hosting (register the npm scope, push and tag the tungsten-registry and tungsten-core repositories (ADR-017: the registry is read from GitHub and needs no host), publish `@tungsten-admin/core`, and deploy the docs site); a green run of the CI workflow on GitHub, including the fixture matrix; and a release script that tags Go, npm and the registry together.
 
 ---
 
@@ -314,7 +314,7 @@ Everything the status paragraphs above record as deferred, unbuilt or unmet, and
 **Release**
 
 - CI has never run on GitHub, so no fixture is green there (M8). The matrix has two bases, not three: the aria base was rejected (ADR-003).
-- No hosting: the npm scope, the GitHub repository and `tungsten-admin.dev` are not registered, the registry and the docs site are not deployed, and `@tungsten-admin/core` is not published (M8).
+- No hosting: the npm scope is not registered, the tungsten-registry and tungsten-core repositories are not pushed or tagged, the docs site is not deployed, and `@tungsten-admin/core` is not published (M8). Since ADR-017 the registry needs no host or domain.
 - No release script that tags Go, npm and the registry together, and no release-candidate period on real apps yet (M8).
 
 **Unmet or partly met acceptance criteria**

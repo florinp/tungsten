@@ -27,20 +27,29 @@ const m7 = "f616355"
 
 var snapshots sync.Map
 
-// registrySnapshot builds the @tungsten registry as it was at ref, or as
-// it is in the working tree when ref is "", and returns the directory that
-// holds base-nova/ and the other <base>-<style> folders. It needs git,
-// node and npx with network access for shadcn, so the test that uses it
-// skips without them.
+// registrySnapshot returns the directory of the @tungsten registry's
+// registry.json as it was at ref in this repository, or, when ref is "",
+// as it is in the tungsten-registry checkout: TUNGSTEN_REGISTRY_DIR, or
+// ../tungsten-registry. The test that uses it skips without git or the
+// checkout.
 func registrySnapshot(t *testing.T, ref string) string {
 	t.Helper()
-	if testing.Short() {
-		t.Skip("builds two registries with the shadcn CLI")
-	}
-	for _, program := range []string{"git", "node", "npx"} {
-		if _, err := exec.LookPath(program); err != nil {
-			t.Skip(program + " is not installed")
+	if ref == "" {
+		dir := os.Getenv("TUNGSTEN_REGISTRY_DIR")
+		if dir == "" {
+			dir = filepath.Join("..", "tungsten-registry")
 		}
+		if _, err := os.Stat(filepath.Join(dir, "registry.json")); err != nil {
+			t.Skip("no tungsten-registry checkout at " + dir + "; set TUNGSTEN_REGISTRY_DIR")
+		}
+		abs, err := filepath.Abs(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return abs
+	}
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
 	}
 	if dir, ok := snapshots.Load(ref); ok {
 		return dir.(string)
@@ -51,59 +60,87 @@ func registrySnapshot(t *testing.T, ref string) string {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { os.RemoveAll(work) })
-	run := func(name string, args ...string) {
-		cmd := exec.Command(name, args...)
-		cmd.Dir = work
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Fatalf("%s %s: %v\n%s", name, strings.Join(args, " "), err, out)
-		}
+	archive := filepath.Join(work, "src.tar")
+	cmd := exec.Command("git", "archive", "-o", archive, ref, "registry")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Skipf("git archive %s failed (a shallow clone?): %v\n%s", ref, err, out)
 	}
-	repo, _ := filepath.Abs(".")
-	if ref == "" {
-		for _, rel := range []string{"registry/src", "registry/variants", "registry/registry.json", "registry/build.mjs", "packages/core/package.json"} {
-			if err := os.CopyFS(filepath.Join(work, rel), os.DirFS(filepath.Join(repo, rel))); err != nil {
-				// A single file: copy it as one.
-				data, readErr := os.ReadFile(filepath.Join(repo, rel))
-				if readErr != nil {
-					t.Fatal(err)
-				}
-				_ = os.MkdirAll(filepath.Dir(filepath.Join(work, rel)), 0o755)
-				if err := os.WriteFile(filepath.Join(work, rel), data, 0o644); err != nil {
-					t.Fatal(err)
-				}
-			}
-		}
-	} else {
-		archive := filepath.Join(work, "src.tar")
-		cmd := exec.Command("git", "archive", "-o", archive, ref, "registry", "packages/core/package.json")
-		cmd.Dir = repo
-		if out, err := cmd.CombinedOutput(); err != nil {
-			t.Skipf("git archive %s failed (a shallow clone?): %v\n%s", ref, err, out)
-		}
-		run("tar", "-xf", archive)
-		_ = os.RemoveAll(filepath.Join(work, "registry", "public"))
+	cmd = exec.Command("tar", "-xf", archive)
+	cmd.Dir = work
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("tar: %v\n%s", err, out)
 	}
-	run("node", "registry/build.mjs")
-	dir := filepath.Join(work, "registry", "public")
+	dir := filepath.Join(work, "registry")
 	snapshots.Store(ref, dir)
 
 	return dir
 }
 
-// registryItem is the part of a built registry item the fake sync reads.
+// registryItem is the part of a registry.json item the fake sync reads.
 type registryItem struct {
+	Name                 string   `json:"name"`
 	RegistryDependencies []string `json:"registryDependencies"`
 	Files                []struct {
-		Content string `json:"content"`
-		Target  string `json:"target"`
+		Path   string `json:"path"`
+		Target string `json:"target"`
 	} `json:"files"`
 }
 
+// registryItems reads the items of the registry.json in dir, by name.
+func registryItems(t *testing.T, dir string) map[string]registryItem {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join(dir, "registry.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var registry struct {
+		Items []registryItem `json:"items"`
+	}
+	if err := json.Unmarshal(data, &registry); err != nil {
+		t.Fatal(err)
+	}
+	items := map[string]registryItem{}
+	for _, item := range registry.Items {
+		items[item.Name] = item
+	}
+
+	return items
+}
+
+// tungstenItem returns the name of the @tungsten item an address names: a
+// GitHub address (florinp/tungsten-registry/panel#v1.0.0), a built item
+// file (/dist/panel.json), or, in M7's registry, @tungsten/panel. Stock
+// shadcn items, such as button, are not @tungsten items.
+func tungstenItem(address string) (string, bool) {
+	if name, ok := strings.CutPrefix(address, "@tungsten/"); ok {
+		return name, true
+	}
+	if name, ok := strings.CutPrefix(address, "florinp/tungsten-registry/"); ok {
+		name, _, _ = strings.Cut(name, "#")
+		return name, true
+	}
+	if strings.HasSuffix(address, ".json") {
+		return strings.TrimSuffix(filepath.Base(address), ".json"), true
+	}
+
+	return "", false
+}
+
+// targetPath returns where an item file's target is written in the app.
+func targetPath(target string) string {
+	if after, ok := strings.CutPrefix(target, "@components/"); ok {
+		return "resources/js/components/" + after
+	}
+
+	return strings.TrimPrefix(target, "~/")
+}
+
 // fakeSync stands in for `npx tungsten sync`: it installs @tungsten items
-// from a built registry the way addRegistryItems does, never overwriting a
-// file and following @tungsten dependencies. Stock shadcn items are left
-// out; the host already has them.
-func fakeSync(registry string) processtest.AnswerFunc {
+// from the registry.json in registry the way addRegistryItems does, never
+// overwriting a file and following @tungsten dependencies. Stock shadcn
+// items are left out; the host already has them.
+func fakeSync(t *testing.T, registry string) processtest.AnswerFunc {
+	items := registryItems(t, registry)
 	return func(cmd *process.Command) processtest.Answer {
 		seen := map[string]bool{}
 		var install func(name string) error
@@ -112,33 +149,29 @@ func fakeSync(registry string) processtest.AnswerFunc {
 				return nil
 			}
 			seen[name] = true
-			data, err := os.ReadFile(filepath.Join(registry, "base-nova", name+".json"))
-			if err != nil {
-				return err
-			}
-			var item registryItem
-			if err := json.Unmarshal(data, &item); err != nil {
-				return err
+			item, ok := items[name]
+			if !ok {
+				return errors.New("the registry has no item " + name)
 			}
 			for _, f := range item.Files {
-				rel := strings.TrimPrefix(f.Target, "~/")
-				if after, ok := strings.CutPrefix(f.Target, "@components/"); ok {
-					rel = "resources/js/components/" + after
+				content, err := os.ReadFile(filepath.Join(registry, filepath.FromSlash(f.Path)))
+				if err != nil {
+					return err
 				}
-				p := filepath.Join(cmd.Dir, filepath.FromSlash(rel))
+				p := filepath.Join(cmd.Dir, filepath.FromSlash(targetPath(f.Target)))
 				if _, err := os.Stat(p); err == nil {
 					continue
 				}
 				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 					return err
 				}
-				if err := os.WriteFile(p, []byte(f.Content), 0o644); err != nil {
+				if err := os.WriteFile(p, content, 0o644); err != nil {
 					return err
 				}
 			}
 			for _, dep := range item.RegistryDependencies {
-				if after, ok := strings.CutPrefix(dep, "@tungsten/"); ok {
-					if err := install(after); err != nil {
+				if name, ok := tungstenItem(dep); ok {
+					if err := install(name); err != nil {
 						return err
 					}
 				}
@@ -146,7 +179,15 @@ func fakeSync(registry string) processtest.AnswerFunc {
 			return nil
 		}
 		for _, arg := range cmd.Args[2:] {
-			if err := install(strings.TrimPrefix(arg, "@tungsten/")); err != nil {
+			name, ok := tungstenItem(arg)
+			if !ok {
+				return processtest.Result{ExitCode: 1, ErrorOutput: "not a @tungsten item: " + arg}
+			}
+			// M7's registry had no separate base adapter: lib carried it.
+			if _, ok := items[name]; !ok && strings.HasPrefix(name, "slot") {
+				continue
+			}
+			if err := install(name); err != nil {
 				return processtest.Result{ExitCode: 1, ErrorOutput: err.Error()}
 			}
 		}
@@ -168,7 +209,7 @@ func upgradeClient(t *testing.T, dir, registry string) *laraveltest.Client {
 		laraveltest.Env(map[string]string{"APP_BASE_PATH": dir}))
 	processtest.New(client).PreventStrayProcesses().
 		Respond("npm install *", processtest.Result{}).
-		Respond("npx tungsten sync *", fakeSync(registry))
+		Respond("npx tungsten sync *", fakeSync(t, registry))
 
 	return client
 }
@@ -184,8 +225,9 @@ func TestUpgradingFromM7ReplacesPristineFilesAndDiffsModifiedOnes(t *testing.T) 
 
 	dir := t.TempDir()
 	for rel, content := range map[string]string{
-		"package.json":          `{"name": "app"}`,
-		"components.json":       `{"style": "base-nova", "registries": {}}`,
+		"package.json": `{"name": "app"}`,
+		// M7's installer added its registry to components.json.
+		"components.json":       `{"style": "base-nova", "registries": {"@tungsten": "http://registry.test/v0.1.0/{style}/{name}.json"}}`,
 		"resources/css/app.css": ":root { --primary: x; --destructive: x; --success: x; --warning: x; --info: x; }\n",
 	} {
 		_ = os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755)
@@ -195,42 +237,35 @@ func TestUpgradingFromM7ReplacesPristineFilesAndDiffsModifiedOnes(t *testing.T) 
 	}
 
 	// Install from M7's registry, as that version would have.
-	upgradeClient(t, dir, old).Command("tungsten:install --registry http://registry.test/v0.1.0/{style}/{name}.json").AssertSuccessful()
+	upgradeClient(t, dir, old).Command("tungsten:install --registry " + old).AssertSuccessful()
 	lockPath := filepath.Join(dir, filepath.FromSlash(lockFile))
 	var l struct {
 		Version  string            `json:"version"`
 		Protocol int               `json:"protocol"`
+		Registry string            `json:"registry"`
 		Files    map[string]string `json:"files"`
 	}
 	data, _ := os.ReadFile(lockPath)
 	if err := json.Unmarshal(data, &l); err != nil {
 		t.Fatal(err)
 	}
-	l.Version, l.Protocol = "0.1.0", 0
+	// As M7 wrote it: no protocol, and no registry.
+	l.Version, l.Protocol, l.Registry = "0.1.0", 0, ""
 	data, _ = json.Marshal(l)
 	_ = os.WriteFile(lockPath, data, 0o644)
 
+	currentItems := registryItems(t, current)
 	upstream := func(rel string) string {
 		t.Helper()
-		var found string
-		_ = filepath.WalkDir(filepath.Join(current, "base-nova"), func(p string, d fs.DirEntry, err error) error {
-			if err != nil || d.IsDir() || found != "" {
-				return err
-			}
-			raw, _ := os.ReadFile(p)
-			var item registryItem
-			_ = json.Unmarshal(raw, &item)
+		for _, item := range currentItems {
 			for _, f := range item.Files {
-				if strings.HasSuffix(rel, strings.TrimPrefix(strings.TrimPrefix(f.Target, "~/"), "@components/")) {
-					found = f.Content
+				if targetPath(f.Target) == rel && !strings.HasPrefix(f.Path, "variants/") {
+					return read(t, current, f.Path)
 				}
 			}
-			return nil
-		})
-		if found == "" {
-			t.Fatalf("the current registry has no %s", rel)
 		}
-		return found
+		t.Fatalf("the current registry has no %s", rel)
+		return ""
 	}
 	const (
 		shell  = "resources/js/components/tungsten/shell.tsx"
@@ -252,7 +287,7 @@ func TestUpgradingFromM7ReplacesPristineFilesAndDiffsModifiedOnes(t *testing.T) 
 	_ = os.WriteFile(filepath.Join(dir, shell), []byte(edited), 0o644)
 	_ = os.Remove(filepath.Join(dir, widget))
 
-	upgradeClient(t, dir, current).Command("tungsten:upgrade --registry http://registry.test/v" + panel.Version + "/{style}/{name}.json").
+	upgradeClient(t, dir, current).Command("tungsten:upgrade --registry " + current).
 		AssertSuccessful().
 		AssertErrorOutputContains("Upgrading the admin UI from 0.1.0 to " + panel.Version).
 		AssertErrorOutputContains("1 changed files kept their changes").
@@ -284,7 +319,8 @@ func TestUpgradingFromM7ReplacesPristineFilesAndDiffsModifiedOnes(t *testing.T) 
 	if _, err := os.Stat(filepath.Join(dir, widget)); !errors.Is(err, fs.ErrNotExist) {
 		t.Error("the deleted widgets file came back")
 	}
-	if components := read(t, dir, "components.json"); !strings.Contains(components, "v"+panel.Version+"/{style}") {
+	// The registry is no longer a components.json namespace.
+	if components := read(t, dir, "components.json"); strings.Contains(components, "@tungsten") {
 		t.Errorf("components.json is %s", components)
 	}
 
@@ -292,8 +328,8 @@ func TestUpgradingFromM7ReplacesPristineFilesAndDiffsModifiedOnes(t *testing.T) 
 	if err := json.Unmarshal(data, &l); err != nil {
 		t.Fatal(err)
 	}
-	if l.Version != panel.Version || l.Protocol != 1 {
-		t.Errorf("the lock is at %s, protocol %d", l.Version, l.Protocol)
+	if l.Version != panel.Version || l.Protocol != 1 || l.Registry != current {
+		t.Errorf("the lock is at %s, protocol %d, from %s", l.Version, l.Protocol, l.Registry)
 	}
 	if l.Files[shell] != sha([]byte(upstream(shell))) || l.Files[page] != sha([]byte(upstream(page))) {
 		t.Error("the lock doesn't record the new version's hashes")
@@ -321,7 +357,7 @@ func TestUpgradeDryRunChangesNothing(t *testing.T) {
 	client.Command("tungsten:upgrade --dry-run").AssertSuccessful().
 		AssertOutputContains("resources/js/components/tungsten/page.tsx").
 		AssertOutputContains("replace").
-		AssertOutputContains("npx tungsten sync @tungsten/panel")
+		AssertOutputContains("npx tungsten sync florinp/tungsten-registry/panel#v" + panel.Version + " florinp/tungsten-registry/slot#v" + panel.Version)
 	if read(t, dir, "components.json") != before {
 		t.Error("the dry run changed components.json")
 	}
@@ -356,4 +392,21 @@ func TestDoctorWantsTheMFARenderersInAnMFAPanel(t *testing.T) {
 		AssertOutputContains("mfa.qr-code").
 		AssertOutputContains("mfa.recovery-codes").
 		AssertOutputContains("field.one-time-code")
+}
+
+func TestDoctorChecksTheRegistryTheUIWasInstalledFrom(t *testing.T) {
+	for _, tc := range []struct{ registry, want string }{
+		{"", "installed from the hosted registry the framework no longer uses"},
+		{"florinp/tungsten-registry#v0.9.0", "is not this version's tag, v" + panel.Version},
+		{"florinp/tungsten-registry#v" + panel.Version, "florinp/tungsten-registry#v" + panel.Version},
+		{"/src/tungsten-registry/dist", "the local build in /src/tungsten-registry/dist"},
+	} {
+		dir := installedApp(t)
+		_ = os.WriteFile(filepath.Join(dir, filepath.FromSlash(lockFile)),
+			[]byte(`{"version": "`+panel.Version+`", "registry": "`+tc.registry+`", "files": {}}`), 0o644)
+		client := laraveltest.New(t, testapp.OptionsWith(panel.New[testapp.User]("admin")), testEnv,
+			laraveltest.Env(map[string]string{"APP_BASE_PATH": dir}))
+		processtest.New(client).PreventStrayProcesses()
+		client.Command("tungsten:doctor").AssertOutputContains(tc.want)
+	}
 }

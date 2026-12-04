@@ -47,7 +47,7 @@ func (c *UpgradeCommand) Flags(flags *flag.FlagSet) {
 	flags.BoolVar(&c.dryRun, "dry-run", false, "list what would change without changing anything or running npm")
 	flags.BoolVar(&c.restore, "restore", false, "recreate installed files that you deleted")
 	flags.StringVar(&c.force, "force", "", "comma-separated changed files to replace with the new version anyway (your copy is saved next to the diff)")
-	flags.StringVar(&c.registry, "registry", defaultRegistry, "the @tungsten registry URL, with {style} and {name} placeholders")
+	flags.StringVar(&c.registry, "registry", defaultRegistry, registryFlag)
 	flags.StringVar(&c.core, "core", defaultCore, "the npm package spec of @tungsten-admin/core, such as a path to a packed .tgz")
 }
 
@@ -85,6 +85,10 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 	if err != nil {
 		return err
 	}
+	registry, err := parseRegistry(c.registry)
+	if err != nil {
+		return err
+	}
 	target := panel.Version
 	forced := map[string]bool{}
 	for _, rel := range strings.Split(c.force, ",") {
@@ -95,6 +99,15 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 	if l.Version == target && len(forced) == 0 && !c.restore {
 		out.Success("The admin UI is up to date (" + target + ").")
 		return c.runDoctor(ctx, out)
+	}
+	componentsJSON := filepath.Join(dir, "components.json")
+	style, err := componentsStyle(componentsJSON)
+	if err != nil {
+		return fmt.Errorf("tungsten:upgrade: %w", err)
+	}
+	slot, err := slotItem(style)
+	if err != nil {
+		return fmt.Errorf("tungsten:upgrade: %w", err)
 	}
 
 	// Classify every installed file against the hash it had when it was
@@ -132,15 +145,14 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 		}
 		out.Table([]string{"File", "State", "Upgrade"}, rows)
 		out.Step("Would run")
-		out.Line("  @tungsten = " + c.registry)
 		out.Line("  npm install --save-exact --no-audit --no-fund " + c.core)
-		out.Line("  npx " + strings.Join(syncArgs(l.Items), " "))
+		out.Line("  npx " + strings.Join(syncArgs(registry, slot, l.Items), " "))
 		return nil
 	}
 
-	componentsJSON := filepath.Join(dir, "components.json")
-	out.Step("Pointing @tungsten at " + c.registry)
-	if err := addRegistry(componentsJSON, "@tungsten", c.registry); err != nil {
+	// Before the registry moved to GitHub, the installer added it to
+	// components.json as the @tungsten namespace (ADR-017).
+	if err := addRegistry(componentsJSON, "@tungsten", ""); err != nil {
 		return err
 	}
 	run := func(step, program string, args ...string) error {
@@ -194,7 +206,7 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 			_ = os.WriteFile(filepath.Join(dir, filepath.FromSlash(rel)), data, 0o644)
 		}
 	}
-	if err := run("Installing the admin UI "+target, "npx", syncArgs(l.Items)...); err != nil {
+	if err := run("Installing the admin UI "+target+" from "+registry.String(), "npx", syncArgs(registry, slot, l.Items)...); err != nil {
 		restoreLocal()
 		return err
 	}
@@ -294,7 +306,7 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 	}
 	slices.SortFunc(rows, func(a, b row) int { return strings.Compare(a.file, b.file) })
 
-	l.Version, l.Protocol, l.Files = target, wire.Protocol, files
+	l.Version, l.Protocol, l.Registry, l.Files = target, wire.Protocol, registry.String(), files
 	out.Step("Writing " + lockPath)
 	if err := saveLock(dir, l); err != nil {
 		return err

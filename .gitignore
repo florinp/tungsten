@@ -4,8 +4,6 @@
 
 # Node
 node_modules/
-packages/core/dist/
-registry/public/
 docs/site/.vitepress/cache/
 docs/site/.vitepress/dist/
 
@@ -18,4 +16,3 @@ examples/blog/storage/framework/air/
 examples/blog/storage/framework/air-queue/
 examples/blog/storage/*.sqlite*
 examples/blog/.vite/
-packages/core/*.tgz

@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -25,12 +26,85 @@ import (
 
 // The versions the installer pins. The shadcn CLI's commands are not part of
 // its public API, so each release of the framework pins the one it was
-// tested with (ADR-003).
+// tested with (ADR-003). The @tungsten registry is a GitHub repository that
+// the shadcn CLI installs from directly, at the tag of this version
+// (ADR-017).
 const (
 	shadcnCLI       = "shadcn@4.24.0"
-	defaultRegistry = "https://registry.tungsten-admin.dev/v" + panel.Version + "/{style}/{name}.json"
+	registryRepo    = "florinp/tungsten-registry"
+	defaultRegistry = registryRepo + "#v" + panel.Version
 	defaultCore     = "@tungsten-admin/core@" + panel.Version
 )
+
+// registryFlag is the usage of tungsten:install's and tungsten:upgrade's
+// --registry.
+const registryFlag = "where the @tungsten registry items come from: a GitHub repository and ref (owner/repo#ref), or a directory the registry's scripts/build-local.mjs built"
+
+// registrySource is where the @tungsten items are installed from: a GitHub
+// repository at a ref, such as florinp/tungsten-registry#v1.0.0, or a
+// directory of built item JSON files.
+type registrySource struct {
+	repo, ref string
+	dir       string
+}
+
+// githubRegistry matches owner/repo with an optional #ref, as the shadcn
+// CLI reads a GitHub registry.
+var githubRegistry = regexp.MustCompile(`^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?/[A-Za-z0-9._-]+(?:#\S+)?$`)
+
+// splitRegistry reads a --registry value, or one the lock recorded, without
+// checking that a directory exists.
+func splitRegistry(s string) registrySource {
+	if githubRegistry.MatchString(s) && !strings.HasPrefix(s, ".") {
+		repo, ref, _ := strings.Cut(s, "#")
+		return registrySource{repo: repo, ref: ref}
+	}
+
+	return registrySource{dir: s}
+}
+
+// parseRegistry reads --registry. A directory is made absolute, because the
+// sync runs in the app's directory.
+func parseRegistry(s string) (registrySource, error) {
+	r := splitRegistry(s)
+	if r.dir == "" {
+		return r, nil
+	}
+	abs, err := filepath.Abs(r.dir)
+	if err != nil {
+		return r, err
+	}
+	if info, err := os.Stat(abs); err != nil || !info.IsDir() {
+		return r, console.Usagef("--registry %q is neither owner/repo#ref nor a directory", s)
+	}
+	r.dir = abs
+
+	return r, nil
+}
+
+// item returns the address of the registry item name, as the shadcn CLI
+// takes it.
+func (r registrySource) item(name string) string {
+	switch {
+	case r.dir != "":
+		return filepath.Join(r.dir, name+".json")
+	case r.ref == "":
+		return r.repo + "/" + name
+	default:
+		return r.repo + "/" + name + "#" + r.ref
+	}
+}
+
+func (r registrySource) String() string {
+	switch {
+	case r.dir != "":
+		return r.dir
+	case r.ref == "":
+		return r.repo
+	default:
+		return r.repo + "#" + r.ref
+	}
+}
 
 // InstallCommand is `laravel tungsten:install`: it installs the admin UI into
 // the app's frontend without asking anything (ADR-003).
@@ -85,15 +159,46 @@ func optInList(with string) ([]string, error) {
 	return items, nil
 }
 
-// syncArgs are the arguments of the sync that installs the panel and the
-// opt-in items.
-func syncArgs(items []string) []string {
-	args := []string{"tungsten", "sync", "@tungsten/panel"}
+// syncArgs are the arguments of the sync that installs the panel, the base
+// adapter for the app's shadcn base and the opt-in items from registry.
+func syncArgs(registry registrySource, slot string, items []string) []string {
+	args := []string{"tungsten", "sync", registry.item("panel"), registry.item(slot)}
 	for _, item := range items {
-		args = append(args, "@tungsten/"+item)
+		args = append(args, registry.item(item))
 	}
 
 	return args
+}
+
+// slotItem returns the registry item with the base adapter for a shadcn
+// style, such as base-nova or radix-maia: the only file that differs
+// between the bases (ADR-017).
+func slotItem(style string) (string, error) {
+	base, _, _ := strings.Cut(style, "-")
+	switch base {
+	case "base":
+		return "slot", nil
+	case "radix":
+		return "slot-radix", nil
+	}
+
+	return "", fmt.Errorf("components.json's style is %q; the admin UI is built for the base-* and radix-* styles", style)
+}
+
+// componentsStyle returns the style in components.json, such as base-nova.
+func componentsStyle(path string) (string, error) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return "", fmt.Errorf("reading components.json: %w", err)
+	}
+	var c struct {
+		Style string `json:"style"`
+	}
+	if err := json.Unmarshal(data, &c); err != nil {
+		return "", fmt.Errorf("components.json is not valid JSON: %w", err)
+	}
+
+	return c.Style, nil
 }
 
 func (*InstallCommand) Name() string { return "tungsten:install" }
@@ -107,7 +212,7 @@ func (c *InstallCommand) Flags(flags *flag.FlagSet) {
 	flags.BoolVar(&c.skipNPM, "skip-npm", false, "only check the app; run no npm or npx commands")
 	flags.StringVar(&c.base, "base", "base", "the component library shadcn init sets up when the app has none: base or radix")
 	flags.StringVar(&c.preset, "preset", "nova", "the shadcn preset shadcn init uses when the app has none")
-	flags.StringVar(&c.registry, "registry", defaultRegistry, "the @tungsten registry URL, with {style} and {name} placeholders")
+	flags.StringVar(&c.registry, "registry", defaultRegistry, registryFlag)
 	flags.StringVar(&c.core, "core", defaultCore, "the npm package spec of @tungsten-admin/core, such as a path to a packed .tgz")
 	flags.StringVar(&c.with, "with", "", "opt-in items to install too, separated by commas: "+strings.Join(OptInItems, ", "))
 }
@@ -117,6 +222,10 @@ func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
 		return console.Usagef("--base must be base or radix, not %q", c.base)
 	}
 	with, err := optInList(c.with)
+	if err != nil {
+		return err
+	}
+	registry, err := parseRegistry(c.registry)
 	if err != nil {
 		return err
 	}
@@ -160,17 +269,21 @@ func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
 	}
 
 	componentsJSON := filepath.Join(dir, "components.json")
+	// The style shadcn init sets up, until components.json exists.
+	style := c.base + "-" + c.preset
 	if _, err := os.Stat(componentsJSON); errors.Is(err, fs.ErrNotExist) {
 		if err := run("Setting up shadcn/ui", "npx", "-y", shadcnCLI, "init", "--base", c.base, "--preset", c.preset, "--yes"); err != nil {
 			return err
 		}
 	}
-
-	out.Step("Adding the @tungsten registry to components.json")
-	if c.dryRun {
-		out.Line("  @tungsten = " + c.registry)
-	} else if err := addRegistry(componentsJSON, "@tungsten", c.registry); err != nil {
-		return err
+	if _, err := os.Stat(componentsJSON); err == nil || !c.dryRun {
+		if style, err = componentsStyle(componentsJSON); err != nil {
+			return fmt.Errorf("tungsten:install: %w", err)
+		}
+	}
+	slot, err := slotItem(style)
+	if err != nil {
+		return fmt.Errorf("tungsten:install: %w", err)
 	}
 
 	if err := run("Installing @tungsten-admin/core", "npm", "install", "--save-exact", "--no-audit", "--no-fund", c.core); err != nil {
@@ -184,7 +297,7 @@ func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
 	// never overwrites files, and the installer makes sure of it.
 	owned := filepath.Join(dir, filepath.FromSlash(ownedFile))
 	mine, ownedErr := os.ReadFile(owned)
-	if err := run("Installing the admin UI", "npx", syncArgs(with)...); err != nil {
+	if err := run("Installing the admin UI from "+registry.String(), "npx", syncArgs(registry, slot, with)...); err != nil {
 		return err
 	}
 	if ownedErr == nil && !c.dryRun {
@@ -197,7 +310,7 @@ func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
 
 	if !c.dryRun {
 		out.Step("Writing " + lockPath)
-		if err := writeLock(dir, with); err != nil {
+		if err := writeLock(dir, registry.String(), with); err != nil {
 			return err
 		}
 	}
@@ -240,7 +353,7 @@ const HeadScript = `<script>
 </script>`
 
 // addRegistry sets the URL of a registry namespace in components.json,
-// keeping the file's other settings.
+// keeping the file's other settings. An empty url removes the namespace.
 func addRegistry(path, namespace, url string) error {
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -250,10 +363,14 @@ func addRegistry(path, namespace, url string) error {
 	if err != nil {
 		return fmt.Errorf("tungsten:install: %w", err)
 	}
-	if registries[namespace] == url {
+	if _, ok := registries[namespace]; url == "" && !ok || url != "" && registries[namespace] == url {
 		return nil
 	}
-	registries[namespace] = url
+	if url == "" {
+		delete(registries, namespace)
+	} else {
+		registries[namespace] = url
+	}
 	encoded, err := json.Marshal(registries, json.Deterministic(true))
 	if err != nil {
 		return err
@@ -328,12 +445,15 @@ type lock struct {
 	// Items are the opt-in items installed with --with, such as
 	// "rich-editor"; tungsten:upgrade installs them again.
 	Items []string `json:"items,omitzero"`
+	// Registry is where the @tungsten items were installed from, such as
+	// florinp/tungsten-registry#v1.0.0.
+	Registry string `json:"registry,omitzero"`
 	// Plugins holds what tungsten:plugin installed, by registry namespace.
 	Plugins map[string]pluginLock `json:"plugins,omitzero"`
 }
 
-func writeLock(dir string, items []string) error {
-	l := lock{Version: panel.Version, Protocol: wire.Protocol, Files: map[string]string{}, Items: items}
+func writeLock(dir, registry string, items []string) error {
+	l := lock{Version: panel.Version, Protocol: wire.Protocol, Registry: registry, Files: map[string]string{}, Items: items}
 	// Installing again keeps the plugins' records.
 	if old, err := readLock(dir); err == nil {
 		l.Plugins = old.Plugins

@@ -68,7 +68,7 @@ t.Badge("status").Color(func(p models.Post) theme.Color {
 })
 ```
 
-The registry's components map each name to Tailwind classes on the app's tokens, such as `bg-success text-success-foreground`. shadcn has `--primary` and `--destructive` but no success, warning or info tokens. The `@tungsten/theme` registry item adds `--success`, `--warning` and `--info`, with their foregrounds and `@theme inline` mappings, to `app.css`. Keep them there if you edit the file.
+The registry's components map each name to Tailwind classes on the app's tokens, such as `bg-success text-success-foreground`. shadcn has `--primary` and `--destructive` but no success, warning or info tokens. The registry's `theme` item adds `--success`, `--warning` and `--info`, with their foregrounds and `@theme inline` mappings, to `app.css`. Keep them there if you edit the file.
 
 ## Changing the components
 

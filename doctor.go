@@ -122,6 +122,7 @@ func Diagnose(ctx context.Context, dir string, panels []panel.Any) []doctorCheck
 			add("Installed UI protocol", statusOK, strconv.Itoa(l.Protocol))
 		}
 		add(lockFilesCheck(dir, l))
+		add(registryCheck(l))
 	}
 
 	var core struct {
@@ -135,7 +136,6 @@ func Diagnose(ctx context.Context, dir string, panels []panel.Any) []doctorCheck
 		add("@tungsten-admin/core", statusOK, core.Version)
 	}
 
-	add(registryCheck(dir))
 	add(tokensCheck(dir))
 
 	renderers, rendererErr := os.ReadFile(filepath.Join(dir, "resources", "js", "components", "tungsten", "renderers.tsx"))
@@ -318,30 +318,23 @@ func lockFilesCheck(dir string, l lock) (string, string, string) {
 	return "Installed files", statusOK, detail
 }
 
-func registryCheck(dir string) (string, string, string) {
+// registryCheck reports where the lock says the @tungsten items came from.
+func registryCheck(l lock) (string, string, string) {
 	const name = "@tungsten registry"
-	data, err := os.ReadFile(filepath.Join(dir, "components.json"))
-	if err != nil {
-		return name, statusFail, "no components.json; run laravel tungsten:install"
-	}
-	_, registries, err := parseComponents(data)
-	if err != nil {
-		return name, statusFail, err.Error()
-	}
-	url, _ := registries["@tungsten"].(string)
+	r := splitRegistry(l.Registry)
 	switch {
-	case url == "":
-		return name, statusFail, "components.json has no @tungsten registry; run laravel tungsten:install"
-	case !strings.Contains(url, "{style}"):
-		return name, statusWarn, url + " has no {style} placeholder, so every base gets the same files"
-	case strings.Contains(url, "/v") && !strings.Contains(url, "/v"+panel.Version+"/"):
-		return name, statusWarn, url + " is for another version; run laravel tungsten:upgrade"
+	case l.Registry == "":
+		return name, statusWarn, "installed from the hosted registry the framework no longer uses; run laravel tungsten:upgrade"
+	case r.dir != "":
+		return name, statusOK, "the local build in " + r.dir
+	case r.ref != "v"+panel.Version:
+		return name, statusWarn, l.Registry + " is not this version's tag, v" + panel.Version + "; run laravel tungsten:upgrade"
 	}
 
-	return name, statusOK, url
+	return name, statusOK, l.Registry
 }
 
-// semanticTokens are the CSS variables the @tungsten/theme item adds to
+// semanticTokens are the CSS variables the registry's theme item adds to
 // app.css beside shadcn's own (ADR-009).
 var semanticTokens = []string{"--success:", "--warning:", "--info:", "--destructive:", "--primary:"}
 
@@ -358,7 +351,7 @@ func tokensCheck(dir string) (string, string, string) {
 		}
 	}
 	if len(missing) > 0 {
-		return name, statusFail, "app.css has no " + strings.Join(missing, ", ") + "; run npx shadcn add @tungsten/theme"
+		return name, statusFail, "app.css has no " + strings.Join(missing, ", ") + "; run npx shadcn add " + registryRepo + "/theme#v" + panel.Version
 	}
 
 	return name, statusOK, "all present"

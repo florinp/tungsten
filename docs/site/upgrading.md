@@ -10,9 +10,9 @@ laravel tungsten:upgrade
 `tungsten:upgrade` moves the installed UI to the Go module's version. It:
 
 1. reads the lock file and stops with "up to date" when the lock is at this version;
-2. points `@tungsten` in `components.json` at the new version's registry;
+2. removes the `@tungsten` namespace from `components.json` if an older version added it (the registry is now read from GitHub, at the version's tag);
 3. runs `npm install --save-exact @tungsten-admin/core@<version>`;
-4. sets your modified files aside, deletes the pristine ones, and runs `npx tungsten sync @tungsten/panel`, which writes the new version of each file (and files new in this version) without prompting;
+4. sets your modified files aside, deletes the pristine ones, and runs `npx tungsten sync` with the panel, the base adapter and your opt-in items at the new version's tag, which writes the new version of each file (and files new in this version) without prompting;
 5. writes a diff for each modified file, puts your copy back, rewrites the lock file, and runs `tungsten:doctor`.
 
 | Flag | Effect |
@@ -20,7 +20,7 @@ laravel tungsten:upgrade
 | `--dry-run` | List each file with what would happen to it. Runs nothing and changes nothing. |
 | `--restore` | Recreate installed files you deleted. Without it, a deleted file stays deleted. |
 | `--force a.tsx,b.tsx` | Replace these modified files with the new version anyway. Your copy is saved as `<path>.yours` next to the diff. |
-| `--registry <url>` | The registry URL, with `{style}` and `{name}`. Defaults to the hosted registry of this version. |
+| `--registry <source>` | Where the new files come from: a GitHub repository and ref, or a local build of the registry. Defaults to `florinp/tungsten-registry#v<version>`. |
 | `--core <spec>` | The npm spec of `@tungsten-admin/core`, such as a path to a packed `.tgz`. |
 
 Then run `npm run types:check` and `npm run build`.

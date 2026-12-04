@@ -4,7 +4,7 @@ Tungsten is an admin panel framework for [Laravel for Go](https://go.laravel.com
 
 The name comes from the metal light-bulb filaments are made of.
 
-The version is `1.0.0-rc.1`. Nothing is published yet. The npm package, the component registry and the docs site only exist in this repository, so you build them locally to try it (see [Running the sample app](#running-the-sample-app)).
+The version is `1.0.0-rc.1`. Nothing is published yet. The npm package lives in [tungsten-core](https://github.com/florinp/tungsten-core) and the component registry in [tungsten-registry](https://github.com/florinp/tungsten-registry); until they're published you build them from checkouts next to this one (see [Running the sample app](#running-the-sample-app)).
 
 ## What it looks like
 
@@ -68,8 +68,8 @@ There are three parts:
 | Part | What it is | Who owns it |
 |---|---|---|
 | `github.com/florinp/tungsten` | The Go module. Panels, resources, forms, tables, actions, widgets, auth and the CLI commands. | The framework. Update with `go get`. |
-| `@tungsten-admin/core` (`packages/core`) | A headless npm package with the wire types, the renderer registry and the form, table and action hooks. No markup. | The framework. `tungsten:install` pins the exact version. |
-| The `@tungsten` shadcn registry (`registry`) | The React components for the shell, fields, columns, entries, modals and widgets. | You. They're copied into `resources/js/components/tungsten/`. |
+| `@tungsten-admin/core` ([tungsten-core](https://github.com/florinp/tungsten-core)) | A headless npm package with the wire types, the renderer registry and the form, table and action hooks. No markup. | The framework. `tungsten:install` pins the exact version. |
+| The `@tungsten` shadcn registry ([tungsten-registry](https://github.com/florinp/tungsten-registry)) | The React components for the shell, fields, columns, entries, modals and widgets. A GitHub registry: the shadcn CLI installs straight from the repository, at the tag of this version. | You. They're copied into `resources/js/components/tungsten/`. |
 
 `.tungsten-lock.json` records a hash of every installed file, so `laravel tungsten:upgrade` can tell which files you edited and which it can safely replace.
 
@@ -96,20 +96,19 @@ The [roadmap](docs/plans/90-roadmap.md) lists what each milestone shipped and, a
 
 ## Running the sample app
 
-`examples/blog` is a Laravel for Go app with two panels: an admin panel at `/admin` and a writers' panel at `/app`. It uses every field, column, entry and widget type, a custom data source, custom pages and an example plugin. Since the npm package and the registry aren't published, build both from this repository first.
+`examples/blog` is a Laravel for Go app with two panels: an admin panel at `/admin` and a writers' panel at `/app`. It uses every field, column, entry and widget type, a custom data source, custom pages and an example plugin. Since the npm package and the registry aren't published, build both from checkouts of [tungsten-core](https://github.com/florinp/tungsten-core) and [tungsten-registry](https://github.com/florinp/tungsten-registry) next to this repository.
 
 ```sh
-# From the repository root
-(cd packages/core && npm install && npm pack)        # tungsten-admin-core-1.0.0-rc.1.tgz
-node registry/build.mjs                               # writes registry/public
-python3 -m http.server 8765 -d registry/public &      # serves the registry
+# From the directory that holds tungsten, tungsten-core and tungsten-registry
+(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-1.0.0-rc.1.tgz
+node tungsten-registry/scripts/build-local.mjs        # writes tungsten-registry/dist
 
-cd examples/blog
+cd tungsten/examples/blog
 cp .env.example .env && laravel key:generate
 npm install
 laravel tungsten:install \
-  --registry 'http://localhost:8765/{style}/{name}.json' \
-  --core ../../packages/core/tungsten-admin-core-1.0.0-rc.1.tgz
+  --registry ../../../tungsten-registry/dist \
+  --core ../../../tungsten-core/tungsten-admin-core-1.0.0-rc.1.tgz
 npm run build
 laravel migrate:fresh --seed
 laravel serve
@@ -127,7 +126,7 @@ laravel migrate
 laravel dev
 ```
 
-Until the registry and npm package are published, pass `--registry` and `--core` to `tungsten:install` as in the sample app. [docs/site/installation.md](docs/site/installation.md) covers the rest, including the head script that stops dark panels from flashing white on reload.
+Until the registry is tagged on GitHub and the npm package is published, pass `--registry` and `--core` to `tungsten:install` as in the sample app. [docs/site/installation.md](docs/site/installation.md) covers the rest, including the head script that stops dark panels from flashing white on reload.
 
 Other commands generate code: `make:tungsten-panel`, `make:tungsten-resource`, `make:tungsten-page` and `make:tungsten-widget`. `laravel tungsten:doctor` checks an installed app for problems. See [docs/site/commands.md](docs/site/commands.md).
 
@@ -151,8 +150,6 @@ The design work lives in [`docs/plans`](docs/plans/README.md). It has the vision
 | `panel`, `resource`, `form`, `table`, `action`, `layout`, `entry`, `widget`, `schema` | The public Go API |
 | `data`, `cond`, `wire`, `tenancy`, `mfa`, `notify`, `plugin` | Data sources, conditions, the wire protocol and the optional subsystems |
 | `tungstentest` | Test helpers for apps |
-| `packages/core` | `@tungsten-admin/core` |
-| `registry` | The shadcn registry and its build script |
 | `examples/blog` | The sample app |
 | `examples/plugins/announcements` | An example plugin |
 | `scripts/fixture.sh` | Installs the UI into a fresh starter and type-checks it, as CI does |
@@ -166,11 +163,11 @@ gofmt -l .
 go vet ./... && go test ./...
 (cd examples/blog && go test ./...)
 (cd examples/plugins/announcements && go test ./...)
-(cd packages/core && npm ci && npx vitest run && npx tsc --noEmit)
-node registry/build.mjs
 (cd docs/site && npm ci && npm run build)
 ```
 
-Some root tests build registry snapshots of older commits with `git archive`, so they need full git history plus `node` and `npx` on the path.
+Two root tests read the other repositories from checkouts next to this one, and skip without them: the upgrade test reads `../tungsten-registry` (or `TUNGSTEN_REGISTRY_DIR`), and the tsgen test checks the wire types in `../tungsten-core` (or `TUNGSTEN_CORE_DIR`). The upgrade test also reads M7's registry from an older commit with `git archive`, so it needs full git history.
 
-`scripts/fixture.sh <base|radix> <dir>` installs the admin UI into a fresh starter for one shadcn base and builds it. CI runs it for both bases, the `maia` preset and the opt-in components.
+The wire types in `@tungsten-admin/core` are generated from `wire` and `cond`. After changing either, run `TUNGSTEN_DIR=../tungsten scripts/sync-go.sh` in tungsten-core.
+
+`scripts/fixture.sh <base|radix> <dir>` installs the admin UI into a fresh starter for one shadcn base and builds it, from local builds of `../tungsten-registry` and `../tungsten-core`. CI runs it for both bases, the `maia` preset and the opt-in components.
