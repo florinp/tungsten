@@ -2,6 +2,7 @@ package tungsten_test
 
 import (
 	"encoding/json/v2"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -269,12 +270,15 @@ func TestBulkActionsNeedTheirAbility(t *testing.T) {
 	readOnly := client.Create(testapp.Users, testapp.Admin, func(u *testapp.User) { u.Email = testapp.ReadOnlyEmail })
 
 	list := tungstentest.Panel(t, client, "admin").ActingAs(&readOnly).List("posts")
+	// Delete gives its reason, so the read-only admin sees it disabled.
 	var actions []string
 	for _, node := range list.TableNode().Slots["bulkActions"] {
-		actions = append(actions, node.ID)
+		p := node.Props.(map[string]any)
+		actions = append(actions, fmt.Sprintf("%s %v %v", node.ID, p["disabled"], p["tooltip"]))
 	}
-	if !slices.Equal(actions, []string{"table.main.bulk.feature"}) {
-		t.Errorf("the read-only admin sees the bulk actions %v", actions)
+	want := []string{"table.main.bulk.delete true You may not delete posts in bulk.", "table.main.bulk.feature <nil> <nil>"}
+	if !slices.Equal(actions, want) {
+		t.Errorf("the read-only admin sees the bulk actions %q, want %q", actions, want)
 	}
 	list.SelectAllMatching().CallBulkAction("delete").AssertStatus(http.StatusForbidden)
 	client.AssertModelExists(&post)

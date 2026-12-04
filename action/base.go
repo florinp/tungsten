@@ -1,6 +1,11 @@
 package action
 
 import (
+	"errors"
+	"net/http"
+
+	"go.laravel.com/auth"
+
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
@@ -324,4 +329,26 @@ func (s *settings) colorName() theme.Color {
 	}
 
 	return theme.Primary
+}
+
+// reason returns the reason a denial gives the user, such as "Unfeature
+// the post before deleting it.", or "" for any other error. An action
+// denied with a reason is shown disabled, with the reason, so the user
+// knows why; any other refusal hides it.
+func reason(err error) string {
+	var d *auth.Denial
+	if errors.As(err, &d) && d.StatusCode() == http.StatusForbidden {
+		return d.Message
+	}
+
+	return ""
+}
+
+// disable marks an action's node as shown but not runnable, and says why.
+func disable(node wire.Node, why string) wire.Node {
+	props := node.Props.(wire.ActionProps)
+	props.Disabled, props.Tooltip = true, why
+	node.Props = props
+
+	return node
 }

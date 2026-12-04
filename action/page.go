@@ -70,7 +70,10 @@ func (a *Action) Handle(fn func(c Context) error) *Action {
 // action is hidden from the user or the user may not run it. env may be
 // nil outside resources, where built-ins are not available.
 func (a *Action) Node(c Context, id string, env PageEnv) (wire.Node, bool) {
-	if a.allowed(c, env) != nil {
+	if err := a.allowed(c, env); err != nil {
+		if why := reason(err); why != "" {
+			return disable(a.node(id, "run", false), why), true
+		}
 		return wire.Node{}, false
 	}
 	if a.links(env) {

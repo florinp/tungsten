@@ -313,7 +313,9 @@ func TestTheShellListsTheResourcesInTheNavigation(t *testing.T) {
 	}
 }
 
-func TestRecordAuthorizationHidesAndRefusesActions(t *testing.T) {
+// A denial that gives a reason shows the action disabled, with the reason,
+// and the server still refuses it.
+func TestRecordAuthorizationDisablesAndRefusesActions(t *testing.T) {
 	client := newClient(t)
 	locked := client.Create(testapp.Posts, func(p *testapp.Post) { p.Status = "locked" })
 	admin := adminPanel(t, client)
@@ -321,12 +323,12 @@ func TestRecordAuthorizationHidesAndRefusesActions(t *testing.T) {
 	list := admin.List("posts")
 	// Custom actions authorize themselves; the built-ins ask the resource.
 	actions := list.Table().Rows[0].Actions
-	if _, ok := actions["edit"]; ok {
-		t.Errorf("a locked post's row has actions %v", actions)
+	for _, name := range []string{"edit", "delete"} {
+		if a, ok := actions[name]; !ok || !a.Disabled || a.Tooltip != "This post is locked." || a.URL != "" {
+			t.Errorf("a locked post's %s is %+v, want it disabled with the reason", name, a)
+		}
 	}
-	if _, ok := actions["delete"]; ok {
-		t.Errorf("a locked post's row has actions %v", actions)
-	}
+	list.AssertActionHidden("delete", locked).AssertActionDisabled("delete", "This post is locked.", locked)
 	list.CallRecordAction("delete", locked).AssertStatus(http.StatusForbidden)
 	admin.Client().Get(fmt.Sprintf("/admin/posts/%d/edit", locked.ID)).AssertForbidden()
 	admin.Client().PutJSON(fmt.Sprintf("/admin/posts/%d", locked.ID), map[string]any{"title": "x"}).AssertForbidden()

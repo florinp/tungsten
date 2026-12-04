@@ -80,7 +80,10 @@ func (a *BulkAction[T]) ChunkSize() int { return a.chunk }
 // Node renders the action's button with ID id, and reports false when the
 // user may not run it.
 func (a *BulkAction[T]) Node(c Context, id string, env Env[T]) (wire.Node, bool) {
-	if a.allowed(c, env) != nil {
+	if err := a.allowed(c, env); err != nil {
+		if why := reason(err); why != "" {
+			return disable(a.node(id, "run", false), why), true
+		}
 		return wire.Node{}, false
 	}
 	node := a.node(id, "run", a.hasForm())

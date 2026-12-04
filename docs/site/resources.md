@@ -72,7 +72,7 @@ func (PostResource) Can(_ resource.Context, a resource.Ability, p *models.Post) 
 
 The abilities are `ViewAny`, `View`, `Create`, `Update`, `Delete`, `DeleteAny` and `Reorder` (dragging the rows of a [reorderable table](./tables.md#reordering)), plus `Attach`, `Detach`, `Associate` and `Dissociate` for [relation managers](#relation-managers). The record is `nil` for `ViewAny` and `Create`. `resource.Context` embeds the request's context, so `auth.User[models.User](c)` returns the user, and it carries the `Operation`, `Panel` and `Page`.
 
-`Can` is the one place a resource authorizes. Pages, actions, bulk actions and the navigation all ask it, and hidden actions are refused even when a request names them directly.
+`Can` is the one place a resource authorizes. Pages, actions, bulk actions and the navigation all ask it, and hidden actions are refused even when a request names them directly. An action denied with a message, such as the delete above, is shown disabled with the message as its tooltip, so the user knows why; one denied with `auth.Deny("")` is hidden. Either way the server refuses to run it.
 
 **Authorization is allow-by-default.** A resource without `Can` lets every user the panel admits do everything. In debug mode the app logs a warning at startup that lists such resources. Call `StrictAuthorization()` on the panel to make a missing `Can` a startup error instead.
 

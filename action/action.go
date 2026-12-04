@@ -425,10 +425,13 @@ func (a *RecordAction[T]) Node(id string, env Env[T]) wire.Node {
 // not run it.
 func (a *RecordAction[T]) PageNode(c Context, id string, env Env[T], rec T) (wire.Node, bool) {
 	row, ok := a.Row(c, env, rec)
-	if !ok || row.Disabled {
+	if !ok || row.Disabled && row.Tooltip == "" {
 		return wire.Node{}, false
 	}
 	node := a.Node(id, env)
+	if row.Tooltip != "" {
+		return disable(node, row.Tooltip), true
+	}
 	props := node.Props.(wire.ActionProps)
 	props.URL = row.URL
 	node.Props = props
@@ -444,6 +447,9 @@ func (a *RecordAction[T]) Row(ctx context.Context, env Env[T], rec T) (wire.RowA
 		c = NewContext(ctx, nil)
 	}
 	if err := a.allowed(c, env, &rec); err != nil {
+		if why := reason(err); why != "" {
+			return wire.RowAction{Disabled: true, Tooltip: why}, true
+		}
 		return wire.RowAction{}, false
 	}
 

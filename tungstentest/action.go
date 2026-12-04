@@ -118,6 +118,56 @@ func (f *FormTester) AssertActionVisible(name string) *FormTester {
 	return f
 }
 
+// AssertActionDisabled fails the test unless the action named name is
+// shown disabled, saying reason: on rec's row when rec is given, else in
+// the page. An action the user is denied with a reason is shown so.
+func (l *ListTester) AssertActionDisabled(name, reason string, rec ...any) *ListTester {
+	l.p.t.Helper()
+
+	assertDisabled(l, name, reason, rec)
+
+	return l
+}
+
+// AssertActionDisabled fails the test unless the action named name is
+// shown disabled in the page, saying reason.
+func (f *FormTester) AssertActionDisabled(name, reason string) *FormTester {
+	f.p.t.Helper()
+
+	assertDisabled(f, name, reason, nil)
+
+	return f
+}
+
+func assertDisabled(page actionPage, name, reason string, rec []any) {
+	t := page.tester().t
+	t.Helper()
+
+	var got []string
+	if len(rec) > 0 {
+		key := keyOf(t, rec[0])
+		for _, row := range page.rows() {
+			if a, ok := row.Actions[name]; ok && row.Key == key {
+				if a.Disabled && a.Tooltip == reason {
+					return
+				}
+				got = append(got, fmt.Sprintf("%+v", a))
+			}
+		}
+	} else {
+		p := page.wirePage()
+		walkActions(append(slices.Clip(p.Actions), p.Body...), func(n wire.Node, slot string) {
+			if slot != "recordActions" && (n.ID == name || actionName(n) == name) {
+				got = append(got, propString(n, "tooltip"))
+			}
+		})
+		if slices.Contains(got, reason) && reason != "" {
+			return
+		}
+	}
+	t.Errorf("tungstentest: the action %q is %v, want it disabled saying %q", name, got, reason)
+}
+
 func assertHidden(page actionPage, name string, rec []any) {
 	t := page.tester().t
 	t.Helper()
@@ -178,7 +228,8 @@ func findOn(page actionPage, name string, rec []any) (wire.Node, string, bool) {
 		if slot == "recordActions" || slot == "bulkActions" && page.selection() == nil {
 			return
 		}
-		if n.ID == name || actionName(n) == name && !strings.Contains(name, ".") {
+		// A disabled action is shown but can't be used, as on a row.
+		if (n.ID == name || actionName(n) == name && !strings.Contains(name, ".")) && propString(n, "tooltip") == "" {
 			found = append(found, n)
 		}
 	})

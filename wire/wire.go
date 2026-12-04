@@ -1163,6 +1163,10 @@ type ActionProps struct {
 	// query, sort included, as an "all matching" selection, as the export
 	// action does.
 	TableQuery bool `json:"tableQuery,omitzero"`
+	// Disabled shows the action without letting it run, and Tooltip says
+	// why: the user may not run it, and the denial gave a reason.
+	Disabled bool   `json:"disabled,omitzero"`
+	Tooltip  string `json:"tooltip,omitzero"`
 }
 
 // ActionModal describes an action's modal.
@@ -1265,6 +1269,9 @@ type Cell struct {
 // RowAction is a record action's state for one row.
 type RowAction struct {
 	Disabled bool `json:"disabled"`
+	// Tooltip says why a disabled action may not run, when its denial gave
+	// a reason.
+	Tooltip string `json:"tooltip,omitzero"`
 	// URL is set for URL actions, such as the edit link.
 	URL string `json:"url,omitzero"`
 }

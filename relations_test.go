@@ -180,8 +180,14 @@ func TestARelationManagerListsAndCreatesHasManyRecords(t *testing.T) {
 	comments.Reload().CallRecordAction("dissociate", mine)
 	client.AssertDatabaseHas("comments", db.Values{"id": mine.ID, "article_id": nil})
 
-	// The definition refuses delete.
+	// The definition refuses delete without a reason, so the action is
+	// hidden, not disabled.
 	comments.Reload().AssertActionHidden("delete", loose)
+	for _, row := range comments.Table().Rows {
+		if a, ok := row.Actions["delete"]; ok {
+			t.Errorf("row %s has delete %+v, want it hidden", row.Key, a)
+		}
+	}
 }
 
 func TestARelationManagerAttachesAndDetachesManyToManyRecords(t *testing.T) {
