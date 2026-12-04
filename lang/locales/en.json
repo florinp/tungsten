@@ -416,6 +416,7 @@
   "shell.locale": "Language",
   "shell.sidebar.toggle": "Toggle sidebar",
   "shell.breadcrumbs": "Breadcrumbs",
+  "shell.skip": "Skip to content",
   "tenancy.register.title": "Create a team",
   "tenancy.register.subheading": "You will be its first member.",
   "tenancy.register.submit": "Create team",

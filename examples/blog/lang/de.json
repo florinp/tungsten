@@ -385,5 +385,6 @@
   "search.loading": "Suche läuft …",
   "search.failed": "Die Suche ist fehlgeschlagen. Versuchen Sie es erneut.",
   "search.hint": "Tippen Sie, um zu suchen",
-  "search.errors.too-long": "Die Suche darf höchstens :max Zeichen haben."
+  "search.errors.too-long": "Die Suche darf höchstens :max Zeichen haben.",
+  "shell.skip": "Zum Inhalt springen"
 }
