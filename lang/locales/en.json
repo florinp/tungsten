@@ -98,6 +98,7 @@
   "forms.cancel": "Cancel",
   "forms.invalid": "The form could not be saved.",
   "forms.invalid.fields": "{1} Check the field marked in red.|[2,*] Check the :count fields marked in red.",
+  "forms.characters": ":count of :max characters",
   "forms.unsaved.title": "Leave without saving?",
   "forms.unsaved.description": "Your changes to this form will be lost.",
   "forms.unsaved.stay": "Stay",
