@@ -288,4 +288,5 @@ func TestLikeWildcardsInSearchesMatchThemselves(t *testing.T) {
 		AssertCanSeeRecords(pct).AssertCount(1)
 
 	admin.GlobalSearch("%").AssertSees("50%-OFF").AssertDoesNotSee("A_1", "500-OFF")
-	admin.GlobalSearch("_").AssertSees("A_1").AssertDoesNotSee("50%-OFF", "500-OFF")}
+	admin.GlobalSearch("_").AssertSees("A_1").AssertDoesNotSee("50%-OFF", "500-OFF")
+}
