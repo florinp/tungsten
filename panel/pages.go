@@ -404,32 +404,14 @@ func (p *Panel[U]) savePage(r *web.Request, c *CustomPage) *web.Response {
 	if err := c.allowed(r); err != nil {
 		return web.Fail(&web.Error{Status: http.StatusForbidden, Message: lang.T(r, "auth.denied"), Err: err})
 	}
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
 	sc := schema.Context{Context: r, Operation: schema.Edit, State: state}
-	form := c.form(schema.New("form"))
-	entries := form.Entries(sc)
-	fields := make([]validate.Field, 0, len(entries))
-	for _, e := range entries {
-		if !e.Active() {
-			continue
-		}
-		fields = append(fields, validate.Field{Path: e.Path, Label: e.Info.Label, Required: e.Required, Rules: e.Info.Rules, Messages: e.Info.Messages, Scope: e.Scope})
-	}
-	errs, err := validate.Validate(sc, fields, state)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if len(errs) > 0 {
-		return web.Fail(&web.InputError{Fields: errs})
-	}
-	saved := schema.Dehydrate(entries, state)
-	for _, f := range form.Fields() {
-		if info := f.FieldInfo(sc); info.Virtual {
-			delete(saved, info.Name)
-		}
+	saved, res := validate.Submit(sc, c.form(schema.New("form")).Entries(sc), "", nil)
+	if res != nil {
+		return res
 	}
 	if err := c.save(r, saved); err != nil {
 		return web.Fail(err)

@@ -61,7 +61,7 @@ func (p *Panel[U]) registerPage(r *web.Request) *web.Response {
 // valid or not, so the form can't be used to test many addresses for an
 // account.
 func (p *Panel[U]) register(r *web.Request) *web.Response {
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -78,7 +78,7 @@ func (p *Panel[U]) register(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	email := text(state, "email")
+	email := state.String("email")
 	emailColumn, _ := fields.Field("email")
 	taken, err := model.Query[U]().Where(emailColumn.Column, "=", email).Exists(r)
 	if err != nil {
@@ -87,7 +87,7 @@ func (p *Panel[U]) register(r *web.Request) *web.Response {
 	if taken {
 		return web.Invalid("email", lang.T(r, "auth.profile.email-taken"))
 	}
-	u, err := p.newUser(r, text(state, "name"), email, text(state, "password"), false)
+	u, err := p.newUser(r, state.String("name"), email, state.String("password"), false)
 	if err != nil {
 		return web.Fail(err)
 	}

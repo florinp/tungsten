@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/web"
 
+	"github.com/florinp/tungsten/internal/validate"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
@@ -60,7 +61,7 @@ func (r *Resource[T]) ValidateStep(req *web.Request, st wire.StepRequest) *web.R
 	if !found {
 		return web.Fail(errUnknownAction)
 	}
-	if res := r.validate(sc, entries, recordOf[T](sc)); res != nil {
+	if _, res := validate.Submit(sc, entries, "", r.uniqueRules(sc, recordOf[T](sc))); res != nil {
 		return res
 	}
 

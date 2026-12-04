@@ -123,30 +123,18 @@ func (p *Panel[U]) simplePage(r *web.Request, kind string, title, subheading lan
 }
 
 // check validates state against the form s, with the request's locale.
-func check(r *web.Request, s *schema.Schema, state map[string]any) *web.Response {
-	sc := schema.Context{Context: r, Operation: schema.Create, State: state}
-	var fields []validate.Field
-	for _, e := range s.Entries(sc) {
-		if !e.Active() {
-			continue
-		}
-		fields = append(fields, validate.Field{Path: e.Path, Label: e.Info.Label, Required: e.Required, Rules: e.Info.Rules, Messages: e.Info.Messages, Scope: e.Scope})
-	}
-	errs, err := validate.Validate(r, fields, state)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if len(errs) > 0 {
-		return web.InvalidErrors(errs)
-	}
+func check(r *web.Request, s *schema.Schema, state schema.State) *web.Response {
+	_, res := validated(r, s, state)
 
-	return nil
+	return res
 }
 
-func text(state map[string]any, name string) string {
-	s, _ := state[name].(string)
+// validated validates state against form and returns the values of its
+// visible, enabled fields, or the response with the errors.
+func validated(r *web.Request, form *schema.Schema, state schema.State) (schema.State, *web.Response) {
+	sc := schema.Context{Context: r, Operation: schema.Create, State: state}
 
-	return s
+	return validate.Submit(sc, form.Entries(sc), "", nil)
 }
 
 func (p *Panel[U]) loginForm() *schema.Schema {
@@ -183,14 +171,14 @@ func (p *Panel[U]) loginPage(r *web.Request) *web.Response {
 // requests can't all slip under the limit; a successful sign-in clears the
 // count. Past the limit the form says how long to wait.
 func (p *Panel[U]) login(r *web.Request) *web.Response {
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
 	if res := check(r, p.loginForm(), state); res != nil {
 		return res
 	}
-	login := text(state, p.identifier)
+	login := state.String(p.identifier)
 	remember, _ := state["remember"].(bool)
 
 	key := "tungsten.login:" + p.id + ":" + strings.ToLower(login) + "|" + r.IP()
@@ -203,7 +191,7 @@ func (p *Panel[U]) login(r *web.Request) *web.Response {
 	}
 	// The user is signed in only once the password, and the code when
 	// they have MFA, are right (ADR-010 Part 3).
-	u, err := auth.Validate[U](r, login, text(state, "password"))
+	u, err := auth.Validate[U](r, login, state.String("password"))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -261,14 +249,14 @@ func (p *Panel[U]) passwordRequestPage(r *web.Request) *web.Response {
 // whether or not the address has an account, so the form can't be used to
 // find out who has one.
 func (p *Panel[U]) sendResetLink(r *web.Request) *web.Response {
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
 	if res := check(r, emailForm(), state); res != nil {
 		return res
 	}
-	email := text(state, "email")
+	email := state.String("email")
 	if _, err := rate.Attempt(r, "tungsten.password:"+p.id+":"+r.IP(), rate.PerMinute(p.throttle)); err != nil {
 		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
 			return web.Fail(tooMany.On("email", lang.T(r, "auth.password-request.throttled")))
@@ -362,14 +350,14 @@ func (p *Panel[U]) passwordResetPage(r *web.Request) *web.Response {
 // user in: they sign in with the new password, which also passes the
 // panel's Access gate.
 func (p *Panel[U]) resetPassword(r *web.Request) *web.Response {
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
 	if res := check(r, resetForm(), state); res != nil {
 		return res
 	}
-	if _, err := auth.ResetPassword[U](r, text(state, "email"), text(state, "token"), text(state, "password")); err != nil {
+	if _, err := auth.ResetPassword[U](r, state.String("email"), state.String("token"), state.String("password")); err != nil {
 		if _, ok := errors.AsType[*web.InputError](err); ok {
 			return web.Invalid("email", lang.T(r, "auth.password-reset.invalid"))
 		}
@@ -430,7 +418,7 @@ func (p *Panel[U]) profilePage(r *web.Request) *web.Response {
 // an unlocked screen can't take the account over.
 func (p *Panel[U]) updateProfile(r *web.Request) *web.Response {
 	u := auth.User[U](r)
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -444,7 +432,7 @@ func (p *Panel[U]) updateProfile(r *web.Request) *web.Response {
 	nameColumn, _ := fields.Field("name")
 	emailColumn, _ := fields.Field("email")
 	key := fields.Key()
-	email := text(state, "email")
+	email := state.String("email")
 	id := reflect.ValueOf(u).Elem().FieldByIndex(key.Index).Interface()
 	taken, err := model.Query[U]().Where(emailColumn.Column, "=", email).Where(key.Column, "!=", id).Exists(r)
 	if err != nil {
@@ -453,13 +441,13 @@ func (p *Panel[U]) updateProfile(r *web.Request) *web.Response {
 	if taken {
 		return web.Invalid("email", lang.T(r, "auth.profile.email-taken"))
 	}
-	password := text(state, "password")
+	password := state.String("password")
 	emailChanged := email != fmt.Sprint(reflect.ValueOf(u).Elem().FieldByIndex(emailColumn.Index).Interface())
-	if (password != "" || emailChanged) && !auth.CheckPassword(r, text(state, "current_password")) {
+	if (password != "" || emailChanged) && !auth.CheckPassword(r, state.String("current_password")) {
 		return web.Invalid("current_password", lang.T(r, "auth.profile.current-password-wrong"))
 	}
 
-	values := db.Values{nameColumn.Column: text(state, "name"), emailColumn.Column: email}
+	values := db.Values{nameColumn.Column: state.String("name"), emailColumn.Column: email}
 	// A new address is unverified until the user opens the link sent to it.
 	changed := p.verification && emailChanged
 	if changed {

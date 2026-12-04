@@ -297,7 +297,7 @@ func (p *Panel[U]) challengePage(r *web.Request) *web.Response {
 // A right code signs in a pending sign-in, gives the session a new ID and
 // remembers that the user gave a code.
 func (p *Panel[U]) challenge(r *web.Request) *web.Response {
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -312,7 +312,7 @@ func (p *Panel[U]) challenge(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	method := text(state, "method")
+	method := state.String("method")
 	if !slices.Contains(p.methods(st), method) {
 		return web.Invalid("code", lang.T(r, "auth.mfa.invalid"))
 	}
@@ -322,7 +322,7 @@ func (p *Panel[U]) challenge(r *web.Request) *web.Response {
 	if res := p.limitCodes(r, key, "code"); res != nil {
 		return res
 	}
-	ok, err := p.verifyCode(r, key, st, method, text(state, "code"))
+	ok, err := p.verifyCode(r, key, st, method, state.String("code"))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -584,7 +584,7 @@ func (p *Panel[U]) appSetupPage(r *web.Request) *web.Response {
 // confirmApp handles POST /{panel}/mfa/app: a right code from the app
 // turns it on, and the new recovery codes show once.
 func (p *Panel[U]) confirmApp(r *web.Request) *web.Response {
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -602,7 +602,7 @@ func (p *Panel[U]) confirmApp(r *web.Request) *web.Response {
 	if res := p.limitCodes(r, key, "code"); res != nil {
 		return res
 	}
-	step, ok := mfa.Verify(secret, text(state, "code"), date.Now(r), p.mfa.App.Window, 0)
+	step, ok := mfa.Verify(secret, state.String("code"), date.Now(r), p.mfa.App.Window, 0)
 	if !ok {
 		return p.failed(r, "code", "auth.mfa.invalid")
 	}
@@ -686,7 +686,7 @@ func (p *Panel[U]) sendSetupEmail(r *web.Request) *web.Response {
 // confirmEmail handles POST /{panel}/mfa/email: the right code turns
 // email codes on.
 func (p *Panel[U]) confirmEmail(r *web.Request) *web.Response {
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -697,7 +697,7 @@ func (p *Panel[U]) confirmEmail(r *web.Request) *web.Response {
 	if res := p.limitCodes(r, key, "code"); res != nil {
 		return res
 	}
-	ok, err := mfa.UseEmailCode(r, key, mfa.Hash(p.mfaKey(), text(state, "code")))
+	ok, err := mfa.UseEmailCode(r, key, mfa.Hash(p.mfaKey(), state.String("code")))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -731,8 +731,8 @@ func confirmForm(app bool) *schema.Schema {
 
 // confirmed checks the password or code of a confirm form. It answers nil
 // when either is right, and an error response otherwise.
-func (p *Panel[U]) confirmed(r *web.Request, key string, st mfa.State, state map[string]any) *web.Response {
-	password, code := text(state, "password"), text(state, "code")
+func (p *Panel[U]) confirmed(r *web.Request, key string, st mfa.State, state schema.State) *web.Response {
+	password, code := state.String("password"), state.String("code")
 	if password == "" && (code == "" || !st.App) {
 		return web.Invalid("password", lang.T(r, "auth.mfa.confirm.missing"))
 	}
@@ -790,7 +790,7 @@ func (p *Panel[U]) disablePage(r *web.Request) *web.Response {
 
 // disable handles POST /{panel}/mfa/disable/{method}.
 func (p *Panel[U]) disable(r *web.Request) *web.Response {
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -837,7 +837,7 @@ func (p *Panel[U]) regeneratePage(r *web.Request) *web.Response {
 
 // regenerate handles POST /{panel}/mfa/recovery-codes.
 func (p *Panel[U]) regenerate(r *web.Request) *web.Response {
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}

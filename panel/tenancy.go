@@ -151,7 +151,7 @@ func (p *Panel[U]) registerTenantPage(r *web.Request) *web.Response {
 
 // registerTenant creates a tenant from the form and goes to it.
 func (p *Panel[U]) registerTenant(r *web.Request) *web.Response {
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -191,7 +191,7 @@ func (p *Panel[U]) updateTenantProfile(r *web.Request) *web.Response {
 	if res != nil {
 		return res
 	}
-	state, err := r.Bind[map[string]any]()
+	state, err := r.Bind[schema.State]()
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -224,23 +224,6 @@ func (p *Panel[U]) profileTenant(r *web.Request) (tenancy.Tenant, *web.Response)
 	}
 
 	return t, nil
-}
-
-// validated validates state against form and returns the values of its
-// visible, enabled fields, or the response with the errors.
-func validated(r *web.Request, form *schema.Schema, state map[string]any) (schema.State, *web.Response) {
-	if res := check(r, form, state); res != nil {
-		return nil, res
-	}
-	sc := schema.Context{Context: r, Operation: schema.Create, State: state}
-	saved := schema.Dehydrate(form.Entries(sc), state)
-	for _, f := range form.Fields() {
-		if info := f.FieldInfo(sc); info.Virtual {
-			delete(saved, info.Name)
-		}
-	}
-
-	return saved, nil
 }
 
 // shareTenant adds the current tenant, the switcher and the tenant menu to

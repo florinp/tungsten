@@ -68,57 +68,24 @@ func (s submission) related(name string) (schema.Related, bool) {
 // rec is the record being edited, or nil on create.
 func (r *Resource[T]) submit(sc schema.Context, rec *T) (submission, *web.Response) {
 	form := r.form()
-	entries := form.Entries(sc)
-	if res := r.validate(sc, entries, rec); res != nil {
+	saved, res := validate.Submit(sc, form.Entries(sc), "", r.uniqueRules(sc, rec))
+	if res != nil {
 		return submission{}, res
 	}
 
-	return newSubmission(form, schema.Dehydrate(entries, sc.State)), nil
+	return newSubmission(form, saved), nil
 }
 
-// validate returns a failed response listing every invalid active field in
-// entries, or nil.
-func (r *Resource[T]) validate(sc schema.Context, entries []schema.Entry, rec *T) *web.Response {
-	return r.validateIn(sc, entries, rec, "")
-}
-
-// validateIn is validate with the errors in the error bag named bag, or
-// the request's own when bag is "".
-func (r *Resource[T]) validateIn(sc schema.Context, entries []schema.Entry, rec *T, bag string) *web.Response {
-	errs, err := r.validationErrors(sc, entries, rec)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if len(errs) > 0 {
-		return web.Fail(&web.InputError{Fields: errs, Bag: bag})
-	}
-
-	return nil
-}
-
-// validationErrors validates the active entries' state with their rules,
-// and a uniqueness check for unique fields, ignoring rec.
-func (r *Resource[T]) validationErrors(sc schema.Context, entries []schema.Entry, rec *T) (validation.Errors, error) {
-	fields := make([]validate.Field, 0, len(entries))
-	for _, e := range entries {
-		if !e.Active() {
-			continue
+// uniqueRules adds a uniqueness check, ignoring rec, to each unique field
+// when a form is validated.
+func (r *Resource[T]) uniqueRules(ctx context.Context, rec *T) func(schema.Entry) []validation.Rule {
+	return func(e schema.Entry) []validation.Rule {
+		if !e.Info.Unique {
+			return nil
 		}
-		rules := e.Info.Rules
-		if e.Info.Unique {
-			rules = append(slices.Clip(rules), r.unique(sc, e.Info.Name, rec))
-		}
-		fields = append(fields, validate.Field{
-			Path:     e.Path,
-			Label:    e.Info.Label,
-			Required: e.Required,
-			Rules:    rules,
-			Messages: e.Info.Messages,
-			Scope:    e.Scope,
-		})
-	}
 
-	return validate.Validate(sc, fields, sc.State)
+		return []validation.Rule{r.unique(ctx, e.Info.Name, rec)}
+	}
 }
 
 // unique is the rule that no other record has the value in the column of

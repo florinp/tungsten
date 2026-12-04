@@ -12,6 +12,7 @@ import (
 
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/cond"
+	"github.com/florinp/tungsten/internal/validate"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
@@ -474,10 +475,11 @@ func (r *Resource[T]) RunAction(req *web.Request, run wire.ActionRun) *web.Respo
 		if _, onRecord := top.act.(*action.RecordAction[T]); onRecord {
 			rec = s.rec
 		}
-		if res := r.validateIn(sc, entries, rec, "action:"+top.id); res != nil {
+		saved, res := validate.Submit(sc, entries, "action:"+top.id, r.uniqueRules(sc, rec))
+		if res != nil {
 			return res
 		}
-		top.c.Data = schema.Dehydrate(entries, sc.State)
+		top.c.Data = saved
 	}
 
 	if job, ok := action.QueuedJob(top.act); ok {

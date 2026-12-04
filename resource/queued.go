@@ -22,6 +22,7 @@ import (
 	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/internal/csvfile"
 	"github.com/florinp/tungsten/internal/runs"
+	"github.com/florinp/tungsten/internal/validate"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
@@ -427,7 +428,7 @@ func (r *Resource[T]) importRow(ctx context.Context, q *queued[T], row []string)
 	}
 	sc.State = state
 	entries := f.Entries(sc)
-	errs, err := r.validationErrors(sc, entries, nil)
+	errs, err := validate.Entries(sc, entries, r.uniqueRules(sc, nil))
 	if err != nil {
 		return nil, err
 	}
