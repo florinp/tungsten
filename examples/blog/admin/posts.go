@@ -386,6 +386,7 @@ func (CommentsRelation) Table(t *table.Table[models.Comment]) *table.Table[model
 			t.Text("body").Limit(80).Searchable(),
 			t.Boolean("approved").Alignment(table.AlignCenter),
 		).
+		EmptyState("No comments yet", "Comments readers leave on the post show up here.", icon.MessageSquare).
 		DefaultSort("position")
 }
 
