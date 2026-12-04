@@ -91,13 +91,6 @@ func (PostResource) Form(s *schema.Schema) *schema.Schema {
 			form.FileUpload("cover").Image().Directory("covers").MaxSize(2048).
 				Openable().ColumnSpanFull(),
 		),
-		form.Repeater("comments").RelationshipOf[models.Comment]("comments").OrderColumn("position").
-			ItemLabel("author").Collapsible().Grid(2).
-			Schema(
-				form.TextInput("author").Required().MaxLength(100),
-				form.Toggle("approved"),
-				form.Textarea("body").Required().ColumnSpanFull(),
-			),
 	)
 }
 

@@ -24,7 +24,7 @@ func TestThePostViewPageShowsItsInfolist(t *testing.T) {
 	if err := model.Attach(client.Context(), &post, "tags", tag.ID); err != nil {
 		t.Fatal(err)
 	}
-	client.Create(factories.Comment, func(c *models.Comment) { c.PostID = &post.ID; c.Author = "Bob"; c.Approved = true })
+	bob := client.Create(factories.Comment, func(c *models.Comment) { c.PostID = &post.ID; c.Author = "Bob"; c.Approved = true })
 
 	view := admin(t, client).View("posts", post).
 		AssertEntry("title", "Hello").
@@ -36,13 +36,13 @@ func TestThePostViewPageShowsItsInfolist(t *testing.T) {
 		AssertEntry("published_at", "1 day ago").
 		AssertEntry("featured", "No").
 		AssertEntry("comments_count", "1").
-		AssertEntry("comments.0.author", "Bob").
-		AssertEntry("comments.0.approved", "Yes").
+		// The comments are listed once, in their table, not in the infolist too.
+		AssertEntryHidden("comments").
 		AssertRecordStateHidden().
 		AssertActionVisible("edit")
 
 	// The relation managers are read-only here.
-	view.Relation("comments").AssertActionHidden("create").AssertCanSeeRecords()
+	view.Relation("comments").AssertActionHidden("create").AssertCanSeeRecords(bob)
 	view.Relation("tags").AssertActionHidden("attach")
 
 	// A draft hides its publish date.

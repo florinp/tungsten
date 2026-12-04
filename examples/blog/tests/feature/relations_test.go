@@ -19,8 +19,9 @@ import (
 
 func key(id int64) string { return fmt.Sprint(id) }
 
-// A post with an author, tags, comments and a cover round-trips through
-// its edit form: what is saved is what the form shows next time.
+// A post with an author, tags and a cover round-trips through its edit
+// form: what is saved is what the form shows next time. Comments have
+// their own table under the form, and aren't part of it.
 func TestAPostWithItsRelationsRoundTrips(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk("local", "public"))
 	panel := admin(t, client)
@@ -37,17 +38,11 @@ func TestAPostWithItsRelationsRoundTrips(t *testing.T) {
 	f.Fill(tungstentest.State{
 		"author_id": key(ada.ID),
 		"tags":      []string{key(golang.ID), key(react.ID)},
-		"comments": []any{
-			map[string]any{"author": "Grace", "body": "Nice post.", "approved": true},
-			map[string]any{"author": "Linus", "body": "Needs benchmarks.", "approved": false},
-		},
 	}).Upload("cover", tungstentest.Image("cover.png", 8, 8)).Submit().AssertHasNoErrors()
 
 	client.AssertDatabaseHas("posts", db.Values{"id": post.ID, "author_id": ada.ID})
 	client.AssertDatabaseHas("post_tag", db.Values{"post_id": post.ID, "tag_id": golang.ID})
 	client.AssertDatabaseHas("post_tag", db.Values{"post_id": post.ID, "tag_id": react.ID})
-	client.AssertDatabaseHas("comments", db.Values{"post_id": post.ID, "author": "Grace", "position": 0})
-	client.AssertDatabaseHas("comments", db.Values{"post_id": post.ID, "author": "Linus", "position": 1})
 
 	saved, err := model.Find[models.Post](client.Context(), post.ID)
 	if err != nil {
@@ -63,16 +58,13 @@ func TestAPostWithItsRelationsRoundTrips(t *testing.T) {
 		"author_id": key(ada.ID),
 		"tags":      []string{key(golang.ID), key(react.ID)},
 	})
-	comments, _ := again.State()["comments"].([]any)
-	if len(comments) != 2 || comments[0].(map[string]any)["author"] != "Grace" {
-		t.Errorf("the comments are %v", comments)
-	}
+	again.AssertFieldMissing("comments")
 
 	// The list shows the relations.
 	panel.List("posts").
 		AssertCell(post, "author.name", "Ada Lovelace").
 		AssertCell(post, "tags.name", "go, react").
-		AssertCell(post, "comments_count", "2")
+		AssertCell(post, "comments_count", "0")
 }
 
 func TestACoverSurvivesAFailedValidation(t *testing.T) {

@@ -38,13 +38,6 @@ func (PostResource) Infolist(s *schema.Schema) *schema.Schema {
 			entry.Image("cover").Disk("public").Height(200).Placeholder("No cover").ColumnSpanFull(),
 			entry.Text("body").Markdown().ColumnSpanFull(),
 		),
-		layout.Section("Comments").Collapsible().Schema(
-			entry.Repeatable("comments").HiddenLabel().Grid(2).Placeholder("No comments yet").Schema(
-				entry.Text("author").InlineLabel(),
-				entry.Boolean("approved").InlineLabel(),
-				entry.Text("body").HiddenLabel().ColumnSpanFull(),
-			),
-		),
 	)
 }
 
