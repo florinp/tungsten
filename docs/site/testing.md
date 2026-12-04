@@ -97,6 +97,10 @@ edit.CallAction().
 
 `PanelTester` has `Notifications`, `DatabaseNotification(title)`, `AssertDatabaseNotified`, `AssertNotDatabaseNotified`, `AssertUnreadNotifications`, `MarkNotificationRead`, `MarkAllNotificationsRead` and `DeleteNotification`. `Download(n, label)` follows a notification's link, such as an export's download; `Fetch(method, url)` sends any JSON request. See [Notifications, exports and imports](./notifications.md#testing).
 
+## Tenancy
+
+`Tenant(key)` returns a tester whose pages are under that tenant, and `Host(h)` one that sends its requests to another host, for tenants on subdomains. `TenantRegistration()` and `TenantProfile()` open the two tenant pages. `AssertCannotReach(owner, step)` runs `step` in the owner's tenant, sends every request it made to the tester's tenant with the same body, signature and keys, and asserts that each answers 404. See [Tenancy](./tenancy.md#testing).
+
 ## View pages and relation managers
 
 `View(slug, key)` returns a `ViewTester` with `AssertEntry`, `AssertEntryHidden`, `AssertEntryColor`, `AssertRepeatableCount` and `AssertRecordStateHidden`. A form's or view's `Relation(name)` returns a `RelationTester` for a relation manager's table.

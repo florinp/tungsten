@@ -239,6 +239,7 @@ func (c *MakeResourceCommand) addToList(out *console.Console, pkg, modelsImport,
 type MakePanelCommand struct {
 	generator
 	urlPath string
+	tenant  string
 }
 
 func (*MakePanelCommand) Name() string        { return "make:tungsten-panel" }
@@ -247,6 +248,7 @@ func (*MakePanelCommand) Description() string { return "Create a Tungsten panel"
 func (c *MakePanelCommand) Flags(flags *flag.FlagSet) {
 	c.generator.flags(flags)
 	flags.StringVar(&c.urlPath, "path", "", "the panel's URL path (default /<id>)")
+	flags.StringVar(&c.tenant, "tenant", "", "the tenant model, such as Team, for a panel with tenancy")
 }
 
 func (*MakePanelCommand) Arguments() []laravel.Argument { return []laravel.Argument{modelArg("ID")} }
@@ -259,6 +261,9 @@ func (c *MakePanelCommand) Run(ctx context.Context, out *console.Console) error 
 	id := str.Kebab(out.Args[0])
 	user := gen.UserModel(c.path("bootstrap/app.go"))
 	d := gen.NewPanel(pkg, module, id, c.urlPath, user)
+	if c.tenant != "" {
+		d = d.WithTenant(c.tenant)
+	}
 	src, err := gen.Panel(d)
 	if err != nil {
 		return err
@@ -266,7 +271,7 @@ func (c *MakePanelCommand) Run(ctx context.Context, out *console.Console) error 
 	if err := c.write(out, c.pkgDir+"/"+str.Snake(id)+"_panel.go", src); err != nil {
 		return err
 	}
-	if _, err := os.Stat(c.path(c.pkgDir + "/resources.go")); errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(c.path(c.pkgDir + "/resources.go")); c.tenant == "" && errors.Is(err, os.ErrNotExist) {
 		list, err := gen.ResourceList(pkg, "", "")
 		if err != nil {
 			return err
@@ -276,6 +281,10 @@ func (c *MakePanelCommand) Run(ctx context.Context, out *console.Console) error 
 		}
 	}
 	out.Note("Register the panel in bootstrap/app.go", fmt.Sprintf("Packages: []laravel.Package{\n\ttungsten.New(%s.%s()),\n},", pkg, d.Func))
+	if c.tenant != "" {
+		out.Info(fmt.Sprintf("Add resources with laravel make:tungsten-resource <Model>, list them in %s, and check the Tenants query's join table.", d.Func))
+		return nil
+	}
 	out.Info("Add resources with laravel make:tungsten-resource <Model> --register, and create a user with laravel make:tungsten-user.")
 
 	return nil

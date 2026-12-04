@@ -4,7 +4,7 @@ Multi-tenancy lets one panel serve many tenants (teams, companies, workspaces). 
 
 Laravel for Go has no global scopes and no tenancy helpers (research/laravel-go.md Part C, "Missing for an admin framework"). Scoping is therefore enforced in the framework's data-source layer, the one path every admin read and write takes (ADR-006, ADR-010).
 
-**Status:** later (milestone M10). It is designed now so that v1 types (`data.Source[T]`, URL building, validation rules) already leave room for it.
+**Status:** built in M10 (2026-12-04). The design below is kept as written; "As built (M10)" at the end records where the build differs.
 
 | Feature | Status | Reason |
 |---|---|---|
@@ -196,3 +196,79 @@ A conformance test in `tungstentest` (`tungstentest.AssertTenantIsolation(t, pan
 2. **Should `CanAccess` be required, or default to "member of `Tenants`"?** **Recommended:** default to checking that the tenant is in `Tenants(user)`, which costs one query. An explicit `CanAccess` replaces it.
 3. **Do `model.Unique` and `model.Exists` accept extra constraints?** **Recommended:** verify in the M10 spike. If they do not, ship `tenancy.Unique[T](column)` and `tenancy.Exists[T]()` rules.
 4. **Tenant-aware file storage paths** (`tenants/<key>/...`). **Recommended:** on by default for uploads in tenant panels (ADR-015), configurable.
+
+## As built (M10)
+
+### API
+
+```go
+panel.New[models.User]("app").
+	Tenancy(tenancy.New(tenancy.Config[models.User, models.Team]{
+		RouteKey: "slug",                 // default: the primary key
+		Tenants:  writer.UserTeams,       // required
+		Register: teamForm, OnRegister: createTeam,   // optional, together
+		Profile:  teamForm, SaveProfile: saveTeam,    // optional, together
+	})).
+	Resources(resource.New[models.Pitch](PitchResource{}))
+```
+
+- `Config` has `Param`, `Domain`, `RouteKey`, `ForeignKey`, `Resolve`, `CanAccess`, `Tenants`, `Default`, `Label`, `AvatarURL`, `Register`, `OnRegister`, `Profile`, `SaveProfile` and `CanEditProfile`. Only `Tenants` is required. `ForeignKey` defaults to the snake-cased tenant type plus `_id` (`team_id`). `Param` defaults to the domain's `{name}`, else `tenant`. `Label` defaults to a `name` field, else the route key.
+- Open question 2: `CanAccess` defaults to "the tenant is in `Tenants(user)`". Open question 1 (S17): a tenant that doesn't exist and one the user may not use both answer 404.
+- `Register` and `Profile` are `func(*schema.Schema) *schema.Schema`, like a resource's `Form`. `CanEditProfile` decides who sees and saves the profile page; without it every member may.
+- `tenancy.From`, `Current[Tn]`, `Key`, `WithTenant`, `Scope[T]` and `Scoped[T](src, column)` are the context helpers. `panel.URL(ctx, path)` builds a link inside the current panel and tenant; it replaces the sketched `tungsten.URL(ctx, route, ...)`.
+- Per resource: `c.Tenancy = resource.TenantColumn("owner_team_id")`, `resource.TenantVia("project.team_id")` or `resource.TenantNone`. The zero value scopes by the panel's foreign key.
+
+### Where scoping happens
+
+- Scoping lives in `data.Models.query`, which every model lookup goes through: lists, finds, the resource's builder, tab badges, bulk "all matching", exports, widget tables and the inner sources of relation managers. A resource gets an explicit `data.TenantRule` at startup. Any other model type the panel reads (relationship options, relation managers, table widgets) is scoped when it has the panel's foreign key column.
+- It fails closed: an explicit rule with no tenant in the context matches nothing (`WHERE 1 = 0`) and refuses to create.
+- Create fills the foreign key. Update drops it from the changed columns and puts it back, so a `team_id` posted with a form is ignored. Delete refuses a record of another tenant.
+- A resource with its own source (`WithSource`) is wrapped in `data.ScopeSource`: it fills the column on create, maps another tenant's record to 404 on find, update and delete, and fails a `List` that returns one. Such a source must filter by tenant itself (`data.TenantOf`). `TenantVia` with a custom source is a startup error.
+- Relationship selects and their `Exists` checks, attach and associate candidates and the keys they accept are scoped by the related table's column. A key of another tenant in a field value fails validation, as a key that doesn't exist does.
+- `Unique()` adds `WhereGroup` with the resource's tenant scope (S18 below).
+
+### Routes and URLs
+
+- Route mode: the login, logout, locale and password routes stay at `/app/...`. `GET /app` sends the user to their tenant: `Default`, else the one remembered in the session (`tungsten.tenant.<panel>`), else the first. With no tenant it goes to `/app/new`, the register page, or answers 403. Everything else is under `/app/{tenant}/...`, with its own 404 fallback. The tenant profile is `/app/{tenant}/tenant-profile`. A tenant whose route key is `new`, `login`, `logout`, `password` or `-` is shadowed by those routes; reject such slugs in the register form.
+- Domain mode: the tenant group is `route.Domain(cfg.Domain).Prefix("/app")`; the login, `/app` redirect and register page are served on every host, so on `APP_URL`. Sign-in must share its session with the subdomains (`SESSION_DOMAIN=.example.com`); `TrustHosts` trusts `APP_URL`'s subdomains by default. Switcher links and redirects to a tenant are absolute, with `APP_URL`'s scheme and port.
+- The panel builds URLs from a base path (`/app/acme`, or `/app` in domain mode), not with `urls.Route`. Navigation, breadcrumbs, redirects, action URLs, the bell and download links all carry it.
+- The switcher links to each tenant's dashboard, not to the same page in the other tenant: a page of one tenant's record has no counterpart.
+
+### Requests that carry keys
+
+- Page signatures don't include the tenant. A signature from tenant B replayed in tenant A reaches A's scoped lookup, which answers 404. That is how the sweep test gets 404 on every endpoint.
+- Bulk selections drop keys outside the scope, as they did before tenancy, so another tenant's keys change nothing (the request answers 200). This is the one endpoint where a foreign key doesn't give 404.
+- Queued runs store the tenant's route key (`tungsten_runs.tenant`). Each job resolves it again with the run's user, so a user who left the tenant, or a run without a tenant, fails closed. Downloads compare the run's tenant with the request's, and answer 404 on a mismatch.
+- Notifications stay per user and panel, not per tenant (ADR-014, Filament parity): the bell shows the same list in every tenant. A download link inside one still works only in its own tenant.
+- Uploads (open question 4) are saved under `tenants/<tenant primary key>/` in front of the field's directory. The primary key is used rather than the route key, because a slug can change.
+
+### Checks
+
+- Startup: a resource of a tenant panel whose type has no foreign key column, and no `Tenancy` setting, stops the app with a message naming the fix. So does a resource value used by a panel with tenancy and one without: `resource.New` values are per panel.
+- `tungsten:doctor` lists how each resource is scoped, such as "shared by every tenant: labels; projects, tags by team_id; notes via project.team_id".
+- `make:tungsten-panel <id> --tenant=Team` writes a panel with a `Tenancy` config and a `Tenants` query over the guessed join table (`team_user`).
+
+### Deviations
+
+- The searchable switcher (more than ten tenants) is a popover with an input that filters the list, not `command`/`cmdk`. The menu is links (`[]wire.MenuItem`), not action nodes.
+- The billing hook (`tenancy.SubscriptionGate`) and many-to-many association on create are not built.
+- Code that queries models itself is not scoped: action handlers, stats and chart widgets, custom pages. Use `tenancy.Scope(ctx, model.Query[T]())`. Scoping is not authorization; `Can` still runs.
+
+### Testing
+
+```go
+app := tungstentest.Panel(t, client, "app").ActingAs(&ada)
+acme, globex := app.Tenant("acme"), app.Tenant("globex")       // Host("acme.example.com") in domain mode
+acme.List("projects").AssertCanSeeRecords(apollo).AssertCanNotSeeRecords(zeus)
+acme.AssertCannotReach(globex, func(g *tungstentest.PanelTester) {
+	g.Edit("projects", zeus).MountAction("rename").CallAction()
+})
+app.TenantRegistration().Fill(state).Submit()
+acme.TenantProfile().Fill(state).Submit()
+```
+
+`AssertCannotReach(owner, step)` replaces the sketched `AssertTenantIsolation`. It runs `step` in the owner's tenant, records every request, sends each again to the other tenant with the same body, signature and keys, and asserts 404. `TestNoEndpointReachesAnotherTenantsRecords` in the root package runs it over edit, view and header widgets, update, eval, options, uploads, action mount and run, a nested action stack, validate-step, relation managers and their actions, a `TenantVia` resource and a plugin's resource. Other tests cover table actions and bulk selections, relationship options and attach and associate candidates, unique, widgets, custom pages, queued exports and imports and their downloads, uploads, the switcher, registration, the profile, domain mode and the startup check.
+
+### S18 / U23
+
+`model.Unique[T](column...)` and `model.Exists[T](column...)` both have `Where(column, value)` and `WhereGroup(func(*model.Builder[T]) *model.Builder[T])` (`go.laravel.com@v0.1.1/model/rule.go`). No `tenancy.Unique` fallback is needed.

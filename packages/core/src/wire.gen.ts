@@ -107,8 +107,9 @@ export interface Page {
    * "resource.edit", "resource.view", "dashboard", "custom", "error", or
    * an auth page:
    * "auth.login", "auth.password-request", "auth.password-reset" or
-   * "auth.profile". Auth pages other than the profile render without the
-   * panel's sidebar.
+   * "auth.profile"; or, in a panel with tenancy, "tenant.register" or
+   * "tenant.profile". Auth pages other than the profile, and the tenant
+   * register page, render without the panel's sidebar.
    */
   kind: string;
   title: string;
@@ -200,6 +201,36 @@ export interface Shared {
   notifications?: NotificationsConfig | null;
   /** Unread is the number of unread database notifications. */
   unread?: number;
+  /** Tenant is set in a panel with tenancy, on pages inside a tenant. */
+  tenant?: TenantShared | null;
+}
+
+/** TenantShared is the tenant a page is in, and the tenant switcher. */
+export interface TenantShared {
+  current: TenantOption;
+  /**
+   * Switcher lists the user's tenants, the current one included. Each
+   * URL is the tenant's dashboard; it is absolute in domain mode.
+   */
+  switcher: TenantOption[];
+  /**
+   * Menu holds the tenant menu's links: the tenant's profile and the
+   * page that registers a new tenant, when the panel has them.
+   */
+  menu: MenuItem[];
+  /**
+   * Searchable is set when there are more than ten tenants, so the
+   * switcher filters them.
+   */
+  searchable?: boolean;
+}
+
+/** TenantOption is one tenant in the switcher. */
+export interface TenantOption {
+  key: string;
+  label: string;
+  url: string;
+  avatarUrl?: string;
 }
 
 /** Panel identifies the panel a page belongs to. */

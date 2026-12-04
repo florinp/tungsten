@@ -170,6 +170,9 @@ func Diagnose(ctx context.Context, dir string, panels []panel.Any) []doctorCheck
 		case len(inv.Custom) > 0:
 			add("Panel "+p.ID()+" custom components", statusOK, fmt.Sprintf("%d registered", len(inv.Custom)))
 		}
+		if scopes := p.TenantScopes(); scopes != nil {
+			add("Panel "+p.ID()+" tenancy", statusOK, tenancyDetail(scopes))
+		}
 		if plugins := p.PluginList(); len(plugins) > 0 {
 			ids := make([]string, len(plugins))
 			for i, pl := range plugins {
@@ -184,6 +187,32 @@ func Diagnose(ctx context.Context, dir string, panels []panel.Any) []doctorCheck
 	}
 
 	return checks
+}
+
+// tenancyDetail lists how a tenant panel's resources are scoped: by
+// column, through a relationship, or shared by every tenant.
+func tenancyDetail(scopes map[string]string) string {
+	by := map[string][]string{}
+	for _, slug := range sortedKeys(scopes) {
+		by[scopes[slug]] = append(by[scopes[slug]], slug)
+	}
+	var parts []string
+	for _, scope := range sortedKeys(by) {
+		slugs := strings.Join(by[scope], ", ")
+		switch {
+		case scope == "shared":
+			parts = append(parts, "shared by every tenant: "+slugs)
+		case strings.HasPrefix(scope, "via "):
+			parts = append(parts, slugs+" "+scope)
+		default:
+			parts = append(parts, slugs+" by "+scope)
+		}
+	}
+	if len(parts) == 0 {
+		return "no resources"
+	}
+
+	return strings.Join(parts, "; ")
 }
 
 // laravelCheck compares the Laravel for Go module the app runs with the

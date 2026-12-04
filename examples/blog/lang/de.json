@@ -170,5 +170,17 @@
   "entries.more": "+:count weitere",
   "widgets.error": "Dieses Widget konnte nicht geladen werden.",
   "widgets.empty": "Noch keine Daten.",
-  "widgets.filter": "Diagramm filtern"
+  "widgets.filter": "Diagramm filtern",
+  "tenancy.register.title": "Team erstellen",
+  "tenancy.register.subheading": "Sie werden sein erstes Mitglied.",
+  "tenancy.register.submit": "Team erstellen",
+  "tenancy.register.created": "Team erstellt",
+  "tenancy.profile.title": "Team-Einstellungen",
+  "tenancy.profile.saved": "Team-Einstellungen gespeichert",
+  "tenancy.menu.profile": "Team-Einstellungen",
+  "tenancy.menu.register": "Neues Team",
+  "tenancy.switcher.label": "Team wechseln",
+  "tenancy.switcher.search": "Team suchen",
+  "tenancy.switcher.empty": "Kein Team passt.",
+  "tenancy.none": "Sie gehören noch keinem Team an."
 }

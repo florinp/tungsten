@@ -14,9 +14,11 @@ import (
 // to struct fields and database columns, and lists the type's
 // relationships. It is built once per type.
 type FieldMap struct {
-	typ       reflect.Type
-	table     string
-	fields    map[string]MappedField
+	typ    reflect.Type
+	table  string
+	fields map[string]MappedField
+	// columns holds every field with a column, JSON name or not.
+	columns   map[string]MappedField
 	key       MappedField
 	relations map[string]*Relation
 	// order lists the relationships in field order.
@@ -66,10 +68,13 @@ func newFieldMap(t reflect.Type) (*FieldMap, error) {
 		return nil, fmt.Errorf("data: %s has no primary key: %w", t, err)
 	}
 
-	m := &FieldMap{typ: t, table: TableName(t), fields: map[string]MappedField{}, relations: map[string]*Relation{}}
+	m := &FieldMap{typ: t, table: TableName(t), fields: map[string]MappedField{}, columns: map[string]MappedField{}, relations: map[string]*Relation{}}
 	for _, f := range db.Fields(t) {
 		sf := t.FieldByIndex(f.Index)
 		name, ok := jsonName(sf)
+		if _, seen := m.columns[f.Column]; !seen {
+			m.columns[f.Column] = MappedField{JSON: name, Column: f.Column, Index: f.Index, Type: sf.Type}
+		}
 		if !ok {
 			continue
 		}
@@ -105,6 +110,14 @@ func (m *FieldMap) FieldByColumn(column string) (MappedField, bool) {
 	}
 
 	return MappedField{}, false
+}
+
+// ColumnField returns the field whose column is column, including fields
+// without a JSON name, such as one tagged json:"-".
+func (m *FieldMap) ColumnField(column string) (MappedField, bool) {
+	f, ok := m.columns[column]
+
+	return f, ok
 }
 
 // Key returns the primary key field.

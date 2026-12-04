@@ -219,3 +219,8 @@ Badges can be live: when broadcasting is configured, `inertia.Defer(...).Live(ev
 - `NavigationItems(panel.Item(label, url).Icon(…).Group(…).Sort(…).NewTab().ActiveOn(…).VisibleWhen(…).Badge(fn))` adds custom links. `UserMenu(panel.MenuLink(…), panel.MenuSeparator())` adds user-menu entries between the profile link and Sign out. `NavigationUsing(fn)` adjusts the built groups.
 - Item IDs are `dashboard`, `resource.<slug>` and `item.<n>`. Badges come from a resource's `NavigationBadge(ctx)` or an item's `Badge(fn)`, and load as the deferred prop `tungsten.badges` (group `badges`), so a slow count never holds up the page; a failing badge is reported and left out.
 - S15: the sidebar's open state is in `localStorage['tungsten.sidebar']`, and each collapsible group's in `localStorage['tungsten.nav.<label>']`.
+
+## As built (M10)
+
+- In a panel with tenancy, every navigation URL, the brand link, breadcrumbs and the profile link carry the tenant, and the sidebar header shows `TenantSwitcher` (`components/tungsten/tenant-switcher.tsx`) under the brand. Its menu lists the user's tenants, each linking to that tenant's dashboard, then the tenant menu: "Team settings" when the profile page is on and `CanEditProfile` allows, "New team" when registration is on. With more than ten tenants it is a popover with a search box (`filterTenants` in core), not `command`.
+- Core's `useTenant()` returns `tungsten.tenant`, or undefined in a panel without tenancy.

@@ -65,6 +65,7 @@ import { Toaster } from '@/components/ui/sonner';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { Icon } from '@/components/tungsten/lib/icons';
 import { NotificationsBell } from '@/components/tungsten/notifications';
+import { TenantSwitcher } from '@/components/tungsten/tenant-switcher';
 import { slot } from '@/components/tungsten/lib/slot';
 import { badgeColor } from '@/components/tungsten/lib/theme';
 import { cn } from '@/lib/utils';
@@ -134,6 +135,7 @@ function PanelLayout({ alert, children }: { alert: ReactNode; children: ReactNod
               <SidebarMenuButton size="lg" {...slot(<Link href={shared.panel.path} />, <Brand />)} />
             </SidebarMenuItem>
           </SidebarMenu>
+          <TenantSwitcher />
           <HookSlot name="sidebar.start" />
         </SidebarHeader>
         <SidebarContent>

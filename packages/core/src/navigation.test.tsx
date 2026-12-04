@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { badgeFor, pageLayout, SIDEBAR_KEY, useNavGroupOpen, useSidebarOpen } from './navigation.js';
+import { badgeFor, filterTenants, pageLayout, SIDEBAR_KEY, useNavGroupOpen, useSidebarOpen } from './navigation.js';
 import type { NavGroup } from './wire.gen.js';
 
 beforeEach(() => window.localStorage.clear());
@@ -49,8 +49,27 @@ describe('pageLayout', () => {
     expect(pageLayout({ kind: 'auth.login' }, { user: null })).toBe('simple');
     expect(pageLayout({ kind: 'auth.password-reset' }, { user: null })).toBe('simple');
     expect(pageLayout({ kind: 'auth.profile' }, { user: { name: 'A' } })).toBe('panel');
+    expect(pageLayout({ kind: 'tenant.register' }, { user: { name: 'A' } })).toBe('simple');
+    expect(pageLayout({ kind: 'tenant.profile' }, { user: { name: 'A' } })).toBe('panel');
     expect(pageLayout({ kind: 'error' }, { user: null })).toBe('simple');
     expect(pageLayout({ kind: 'error' }, { user: { name: 'A' } })).toBe('panel');
     expect(pageLayout({ kind: 'resource.list' }, { user: { name: 'A' } })).toBe('panel');
+  });
+});
+
+describe('filterTenants', () => {
+  const tenants = [
+    { key: 'acme', label: 'Acme', url: '/app/acme' },
+    { key: 'cafe', label: 'Café Ölmühle', url: '/app/cafe' },
+  ];
+
+  it('keeps every tenant for an empty term', () => {
+    expect(filterTenants(tenants, '  ')).toEqual(tenants);
+  });
+
+  it('matches labels ignoring case and accents', () => {
+    expect(filterTenants(tenants, 'ACM').map((t) => t.key)).toEqual(['acme']);
+    expect(filterTenants(tenants, 'olmuh').map((t) => t.key)).toEqual(['cafe']);
+    expect(filterTenants(tenants, 'zzz')).toEqual([]);
   });
 });

@@ -6,6 +6,7 @@ import (
 
 	"go.laravel.com/mail"
 	"go.laravel.com/mailtest"
+	"go.laravel.com/model"
 
 	"github.com/florinp/tungsten/panel"
 	"github.com/florinp/tungsten/tungstentest"
@@ -139,7 +140,12 @@ func TestTwoPanelsHaveTheirOwnUsersAndThemes(t *testing.T) {
 	client.Create(factories.Post, func(p *models.Post) { p.Title = "Live"; p.Status = models.PostPublished })
 	client.Create(factories.Post, func(p *models.Post) { p.Title = "Draft"; p.Status = models.PostDraft })
 
-	app := tungstentest.Panel(t, client, "app").ActingAs(&writer)
+	team := client.Create(factories.Team)
+	if err := model.Attach(client.Context(), &team, "members", writer.ID); err != nil {
+		t.Fatal(err)
+	}
+
+	app := tungstentest.Panel(t, client, "app").ActingAs(&writer).Tenant(team.Slug)
 	app.List("posts").AssertCount(1)
 	app.AssertNavigationMissing("Categories")
 	client.NewBrowser().ActingAs(&writer).Get("/admin/posts").AssertForbidden()

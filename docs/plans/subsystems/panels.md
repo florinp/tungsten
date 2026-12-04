@@ -260,3 +260,10 @@ No extra library. Gap: none.
   - `Handle(web.Handler)`: the developer's own handler, which may call `tungsten.Render(r, "admin/Reports", props)` to render a React page inside the shell with `AdminLayout`.
 - The routes are `GET /{panel}/pages/{slug}` (`<panel>.pages.<slug>`) and, for forms, `POST` (`<panel>.pages.<slug>.save`). Slugs are lower kebab case and unique per panel. A page shows in the navigation as `page.<slug>` unless `Nav.Hidden` or `Can` hides it. Header actions on custom pages are not built yet.
 - **Error pages** still render through panel middleware. `Registrar.Errors` is not used, and plugins have no error hook of their own (`plugins-and-extensibility.md`).
+
+## As built (M10)
+
+- `Tenancy(t)` makes the panel tenant-aware (`tenancy.md`, "As built (M10)"). `Check()` scopes every resource, plugin resources included, and fails for one it can't scope or one shared with a panel without tenancy.
+- In route mode the panel's pages are under `/{panel}/{tenant}`; login, logout, locale and password reset stay at `/{panel}`. `GET /{panel}` redirects to the user's tenant, and `/{panel}/new` registers one. In domain mode the pages are under `Domain(cfg.Domain).Prefix("/{panel}")`.
+- URLs come from `base(ctx)`. App code links with `panel.URL(ctx, "/projects")`.
+- The shell gets `tungsten.tenant` (`current`, `switcher`, `menu`, `searchable`). Outside a tenant (the register page) the navigation is empty.

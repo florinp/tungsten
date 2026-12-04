@@ -26,6 +26,7 @@ import (
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/table"
+	"github.com/florinp/tungsten/tenancy"
 	"github.com/florinp/tungsten/wire"
 )
 
@@ -85,6 +86,9 @@ func (r *Resource[T]) startRun(req *web.Request, s *stack[T], job *action.Job) *
 		Resource: r.config.Slug,
 		Action:   top.id,
 		Locale:   lang.Locale(req),
+	}
+	if key, ok := tenancy.Key(req); ok {
+		run.Tenant = key
 	}
 
 	switch job.Kind {
@@ -596,7 +600,7 @@ func (r *Resource[T]) FinishRun(ctx context.Context, run runs.Run, failed error)
 		}
 		return notify.Success(lang.Key("actions.export.done.title")).
 			Body(lang.Key("actions.export.done.body", lang.Args{"count": run.Processed})).
-			Action(lang.Key("actions.export.download"), r.host.Path()+"/-/exports/"+run.ID+"/download").
+			Action(lang.Key("actions.export.download"), r.host.Path(ctx)+"/-/exports/"+run.ID+"/download").
 			Type("export"), nil
 
 	case action.ImportJob:
@@ -618,7 +622,7 @@ func (r *Resource[T]) FinishRun(ctx context.Context, run runs.Run, failed error)
 		}
 		return notify.Warning(lang.Key("actions.import.partial.title")).
 			Body(lang.Key("actions.import.partial.body", lang.Args{"count": imported, "failed": run.Failed, "total": run.Processed})).
-			Action(lang.Key("actions.import.download-failed"), r.host.Path()+"/-/imports/"+run.ID+"/failed-rows").
+			Action(lang.Key("actions.import.download-failed"), r.host.Path(ctx)+"/-/imports/"+run.ID+"/failed-rows").
 			Type("import"), nil
 	}
 

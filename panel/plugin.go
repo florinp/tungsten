@@ -39,6 +39,8 @@ type Plugin interface {
 // first.
 type Registrar interface {
 	// ID returns the panel's ID, and Path its URL path, such as "/admin".
+	// In a panel with tenancy, build links to its pages with panel.URL,
+	// which adds the request's tenant.
 	ID() string
 	Path() string
 	// Resources adds resources.
@@ -359,7 +361,7 @@ type currentKey struct{}
 // current is what the panel stores in each request's context.
 type current struct {
 	id     string
-	path   string
+	base   func(ctx context.Context) string
 	plugin func(id string) (Plugin, bool)
 }
 

@@ -134,7 +134,7 @@ func (p *PanelTester) Fetch(method, target string) *webtest.Response {
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("X-Requested-With", "XMLHttpRequest")
 
-	return p.client.Do(request)
+	return p.do(request)
 }
 
 // Download follows the action labelled label of n, such as an export's

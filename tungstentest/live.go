@@ -396,7 +396,7 @@ func (p *PanelTester) sendJSON(target string, body []byte) *webtest.Response {
 	request.Header.Set("Accept", "application/json")
 	request.Header.Set("X-Requested-With", "XMLHttpRequest")
 
-	return p.client.Do(request)
+	return p.do(request)
 }
 
 // DecodeProps decodes a node's props into out, such as a struct with the

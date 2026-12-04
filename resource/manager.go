@@ -194,6 +194,9 @@ func (m *managed[T, R]) resourceFor(owner *Resource[T], rec *T, readOnly bool) (
 		name:  m.name,
 		label: rc.Label,
 		create: func(ctx context.Context, created *R) error {
+			if err := source.FillTenant(ctx, created); err != nil {
+				return err
+			}
 			return model.CreateRelated(ctx, rec, m.name, created)
 		},
 		defaults: ra.add,
@@ -405,7 +408,7 @@ func (ra *relationActions[T, R]) candidates(exclude func(q *db.Query) *db.Query)
 	return func(ctx context.Context) *db.Query {
 		q, ok := ra.owner.host.RelatedQuery(ctx, ra.rel.Related)
 		if !ok {
-			q = db.Table(related.Table()).Select(related.Column(related.Key().Column))
+			q = data.ScopeTenantQuery(ctx, related, db.Table(related.Table()).Select(related.Column(related.Key().Column)))
 		}
 		return exclude(q)
 	}
@@ -523,7 +526,7 @@ func (ra *relationActions[T, R]) associate(t *table.Table[R]) *action.Action {
 		Schema(ra.picker(query)).
 		Authorize(func(c action.Context) error { return ra.can(c, Associate, nil) }).
 		Handle(func(c action.Context) error {
-			recs, err := model.Query[R]().WhereIn(related.Key().Column, ra.pickedKeys(c)).Get(c)
+			recs, err := data.ScopeTenant(c, model.Query[R]()).WhereIn(related.Key().Column, ra.pickedKeys(c)).Get(c)
 			if err != nil {
 				return err
 			}

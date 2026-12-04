@@ -52,7 +52,7 @@ Each row names the document that relies on it and the milestone or spike that se
 | U20 | shadcn's `sidebar_state` cookie survives Laravel for Go's `EncryptCookies` middleware. Not relied on (S15). | navigation.md | not needed |
 | U21 | `crypt` key-derivation API for the page signature's HMAC key. | panels.md, ADR-001 | M1 |
 | U22 | `auth.Attempt` with a non-email identifier column (username login). | auth-and-mfa.md | M5: works when the app sets `auth.Session[U]{Username: "username"}`; `panel.LoginIdentifier("username")` names the form field to match |
-| U23 | `model.Exists` builder signature, and whether `model.Unique`/`model.Exists` rules accept extra `Where` constraints for tenant scoping (S18). | tenancy.md, ADR-008 | M10 |
+| U23 | `model.Exists` builder signature, and whether `model.Unique`/`model.Exists` rules accept extra `Where` constraints for tenant scoping (S18). | tenancy.md, ADR-008 | M10: resolved. `model.Exists[T](column ...string)` and `model.Unique[T](column ...string)` both take `Where(column, value)` and `WhereGroup(func(*model.Builder[T]) *model.Builder[T])`. `Unique()` in a tenant panel adds `WhereGroup` with the resource's tenant scope |
 | U24 | `laraveltest` JSON posts with `X-Inertia: true` behave like browser Inertia visits (redirects, error bags) (S23). | testing-helpers.md, ADR-016 | M1 |
 | U25 | Base UI Combobox supports creatable values (chips) for TagsInput (S3). | forms.md, 02 | M2 |
 | U26 | Recharts coverage of polar area and bubble charts (S4). | 02, widgets.md | M7: line, bar, area, pie, doughnut (`Pie` `innerRadius`), radar and scatter are built on Recharts 3.8.0. Polar area and bubble stay later (widgets.md, "As built (M7)") |
@@ -134,7 +134,7 @@ Each subsystem file ends with its own "Open questions" section and a recommended
 | S15 | Sidebar open state | `localStorage`, not shadcn's `sidebar_state` cookie: Laravel for Go's `EncryptCookies` would likely reject an unencrypted client-written cookie (UNVERIFIED). | navigation.md |
 | S16 | Missing `password.reset` route | Fail at startup with a clear message; `panel.RegisterGlobalResetRoute()` is opt-in (U8) | auth-and-mfa.md, ADR-010 |
 | S17 | Tenant access denied: 403 or 404? | 404, so tenant existence does not leak | tenancy.md |
-| S18 | `model.Unique`/`model.Exists` with tenant constraints | Verify in the M10 spike; fallback is a `tenancy.Unique[T]` rule | tenancy.md |
+| S18 | `model.Unique`/`model.Exists` with tenant constraints | M10: both accept `Where` and `WhereGroup` (U23), so no `tenancy.Unique[T]` rule was needed | tenancy.md |
 | S19 | TOTP library | `pquerna/otp` if maintained (U13), else RFC 6238 directly (about 80 lines) | auth-and-mfa.md |
 | S20 | shadcn CLI pin | Exact `devDependency` (`shadcn@4.24.x`) written by `tungsten:install`, run with `npx` from `node_modules` | console-generators.md |
 | S21 | Where upgrade diffs go | `storage/framework/tungsten-upgrade/<version>/` | console-generators.md, ADR-003 |

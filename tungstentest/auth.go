@@ -16,7 +16,7 @@ import (
 func (p *PanelTester) LoginPage() *FormTester {
 	p.t.Helper()
 
-	return p.form(p.path + "/login")
+	return p.form(p.root + "/login")
 }
 
 // Login signs in through the panel's login page with the identifier, such
@@ -43,14 +43,14 @@ func (p *PanelTester) Login(identifier, password string) *FormTester {
 func (p *PanelTester) Logout() *webtest.Response {
 	p.t.Helper()
 
-	return p.visit(http.MethodPost, p.path+"/logout", []byte("{}"), nil)
+	return p.visit(http.MethodPost, p.root+"/logout", []byte("{}"), nil)
 }
 
 // PasswordRequest visits the "Forgot your password?" page.
 func (p *PanelTester) PasswordRequest() *FormTester {
 	p.t.Helper()
 
-	return p.form(p.path + "/password/forgot")
+	return p.form(p.root + "/password/forgot")
 }
 
 // PasswordReset visits the page that a reset link with token and email
@@ -58,7 +58,7 @@ func (p *PanelTester) PasswordRequest() *FormTester {
 func (p *PanelTester) PasswordReset(token, email string) *FormTester {
 	p.t.Helper()
 
-	return p.form(p.path + "/password/reset/" + url.PathEscape(token) + "?email=" + url.QueryEscape(email))
+	return p.form(p.root + "/password/reset/" + url.PathEscape(token) + "?email=" + url.QueryEscape(email))
 }
 
 // PasswordResetLink visits a reset link from an email, which may point
@@ -94,7 +94,7 @@ func (p *PanelTester) SwitchLocale(locale string) *PanelTester {
 	p.t.Helper()
 
 	body, _ := json.Marshal(map[string]string{"locale": locale})
-	res := p.visit(http.MethodPost, p.path+"/-/locale", body, http.Header{"Referer": {p.path}})
+	res := p.visit(http.MethodPost, p.root+"/-/locale", body, http.Header{"Referer": {p.path}})
 	if res.Status >= 400 {
 		p.t.Fatalf("tungstentest: switching to %s answered %d:\n%s", locale, res.Status, excerpt(res.Body))
 	}

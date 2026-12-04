@@ -77,6 +77,21 @@ func database(ctx context.Context) error {
 			return err
 		}
 	}
+	// The writers' panel has teams: the test user writes for both, the
+	// other writers for one each, and each team has its own pitches.
+	for i, name := range []string{"Acme", "Globex"} {
+		team, err := factories.Team.Create(ctx, func(t *models.Team) { t.Name, t.Slug = name, str.Slug(name) })
+		if err != nil {
+			return err
+		}
+		members := []int64{admin.ID, writers[i].ID, writers[i+2].ID}
+		if err := model.Attach(ctx, &team, "members", members...); err != nil {
+			return err
+		}
+		if _, err := factories.Pitch.CreateMany(ctx, 4+i*3, func(p *models.Pitch) { p.TeamID = team.ID }); err != nil {
+			return err
+		}
+	}
 	_, err = factories.KitchenSink.CreateMany(ctx, 18)
 	if err != nil {
 		return err

@@ -170,3 +170,8 @@ Option B now covers the v1 fields. Where the build differs from the table above:
 - **Unique.** `Unique()` adds `model.Unique[T](column).Ignore(record)` in the resource. It is refused inside repeater items by `Schema.Check`, since there is no column to check.
 - **Wizard steps.** `POST /-/validate-step` validates the active entries inside one step and answers `204` or a JSON `422`. It needs the same authorization as the page.
 - **Still open.** `Exists` and file rules arrive with relationships and uploads (M6). Each field still reports only its first failure.
+
+## Milestone 10 result (2026-12-04): tenant constraints
+
+- S18/U23: `model.Unique[T](column...)` and `model.Exists[T](column...)` both take `Where(column, value)` and `WhereGroup(func(*model.Builder[T]) *model.Builder[T])`. In a panel with tenancy, `Unique()` adds `WhereGroup` with the resource's tenant scope, so a name is unique within the tenant. No `tenancy.Unique` rule was needed.
+- Relationship selects check their keys against the relationship's query, which is scoped by the related table's tenant column, so another tenant's key fails like a key that doesn't exist. Attach and associate check their keys the same way.

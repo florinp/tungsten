@@ -142,6 +142,16 @@ panel.New[models.User]("app").
 - **Cost:** without multiple guards, "admins and customers in separate tables" is not supported. Logged in `91` with the recommended answer "a single `users` table with a role column; or run the admin as a separate binary".
 - **Cost:** tenancy scoping lives in the data layer, so a resource that bypasses `data.Source` and queries `model.Query[T]` directly in a custom page must scope by hand. `tenancy.Scope[T](ctx, q)` is offered for that.
 
+## Milestone 10 result (2026-12-04): tenancy as built
+
+Option A holds, with the scoping one layer lower than sketched: `data.Models.query`, which every model lookup goes through, adds the tenant's constraint, and custom sources are wrapped in `data.ScopeSource`. Details are in subsystems/tenancy.md, "As built (M10)". The main differences:
+
+- `CanAccess` is optional and defaults to membership in `Tenants`. Denial and a missing tenant both answer 404 (S17).
+- URLs are built from a base path, `/app/{tenant}`, not with `urls.Route`. `panel.URL(ctx, path)` is the helper for app code.
+- Page signatures don't include the tenant; a replayed signature meets the scoped lookup and gets 404. Bulk selections drop foreign keys instead of answering 404.
+- Queued runs record the tenant and resolve it again, with the run's user, in each job. Notifications stay per user and panel.
+- The startup check also refuses one resource value shared by a panel with tenancy and one without.
+
 ## Milestone 5 result (2026-12-03): auth as built
 
 - Panels have their own login page by default (`<panel>.login`, `<panel>.login.store`, `<panel>.logout`); `UseAppLogin(route)` keeps the M1 behaviour. Guests are sent to the login route with the intended URL saved under `url.intended`, which `auth.RedirectIntended` reads after a login. Failed logins count per identifier and IP (`LoginThrottle`, 5 a minute by default) with `rate`; past the limit the field error says how long to wait. A user the Access gate refuses is signed out again at login with "You can't access this panel."; inside the panel the gate answers 403, or signs out with `LogoutOnDenied()`.

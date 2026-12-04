@@ -85,7 +85,7 @@ func (p *Panel[U]) authPage(r *web.Request, kind string, title, subheading lang.
 		Actions:     []wire.Node{},
 		Body:        body,
 	}
-	if kind == "auth.profile" {
+	if kind == "auth.profile" || kind == "tenant.profile" {
 		page.Breadcrumbs = []wire.Crumb{{Label: string(title)}}
 	}
 
@@ -358,7 +358,7 @@ func (p *Panel[U]) profileState(u *U) map[string]any {
 
 func (p *Panel[U]) profilePage(r *web.Request) *web.Response {
 	return p.authPage(r, "auth.profile", lang.Key("auth.profile.title"), "",
-		p.profileForm(), p.path+"/profile", "put", lang.Key("auth.profile.submit"), p.profileState(auth.User[U](r)))
+		p.profileForm(), p.base(r)+"/profile", "put", lang.Key("auth.profile.submit"), p.profileState(auth.User[U](r)))
 }
 
 // updateProfile handles PUT /{panel}/profile: the name and email, and the
@@ -406,5 +406,5 @@ func (p *Panel[U]) updateProfile(r *web.Request) *web.Response {
 	}
 	notify.Flash(r, notify.Success(lang.Key("auth.profile.saved")))
 
-	return web.RedirectRoute(p.id + ".profile")
+	return web.Redirect(p.base(r) + "/profile")
 }

@@ -3,6 +3,8 @@ package form
 import (
 	"context"
 	"errors"
+	"fmt"
+	"net/url"
 	"path"
 	"slices"
 	"strings"
@@ -16,6 +18,7 @@ import (
 	"github.com/florinp/tungsten/internal/validate"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/schema"
+	"github.com/florinp/tungsten/tenancy"
 	"github.com/florinp/tungsten/wire"
 )
 
@@ -380,6 +383,12 @@ func (f *FileUploadField) DehydrateState(c schema.Context, value any) (any, erro
 		final := name
 		if f.directory != "" {
 			final = f.directory + "/" + name
+		}
+		if t, ok := tenancy.From(c); ok {
+			// In a panel with tenancy, each tenant's files have their
+			// own directory, named by its primary key, which doesn't
+			// change.
+			final = "tenants/" + url.PathEscape(fmt.Sprint(t.ID)) + "/" + final
 		}
 		paths = append(paths, final)
 		staging := stage.Disk(c)

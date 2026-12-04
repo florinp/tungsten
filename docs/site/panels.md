@@ -111,6 +111,10 @@ panel.New[models.User]("admin").
 
 Resources add a badge with a `NavigationBadge` method ([Resources](./resources.md#navigation-badges)).
 
+## Tenancy
+
+`Tenancy(tenancy.New(...))` makes the panel serve many tenants, each under its own URL prefix or subdomain, with a tenant switcher in the sidebar. See [Tenancy](./tenancy.md).
+
 ## Several panels
 
 Each panel has its own login page, theme, locales and resources. The same model type may back resources in two panels with different definitions. The blog's writers' panel lists published posts read-only:

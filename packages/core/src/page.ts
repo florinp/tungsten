@@ -1,5 +1,5 @@
 import { usePage } from '@inertiajs/react';
-import type { Page as WirePage, Shared, TableData } from './wire.gen.js';
+import type { Page as WirePage, Shared, TableData, TenantShared } from './wire.gen.js';
 
 /** AdminPageProps are the props of the tungsten/Page component (ADR-001). */
 export interface AdminPageProps {
@@ -24,6 +24,14 @@ export function useAdminPage() {
 /** useShared returns the shell's shared props: panel, navigation and user. */
 export function useShared(): Shared {
   return useAdminPage().props.tungsten;
+}
+
+/**
+ * useTenant returns the tenant the page is in, with the switcher's tenants
+ * and the tenant menu, in a panel with tenancy; otherwise undefined.
+ */
+export function useTenant(): TenantShared | undefined {
+  return useShared().tenant ?? undefined;
 }
 
 /** useWirePage returns the structure of the current panel page. */

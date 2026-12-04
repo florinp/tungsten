@@ -205,7 +205,7 @@ func (p *Panel[U]) navigation(r *web.Request) []wire.NavGroup {
 		entries = append(entries, entry{group: lang.Text(c.Navigation.Group), sort: c.Navigation.Sort, item: wire.NavItem{
 			ID:     "resource." + c.Slug,
 			Label:  string(cmp.Or(c.Navigation.Label, c.PluralLabel)),
-			URL:    p.path + "/" + c.Slug,
+			URL:    p.base(r) + "/" + c.Slug,
 			Icon:   string(c.Navigation.Icon),
 			Active: r.RouteIs(p.id + "." + c.Slug + ".*"),
 			Badge:  res.HasNavigationBadge(),
@@ -218,7 +218,7 @@ func (p *Panel[U]) navigation(r *web.Request) []wire.NavGroup {
 		entries = append(entries, entry{group: c.nav.Group, sort: c.nav.Sort, item: wire.NavItem{
 			ID:     "page." + c.slug,
 			Label:  string(cmp.Or(c.nav.Label, c.title, lang.Text(schema.Headline(c.slug)))),
-			URL:    p.pageURL(c),
+			URL:    p.pageURL(r, c),
 			Icon:   string(c.nav.Icon),
 			Active: r.RouteIs(p.id + ".pages." + c.slug + "*"),
 		}})
@@ -242,7 +242,7 @@ func (p *Panel[U]) navigation(r *web.Request) []wire.NavGroup {
 	groups := []wire.NavGroup{{Items: []wire.NavItem{{
 		ID:     "dashboard",
 		Label:  string(lang.Key("panel.dashboard")),
-		URL:    p.path,
+		URL:    p.base(r),
 		Icon:   "layout-dashboard",
 		Active: r.RouteIs(p.id + ".dashboard"),
 	}}}}

@@ -1,21 +1,27 @@
 // Package writer is the blog's second panel, at /app, for every signed-in
 // user. It shares the app's own login page and has a theme of its own.
+// Writers work in teams: the panel has tenancy, so its pages are under
+// /app/{team}, with a team switcher, and each team sees its own pitches.
 package writer
 
 import (
 	"context"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
 
+	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/panel"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/table"
+	"github.com/florinp/tungsten/tenancy"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/theme/palette"
-
-	"go.laravel.com/model"
 
 	"app/models"
 )
@@ -33,15 +39,76 @@ func Panel() *panel.Panel[models.User] {
 			DarkMode: theme.DarkModeLight,
 		}).
 		StrictAuthorization().
-		Resources(resource.New[models.Post](PostResource{}))
+		Tenancy(Teams()).
+		Resources(
+			resource.New[models.Pitch](PitchResource{}),
+			resource.New[models.Post](PostResource{}),
+		)
 }
 
-// PostResource lists the published posts, read-only.
+// Teams is the panel's tenancy: teams by slug, which any member may
+// rename, and which any user may create.
+func Teams() *tenancy.Tenancy[models.User, models.Team] {
+	return tenancy.New(tenancy.Config[models.User, models.Team]{
+		RouteKey: "slug",
+		Tenants:  UserTeams,
+		Register: teamForm,
+		OnRegister: func(ctx context.Context, u *models.User, state schema.State) (*models.Team, error) {
+			team := models.Team{Name: state.String("name"), Slug: state.String("slug")}
+			if err := model.Create(ctx, &team); err != nil {
+				return nil, err
+			}
+			return &team, model.Attach(ctx, &team, "members", u.ID)
+		},
+		Profile: teamForm,
+		SaveProfile: func(ctx context.Context, t *models.Team, state schema.State) error {
+			return model.Update(ctx, t, db.Values{"name": state.String("name"), "slug": state.String("slug")})
+		},
+	})
+}
+
+// UserTeams lists the teams u writes for, by name.
+func UserTeams(ctx context.Context, u *models.User) ([]models.Team, error) {
+	return model.Query[models.Team]().
+		WhereIn("id", db.Table("team_user").Select("team_id").Where("user_id", "=", u.ID)).
+		OrderBy("name").
+		Get(ctx)
+}
+
+func teamForm(s *schema.Schema) *schema.Schema {
+	return s.Components(
+		form.TextInput("name").Required().MaxLength(100),
+		form.TextInput("slug").Required().MaxLength(50).Regex(`^[a-z0-9-]+$`).
+			Rules(rule.NotIn(reservedSlugs...), freeSlug{}).
+			HelperText("Lower-case letters, digits and dashes; the team's pages are under /app/{slug}."),
+	)
+}
+
+// reservedSlugs are the panel's own paths beside /app/{team}, which a team
+// with such a slug could never reach.
+var reservedSlugs = []string{"new", "login", "logout", "password", "-"}
+
+// freeSlug checks that no other team has the slug. On the profile page the
+// request runs in the team being edited, which keeps its own slug.
+type freeSlug struct{}
+
+func (freeSlug) Validate(ctx context.Context, f validation.Field) error {
+	unique := model.Unique[models.Team]("slug")
+	if team, ok := tenancy.Current[models.Team](ctx); ok {
+		unique = unique.Ignore(team)
+	}
+
+	return unique.Validate(ctx, f)
+}
+
+// PostResource lists the published posts, read-only. Posts are the whole
+// blog's, so every team sees them.
 type PostResource struct{}
 
 func (PostResource) Configure(c *resource.Config) {
 	c.Navigation = resource.Nav{Icon: icon.FileText}
 	c.Simple = true
+	c.Tenancy = resource.TenantNone
 }
 
 func (PostResource) Form(s *schema.Schema) *schema.Schema { return s }

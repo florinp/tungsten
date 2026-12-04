@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"go.laravel.com/str"
@@ -49,6 +50,10 @@ func ResourceList(pkg, modelsImport, entry string) ([]byte, error) {
 type PanelData struct {
 	Package, Func, ID, Path, Brand, User, UserImport string
 	CustomPath                                       bool
+	// Tenant is the tenant model, such as "models.Team", for a panel with
+	// tenancy; Pivot is the join table of its users, and TenantKey the
+	// pivot's column of the tenant, such as "team_id".
+	Tenant, Pivot, TenantKey string
 }
 
 // NewPanel returns the data for a panel with ID id, for users of type user,
@@ -63,6 +68,26 @@ func NewPanel(pkg, module, id, path, user string) PanelData {
 		Package: pkg, Func: str.Studly(id) + "Panel", ID: id, Path: path, Brand: str.Headline(id),
 		User: user, UserImport: module + "/" + userPkg, CustomPath: path != "/"+id,
 	}
+}
+
+// WithTenant makes d a panel with tenancy over the model tenant, such as
+// "Team", in the user model's package.
+func (d PanelData) WithTenant(tenant string) PanelData {
+	userPkg, _, _ := strings.Cut(d.User, ".")
+	_, name, ok := strings.Cut(tenant, ".")
+	if !ok {
+		name = tenant
+	}
+	name = str.Studly(name)
+	d.Tenant = userPkg + "." + name
+	// Laravel names a join table after both models, singular, in
+	// alphabetical order.
+	pair := []string{str.Snake(name), "user"}
+	slices.Sort(pair)
+	d.Pivot = pair[0] + "_" + pair[1]
+	d.TenantKey = str.Snake(name) + "_id"
+
+	return d
 }
 
 // Panel writes a panel constructor.

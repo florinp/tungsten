@@ -31,8 +31,10 @@ const Component = "tungsten/Page"
 type Host interface {
 	// ID returns the panel's ID, which prefixes its route names.
 	ID() string
-	// Path returns the panel's URL path, such as "/admin".
-	Path() string
+	// Path returns the URL path of the panel's pages for ctx's request,
+	// such as "/admin", or "/app/acme" in tenant acme of a panel with
+	// tenancy by route.
+	Path(ctx context.Context) string
 	// Sign returns the signature of a page for the signed-in user.
 	Sign(ctx context.Context, route, recordKey string, op schema.Operation) string
 	// BulkLimit is the most records a bulk action that isn't chunked may
@@ -90,6 +92,11 @@ type Any interface {
 	Nodes(ctx context.Context) (map[string][]wire.Node, error)
 	// Authorizes reports whether the definition has a Can method.
 	Authorizes() bool
+	// ScopeToTenant scopes the resource to the request's tenant, in a
+	// panel with tenancy, or reports why it can't be.
+	ScopeToTenant(foreignKey string) error
+	UsedBy(panel string, tenancy bool) error
+	TenantScope() string
 	// HasNavigationBadge reports whether the definition has a navigation
 	// badge, and NavigationBadge returns it.
 	HasNavigationBadge() bool
@@ -141,26 +148,28 @@ func (r *Resource[T]) routeName(page string) string {
 	return r.host.ID() + "." + r.config.Slug + "." + page
 }
 
-func (r *Resource[T]) indexURL() string {
-	return r.host.Path() + "/" + r.config.Slug
+func (r *Resource[T]) indexURL(ctx context.Context) string {
+	return r.host.Path(ctx) + "/" + r.config.Slug
 }
 
-func (r *Resource[T]) createURL() string { return r.indexURL() + "/create" }
+func (r *Resource[T]) createURL(ctx context.Context) string { return r.indexURL(ctx) + "/create" }
 
-func (r *Resource[T]) recordURL(key string) string {
-	return r.indexURL() + "/" + url.PathEscape(key)
+func (r *Resource[T]) recordURL(ctx context.Context, key string) string {
+	return r.indexURL(ctx) + "/" + url.PathEscape(key)
 }
 
-func (r *Resource[T]) editURL(key string) string { return r.recordURL(key) + "/edit" }
+func (r *Resource[T]) editURL(ctx context.Context, key string) string {
+	return r.recordURL(ctx, key) + "/edit"
+}
 
 // viewURL returns the URL of the record's view page, or "" when the
 // resource has none.
-func (r *Resource[T]) viewURL(key string) string {
+func (r *Resource[T]) viewURL(ctx context.Context, key string) string {
 	if !r.hasViewPage() {
 		return ""
 	}
 
-	return r.recordURL(key)
+	return r.recordURL(ctx, key)
 }
 
 func (r *Resource[T]) index(req *web.Request) *web.Response {
@@ -286,7 +295,7 @@ func (r *Resource[T]) create(req *web.Request) *web.Response {
 	sc := schema.Context{Context: req, Operation: schema.Create, State: schema.State{}}
 	state := defaults(form, sc)
 	sc.State = state
-	body, err := r.formNode(form, sc, r.indexURL(), "post", lang.Key("resources.create.submit"))
+	body, err := r.formNode(form, sc, r.indexURL(req), "post", lang.Key("resources.create.submit"))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -296,7 +305,7 @@ func (r *Resource[T]) create(req *web.Request) *web.Response {
 		Kind:  string(CreatePage),
 		Title: string(lang.Key("resources.create.title", lang.Args{"label": lang.Lower(r.config.Label)})),
 		Breadcrumbs: []wire.Crumb{
-			{Label: string(r.config.PluralLabel), URL: r.indexURL()},
+			{Label: string(r.config.PluralLabel), URL: r.indexURL(req)},
 			{Label: string(lang.Key("resources.breadcrumbs.create"))},
 		},
 		Actions:   r.headerNodes(pageCtx[T]{kind: CreatePage, c: c}),
@@ -332,7 +341,7 @@ func (r *Resource[T]) store(req *web.Request) *web.Response {
 
 	notify.Flash(req, notify.Success(lang.Key("notifications.created")))
 
-	return web.Redirect(r.editURL(r.keyOf(rec)))
+	return web.Redirect(r.editURL(req, r.keyOf(rec)))
 }
 
 func (r *Resource[T]) edit(req *web.Request) *web.Response {
@@ -353,7 +362,7 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 	sc.State = state
-	body, err := r.formNode(form, sc, r.recordURL(key), "put", lang.Key("resources.edit.submit"))
+	body, err := r.formNode(form, sc, r.recordURL(req, key), "put", lang.Key("resources.edit.submit"))
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -364,7 +373,7 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 		Kind:  string(EditPage),
 		Title: string(lang.Key("resources.edit.title", lang.Args{"title": title})),
 		Breadcrumbs: []wire.Crumb{
-			{Label: string(r.config.PluralLabel), URL: r.indexURL()},
+			{Label: string(r.config.PluralLabel), URL: r.indexURL(req)},
 			{Label: title},
 			{Label: string(lang.Key("resources.breadcrumbs.edit"))},
 		},
@@ -414,7 +423,7 @@ func (r *Resource[T]) view(req *web.Request) *web.Response {
 		Kind:  string(ViewPage),
 		Title: string(lang.Key("resources.view.title", lang.Args{"title": title})),
 		Breadcrumbs: []wire.Crumb{
-			{Label: string(r.config.PluralLabel), URL: r.indexURL()},
+			{Label: string(r.config.PluralLabel), URL: r.indexURL(req)},
 			{Label: title},
 			{Label: string(lang.Key("resources.breadcrumbs.view"))},
 		},
@@ -464,7 +473,7 @@ func (r *Resource[T]) update(req *web.Request) *web.Response {
 
 	notify.Flash(req, notify.Success(lang.Key("notifications.saved")))
 
-	return web.Redirect(r.editURL(key))
+	return web.Redirect(r.editURL(req, key))
 }
 
 func (r *Resource[T]) recordTitle(rec T, state schema.State) string {

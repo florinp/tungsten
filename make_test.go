@@ -109,6 +109,12 @@ func TestTheGeneratedResourceCompilesAndPassesItsSmokeTest(t *testing.T) {
 	client.Command("make:tungsten-panel admin").AssertSuccessful().
 		AssertErrorOutputContains("Created admin/admin_panel.go").
 		AssertErrorOutputContains("tungsten.New(admin.AdminPanel())")
+	// A panel with tenancy compiles too; the tags stand in for teams.
+	client.Command("make:tungsten-panel workspace --tenant=Tag").AssertSuccessful().
+		AssertErrorOutputContains("Created admin/workspace_panel.go")
+	if src := read(t, dir, "admin/workspace_panel.go"); !strings.Contains(src, `tenancy.Config[models.User, models.Tag]`) || !strings.Contains(src, `db.Table("tag_user").Select("tag_id")`) {
+		t.Errorf("admin/workspace_panel.go is\n%s", src)
+	}
 	client.Command("make:tungsten-resource Post --register --view").AssertSuccessful().
 		AssertErrorOutputContains("Created admin/posts.go").
 		AssertErrorOutputContains("Created tests/feature/posts_resource_test.go").

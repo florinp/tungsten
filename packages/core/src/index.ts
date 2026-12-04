@@ -28,7 +28,7 @@ export {
 export { normalizeErrors, type Errors } from './errors.js';
 export { createRegistry, defineAdmin, type AdminConfig, type AnyComponent, type ComponentEntry, type ComponentKind, type Registry } from './registry.js';
 export { AdminProvider, RenderNode, RenderNodes, useRegistry, type RenderNodeProps, type Wrap } from './context.js';
-export { useAdminPage, useRecordState, useShared, useTableData, useWirePage, type AdminPageProps } from './page.js';
+export { useAdminPage, useRecordState, useShared, useTableData, useTenant, useWirePage, type AdminPageProps } from './page.js';
 export { conditionPaths, evaluate } from './conditions.js';
 export { concretePath, getPath, resolvePath, setPath, templatePath, type State } from './paths.js';
 export { dehydrate, formPath, hydrate, simpleRepeaters } from './form-state.js';
@@ -90,7 +90,7 @@ export {
   type AppearanceState,
 } from './appearance.js';
 export { PanelTheme, type PanelThemeProps } from './panel-theme.js';
-export { badgeFor, navGroupKey, pageLayout, SIDEBAR_KEY, useNavGroupOpen, useSidebarOpen } from './navigation.js';
+export { badgeFor, filterTenants, navGroupKey, pageLayout, SIDEBAR_KEY, useNavGroupOpen, useSidebarOpen } from './navigation.js';
 export { send, type Progress, type SendOptions } from './http.js';
 export {
   fieldEndpoints,

@@ -588,13 +588,13 @@ func (e env[T]) Simple() bool { return e.r.config.Simple }
 
 func (e env[T]) Label() lang.Text { return e.r.config.Label }
 
-func (e env[T]) ListURL() string { return e.r.indexURL() }
+func (e env[T]) ListURL() string { return e.r.indexURL(e.p.c) }
 
-func (e env[T]) CreateURL() string { return e.r.createURL() }
+func (e env[T]) CreateURL() string { return e.r.createURL(e.p.c) }
 
-func (e env[T]) EditURL(rec T) string { return e.r.editURL(e.r.keyOf(rec)) }
+func (e env[T]) EditURL(rec T) string { return e.r.editURL(e.p.c, e.r.keyOf(rec)) }
 
-func (e env[T]) ViewURL(rec T) string { return e.r.viewURL(e.r.keyOf(rec)) }
+func (e env[T]) ViewURL(rec T) string { return e.r.viewURL(e.p.c, e.r.keyOf(rec)) }
 
 func (e env[T]) HasViewPage() bool { return e.r.hasViewPage() }
 

@@ -65,7 +65,7 @@ func (r *Resource[T]) binding(name string) (schema.RelationBinding, error) {
 					return q
 				}
 			}
-			return db.Table(related.Table()).Select(related.Column(related.Key().Column))
+			return data.ScopeTenantQuery(ctx, related, db.Table(related.Table()).Select(related.Column(related.Key().Column)))
 		},
 		LoadKeys: func(ctx context.Context, rec any) ([]string, error) {
 			owner, ok := rec.(*T)

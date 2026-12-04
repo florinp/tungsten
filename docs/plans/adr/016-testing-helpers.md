@@ -93,3 +93,7 @@ func TestPostsAdmin(t *testing.T) {
 ## Milestone 8 result, first half (2026-12-04): plugins and custom pages
 
 Plugin authors test against `tungstentest/testuser`, a small app with a users table, a factory and `Options(panels, migrations...)`, so a plugin's tests need no app of their own. The plugin's `Boot` migrations run under `RefreshDatabase` as they would in an app. Custom pages and render hooks have helpers (`Page`, `PageForm`, `Hooks`, `AssertRenderHook*`), and chart filters have `FilterChart`. The list tester's reloads now include the table's `reloads`, as the browser's do.
+
+## Milestone 10 result (2026-12-04): tenancy
+
+`PanelTester.Tenant(key)` returns a copy whose URLs are under `/{panel}/{key}`, and `Host(h)` one that sends every request to another host, for domain mode (`app.Host("acme.example.test")`). Both keep the user. `TenantRegistration()` and `TenantProfile()` open the two tenant pages. `AssertCannotReach(owner, step)` runs `step` against the owner's tenant while recording every request, then sends each to the tester's tenant with the same body, headers, signature and keys, rewriting only the path prefix and the Referer, and asserts 404 for each. It replaces the sketched `AssertTenantIsolation`: a step written with the ordinary helpers covers any endpoint, including ones added later.

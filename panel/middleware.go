@@ -18,6 +18,7 @@ import (
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/resource"
+	"github.com/florinp/tungsten/tenancy"
 	"github.com/florinp/tungsten/wire"
 )
 
@@ -48,7 +49,7 @@ type guest[U any] struct{ p *Panel[U] }
 
 func (m guest[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	if auth.User[U](r) != nil {
-		return web.RedirectRoute(m.p.id + ".dashboard")
+		return web.Redirect(m.p.path)
 	}
 
 	return next(r)
@@ -86,7 +87,7 @@ func (p *Panel[U]) allowed(ctx context.Context, u *U) error {
 type locale[U any] struct{ p *Panel[U] }
 
 func (m locale[U]) Handle(r *web.Request, next web.Next) *web.Response {
-	ctx := context.WithValue(lang.WithLocale(r, m.p.catalogue, m.p.localeOf(r)), currentKey{}, current{id: m.p.id, path: m.p.path, plugin: m.p.plugin})
+	ctx := context.WithValue(lang.WithLocale(r, m.p.catalogue, m.p.localeOf(r)), currentKey{}, current{id: m.p.id, base: m.p.base, plugin: m.p.plugin})
 	ctx = notify.WithPanel(ctx, m.p.id)
 
 	return next(r.WithContext(ctx))
@@ -117,14 +118,18 @@ func (m share[U]) Handle(r *web.Request, next web.Next) *web.Response {
 func (p *Panel[U]) shareShell(r *web.Request) {
 	code := lang.Locale(r)
 	th := p.theme.Wire()
+	base := p.base(r)
 	links := wire.AuthLinks{Logout: p.path + "/logout"}
-	if p.profile {
-		links.Profile = p.path + "/profile"
+	// Outside a tenant, a panel with tenancy has no pages to link to.
+	_, inTenant := tenancy.From(r)
+	outside := p.tenancy != nil && !inTenant
+	if p.profile && !outside {
+		links.Profile = base + "/profile"
 	}
 	shared := wire.Shared{
 		Protocol:   wire.Protocol,
 		Version:    Version,
-		Panel:      wire.Panel{ID: p.id, Path: p.path, Brand: p.brand, Logo: p.logo, DarkLogo: p.darkLogo, Favicon: p.favicon},
+		Panel:      wire.Panel{ID: p.id, Path: base, Brand: p.brand, Logo: p.logo, DarkLogo: p.darkLogo, Favicon: p.favicon},
 		Navigation: []wire.NavGroup{},
 		UserMenu:   []wire.MenuItem{},
 		Auth:       links,
@@ -137,11 +142,14 @@ func (p *Panel[U]) shareShell(r *web.Request) {
 	if hooks := p.renderHooks(r, p.hookPage(r), !signedIn); len(hooks) > 0 {
 		shared.Hooks = hooks
 	}
-	if signedIn {
+	if signedIn && !outside {
 		shared.Navigation = p.navigation(r)
 		shared.UserMenu = p.menu(r)
 		shared.User = p.shellUser(u)
 		p.shareNotifications(r, &shared)
+		if p.tenancy != nil {
+			p.shareTenant(r, u, &shared)
+		}
 		if p.hasBadges() {
 			inertia.Share(r, "tungsten.badges", inertia.Defer(func(context.Context) (map[string]wire.Badge, error) {
 				return p.badges(r), nil
@@ -270,7 +278,7 @@ func (p *Panel[U]) errorPage(r *web.Request, status int, err error) *web.Respons
 		Breadcrumbs: []wire.Crumb{},
 		Actions:     []wire.Node{},
 		Body: []wire.Node{{ID: "error", Type: "error", Props: wire.ErrorProps{
-			Status: status, Title: lang.T(r, key+".title"), Message: message, HomeURL: p.path,
+			Status: status, Title: lang.T(r, key+".title"), Message: message, HomeURL: p.base(r),
 		}}},
 	}
 

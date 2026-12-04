@@ -425,6 +425,32 @@
       ]
     },
     {
+      "name": "tenant-switcher",
+      "type": "registry:component",
+      "title": "Tenant switcher",
+      "description": "The tenant menu at the top of the sidebar in a panel with tenancy: the user's tenants, the tenant's settings and the register link (ADR-010).",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "files": [
+        {
+          "path": "src/tenant-switcher.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/tenant-switcher.tsx"
+        }
+      ],
+      "registryDependencies": [
+        "avatar",
+        "button",
+        "dropdown-menu",
+        "input",
+        "popover",
+        "separator",
+        "sidebar",
+        "@tungsten/lib"
+      ]
+    },
+    {
       "name": "shell",
       "type": "registry:component",
       "title": "Tungsten shell",
@@ -446,7 +472,8 @@
         "card",
         "@tungsten/lib",
         "@tungsten/theme",
-        "@tungsten/notifications"
+        "@tungsten/notifications",
+        "@tungsten/tenant-switcher"
       ],
       "files": [
         {

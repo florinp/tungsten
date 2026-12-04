@@ -41,15 +41,16 @@
     "resources/js/components/tungsten/page.tsx": "bbdeab602d0079fd0050cae5e181f099179c7e248dc078e7ca1a7d3271e3a6ac",
     "resources/js/components/tungsten/relations.tsx": "3382a22f9caa20ec345fb6257d46152bd57de0243b627cdf3a37491358079b69",
     "resources/js/components/tungsten/renderers.tsx": "8b80b83977865c4da6615dcc0dd8e836a6d458fc853b62c226659baec1e73e0e",
-    "resources/js/components/tungsten/shell.tsx": "d77018681e7e2252d423cbe498b5b9176746436f3119c6bfd558e766cdfb510a",
+    "resources/js/components/tungsten/shell.tsx": "9009b3901d8f9063cec03e3f7db377a66745a68345c0ba2034d200725f9344ec",
     "resources/js/components/tungsten/table/cells.tsx": "f814bcbd9d9fb7260b933157bd229499f9e85bb8e25b8c1f5e07a73304634d71",
     "resources/js/components/tungsten/table/filters.tsx": "3640e3c2a1dfbd97c0ac78cc34fa11545716b67a12c24c36d5b39623ad868395",
     "resources/js/components/tungsten/table/record-actions.tsx": "0803539cccf26432d790f3b27db1abd05e4bcafd7a0236f7e4c583d2b5bd280b",
     "resources/js/components/tungsten/table/table.tsx": "e3b0bf8c229c570a4d877211ad3f5ff56044c07c248ed63b3fa501c524db9c65",
+    "resources/js/components/tungsten/tenant-switcher.tsx": "1f52725d0c4cc145356c7f50cdc66a53e96c316ad69520d6a56089331f7cd9a5",
     "resources/js/components/tungsten/widgets/chart-view.tsx": "70fc45545e2d25fb5fb5c38743b1b7ff4b77552882df598cc13b37a0c211bbd1",
     "resources/js/components/tungsten/widgets/widgets.tsx": "78a5a032bb09548a933a876d07ab1e9fe8b27d7db3fea9ef7ace6a5c58edccc7",
     "resources/js/pages/tungsten/Page.tsx": "ad7fad1173cf73076d1ab6466b2b200f4eae0266f2d5e82da4823b6c84514b4a",
-    "resources/js/tungsten.tsx": "febf0e2e1f753cddf7329fe7aa2865da577ac4232f9f41236ba7e812cc3fc1a9"
+    "resources/js/tungsten.tsx": "c3e4351831da135bf202506c77fd4fb2ef9d6b4d553c742a26f70b8269d09f7d"
   },
   "plugins": {
     "@announcements": {

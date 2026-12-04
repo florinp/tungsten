@@ -31,6 +31,7 @@ import (
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
+	"github.com/florinp/tungsten/tenancy"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/widget"
 	"github.com/florinp/tungsten/wire"
@@ -90,6 +91,7 @@ type Panel[U any] struct {
 	uploadDisk string
 
 	notifications notifications
+	tenancy       tenancy.Any[U]
 }
 
 // New returns a panel with ID id, served at "/" + id. It has its own login
@@ -314,6 +316,19 @@ func (p *Panel[U]) Check() error {
 		if p.strict && !r.Authorizes() {
 			errs = append(errs, fmt.Errorf("panel %s: resource %s has no Can method, which StrictAuthorization requires", p.id, r.Slug()))
 		}
+		if err := r.UsedBy(p.id, p.tenancy != nil); err != nil {
+			errs = append(errs, err)
+		}
+		if p.tenancy != nil {
+			if err := r.ScopeToTenant(p.tenancy.ForeignKey()); err != nil {
+				errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
+			}
+		}
+	}
+	if p.tenancy != nil {
+		if err := p.tenancy.Check(); err != nil {
+			errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
+		}
 	}
 	if err := p.theme.Check(); err != nil {
 		errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
@@ -422,8 +437,30 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 		}
 	}
 
-	group := base.Middleware(append([]web.Middleware{authenticate[U]{p}, gate[U]{p}, share[U]{p}, stage[U]{p}}, p.middleware...)...)
+	stack := []web.Middleware{authenticate[U]{p}, gate[U]{p}, share[U]{p}, stage[U]{p}}
+	group := base
+	if p.tenancy != nil {
+		// Outside a tenant: the panel's path picks the user's tenant,
+		// and the register page creates one.
+		home := base.Middleware(authenticate[U]{p}, gate[U]{p}, share[U]{p})
+		home.Get("/", p.home).Name("home")
+		if p.tenancy.RegisterForm() != nil {
+			home.Get("/new", p.registerTenantPage).Name("tenant.register")
+			home.Post("/new", p.registerTenant).Name("tenant.register.store")
+		}
+		if domain := p.tenancy.Domain(); domain != "" {
+			group = route.Domain(domain).Prefix(p.path).Name(p.id+".").Middleware(locale[U]{p}, errorPages[U]{p})
+		} else {
+			group = base.Prefix("/{" + p.tenancy.Param() + "}")
+		}
+		stack = []web.Middleware{authenticate[U]{p}, gate[U]{p}, resolveTenant[U]{p}, share[U]{p}, stage[U]{p}}
+	}
+	group = group.Middleware(append(stack, p.middleware...)...)
 	group.Get("/", p.dashboard).Name("dashboard")
+	if p.tenancy != nil && p.tenancy.ProfileForm() != nil {
+		group.Get("/tenant-profile", p.tenantProfilePage).Name("tenant.profile")
+		group.Put("/tenant-profile", p.updateTenantProfile).Name("tenant.profile.update")
+	}
 	if p.profile {
 		group.Get("/profile", p.profilePage).Name("profile")
 		group.Put("/profile", p.updateProfile).Name("profile.update")
@@ -673,8 +710,8 @@ func userKey[U any](ctx context.Context) string {
 // host is the panel as its resources see it.
 type host[U any] struct{ p *Panel[U] }
 
-func (h host[U]) ID() string   { return h.p.id }
-func (h host[U]) Path() string { return h.p.path }
+func (h host[U]) ID() string                      { return h.p.id }
+func (h host[U]) Path(ctx context.Context) string { return h.p.base(ctx) }
 func (h host[U]) Sign(ctx context.Context, route, recordKey string, op schema.Operation) string {
 	return h.p.sign(ctx, route, recordKey, op)
 }
@@ -733,4 +770,7 @@ type Any interface {
 	RunPart(ctx context.Context, run runs.Run, n int, after string) (next string, more bool, err error)
 	RunDone(ctx context.Context, run runs.Run, failed error) error
 	RunCleanup(ctx context.Context, run runs.Run) error
+	// TenantScopes describes, in a panel with tenancy, how each resource
+	// is scoped to the tenant, by slug; it is nil without tenancy.
+	TenantScopes() map[string]string
 }

@@ -157,10 +157,12 @@ Add the widget with `.Dashboard(admin.PostsOverviewWidget())`.
 ## make:tungsten-panel
 
 ```sh
-laravel make:tungsten-panel admin [--path /admin] [--dir admin] [--force]
+laravel make:tungsten-panel admin [--path /admin] [--dir admin] [--tenant Team] [--force]
 ```
 
 Writes `admin/admin_panel.go` with `func AdminPanel() *panel.Panel[models.User]` and `.Resources(Resources...)`, and an empty `admin/resources.go` when there is none. The user type comes from `auth.Session[...]` in `bootstrap/app.go`, else `models.User`. Register the panel with `tungsten.New(admin.AdminPanel())` in `Packages`. The panel has no Access gate; the file has a commented example.
+
+With `--tenant Team` the panel gets [tenancy](/tenancy) over `models.Team`, with a `Tenants` query through the `team_user` join table, and starts with no resources: the shared `Resources` list is left for panels without tenancy, and `resources.go` is not written.
 
 ## make:tungsten-user
 

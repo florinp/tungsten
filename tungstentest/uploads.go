@@ -117,7 +117,7 @@ func (p *PanelTester) upload(u wire.UploadRequest, file File) *webtest.Response 
 	r.Header.Set("Accept", "application/json")
 	r.Header.Set("X-Requested-With", "XMLHttpRequest")
 
-	return p.client.Do(r)
+	return p.do(r)
 }
 
 // DiscardUpload removes the staged file at index from the file upload
@@ -136,7 +136,7 @@ func (f *FormTester) DiscardUpload(path string, index int) *FormTester {
 		r := httptest.NewRequest(http.MethodDelete, f.p.path+"/-/uploads/"+token, nil)
 		r.Header.Set("Accept", "application/json")
 		r.Header.Set("X-Requested-With", "XMLHttpRequest")
-		if res := f.p.client.Do(r); res.Status != http.StatusNoContent {
+		if res := f.p.do(r); res.Status != http.StatusNoContent {
 			f.p.t.Fatalf("tungstentest: discarding a staged file answered %d:\n%s", res.Status, excerpt(res.Body))
 		}
 	}

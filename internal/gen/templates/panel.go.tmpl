@@ -3,7 +3,17 @@
 package {{.Package}}
 
 import (
+{{- if .Tenant}}
+	"context"
+
+	"go.laravel.com/db"
+	"go.laravel.com/model"
+
+{{- end}}
 	"github.com/florinp/tungsten/panel"
+{{- if .Tenant}}
+	"github.com/florinp/tungsten/tenancy"
+{{- end}}
 
 	{{quote .UserImport}}
 )
@@ -20,11 +30,33 @@ import (
 //		}
 //		return nil
 //	})
+{{- if .Tenant}}
+//
+// Each {{.Tenant}} is a tenant: the panel's pages are under
+// {{.Path}}/{tenant}, and every resource is scoped by its {{.TenantKey}}
+// column, or by its Configure's c.Tenancy. The app doesn't start while a
+// resource is not scoped. A panel with tenancy needs resource values of
+// its own: list resource.New calls here rather than sharing another
+// panel's list.
+{{- end}}
 func {{.Func}}() *panel.Panel[{{.User}}] {
 	return panel.New[{{.User}}]({{quote .ID}}).
 {{- if .CustomPath}}
 		Path({{quote .Path}}).
 {{- end}}
 		Brand({{quote .Brand}}).
+{{- if .Tenant}}
+		Tenancy(tenancy.New(tenancy.Config[{{.User}}, {{.Tenant}}]{
+			// Tenants lists a user's tenants, for the tenant switcher and
+			// the check that a user may open a tenant's pages.
+			Tenants: func(ctx context.Context, u *{{.User}}) ([]{{.Tenant}}, error) {
+				return model.Query[{{.Tenant}}]().
+					WhereIn("id", db.Table({{quote .Pivot}}).Select({{quote .TenantKey}}).Where("user_id", "=", u.ID)).
+					Get(ctx)
+			},
+		})).
+		Resources()
+{{- else}}
 		Resources(Resources...)
+{{- end}}
 }

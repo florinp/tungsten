@@ -15,6 +15,10 @@ import (
 type Models[T any] struct {
 	fields *FieldMap
 	scope  func(ctx context.Context, q *model.Builder[T]) *model.Builder[T]
+	// tenant is the rule a tenant panel's resource set. Without one,
+	// records are scoped to the request's tenant when T has its foreign
+	// key column.
+	tenant *TenantRule
 }
 
 // NewModels returns the model source for T. scope, when not nil, narrows
@@ -26,6 +30,23 @@ func NewModels[T any](scope func(ctx context.Context, q *model.Builder[T]) *mode
 	}
 
 	return &Models[T]{fields: fields, scope: scope}, nil
+}
+
+// SetTenantRule scopes every query, create and update to the request's
+// tenant by rule (ADR-010). A source with a rule reads and writes nothing
+// outside a tenant, unless the rule is None.
+func (m *Models[T]) SetTenantRule(rule TenantRule) { m.tenant = &rule }
+
+// TenantScope narrows q to the request's tenant, as every lookup is.
+func (m *Models[T]) TenantScope(ctx context.Context, q *model.Builder[T]) *model.Builder[T] {
+	return scopeBuilder(ctx, m.fields, m.tenant, q)
+}
+
+// FillTenant sets rec's tenant foreign key to the request's tenant, when
+// T is scoped by a column. Create calls it; so do other ways of inserting,
+// such as through a relationship.
+func (m *Models[T]) FillTenant(ctx context.Context, rec *T) error {
+	return fillTenant(ctx, m.fields, m.tenant, rec)
 }
 
 // Fields returns T's field map.
@@ -152,14 +173,27 @@ func (m *Models[T]) Find(ctx context.Context, key string) (T, error) {
 	return m.query(ctx).WhereEq(m.fields.key.Column, value).First(ctx)
 }
 
-// Create inserts rec.
+// Create inserts rec, in the request's tenant.
 func (m *Models[T]) Create(ctx context.Context, rec *T) error {
+	if err := m.FillTenant(ctx, rec); err != nil {
+		return err
+	}
+
 	return model.Create(ctx, rec)
 }
 
 // Update writes the changed columns of rec. It writes nothing when nothing
-// changed.
+// changed. A record never moves to another tenant: its tenant column is
+// left out.
 func (m *Models[T]) Update(ctx context.Context, rec *T, changed Values) error {
+	if rule, _, ok, err := ruleFor(ctx, m.fields, m.tenant); err != nil {
+		return err
+	} else if ok && rule.Column != "" {
+		delete(changed, rule.Column)
+		if err := m.FillTenant(ctx, rec); err != nil {
+			return err
+		}
+	}
 	if len(changed) == 0 {
 		return nil
 	}
@@ -167,8 +201,16 @@ func (m *Models[T]) Update(ctx context.Context, rec *T, changed Values) error {
 	return model.Update(ctx, rec, db.Values(changed))
 }
 
-// Delete deletes rec.
+// Delete deletes rec, unless its tenant column holds another tenant.
 func (m *Models[T]) Delete(ctx context.Context, rec *T) error {
+	ok, err := belongsToTenant(ctx, m.fields, m.tenant, rec)
+	if err != nil {
+		return err
+	}
+	if !ok {
+		return &db.NotFoundError{}
+	}
+
 	return model.Delete(ctx, rec)
 }
 
@@ -183,7 +225,7 @@ func (m *Models[T]) query(ctx context.Context) *model.Builder[T] {
 		q = m.scope(ctx, q)
 	}
 
-	return q
+	return m.TenantScope(ctx, q)
 }
 
 // parseKey converts key to the key field's kind, so integer keys are bound

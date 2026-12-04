@@ -128,7 +128,7 @@ func (p *Package) Register(app *laravel.Registrar) error {
 // actions need: their tables, the "tungsten" notification channel, the
 // private channel of each user's notifications, and the run jobs.
 func (p *Package) registerNotifications(app *laravel.Registrar) {
-	app.Migrations(notify.Migration, runs.Migration)
+	app.Migrations(notify.Migration, runs.Migration, runs.TenantMigration)
 	app.NotificationChannels(notify.Channel)
 	app.Services(&runs.Service{Runner: runner{panels: p.panels}})
 	app.Jobs(runs.Jobs...)

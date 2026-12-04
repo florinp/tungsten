@@ -105,7 +105,7 @@ func (r *Resource[T]) validationErrors(sc schema.Context, entries []schema.Entry
 		}
 		rules := e.Info.Rules
 		if e.Info.Unique {
-			rules = append(slices.Clip(rules), r.unique(e.Info.Name, rec))
+			rules = append(slices.Clip(rules), r.unique(sc, e.Info.Name, rec))
 		}
 		fields = append(fields, validate.Field{
 			Path:     e.Path,
@@ -121,12 +121,17 @@ func (r *Resource[T]) validationErrors(sc schema.Context, entries []schema.Entry
 }
 
 // unique is the rule that no other record has the value in the column of
-// the field named name.
-func (r *Resource[T]) unique(name string, rec *T) validation.Rule {
+// the field named name. In a panel with tenancy, other records are those
+// of the request's tenant (S18): model.Unique takes the tenant scope as a
+// WhereGroup.
+func (r *Resource[T]) unique(ctx context.Context, name string, rec *T) validation.Rule {
 	field, _ := r.source.Fields().Field(name)
 	u := model.Unique[T](field.Column)
 	if rec != nil {
 		u = u.Ignore(rec)
+	}
+	if r.tenant != nil && !r.tenant.None {
+		u = u.WhereGroup(func(q *model.Builder[T]) *model.Builder[T] { return r.source.TenantScope(ctx, q) })
 	}
 
 	return u
@@ -303,7 +308,7 @@ func (r *Resource[T]) formNode(form *schema.Schema, sc schema.Context, actionURL
 			Action:      actionURL,
 			Method:      method,
 			SubmitLabel: string(submit),
-			CancelURL:   r.indexURL(),
+			CancelURL:   r.indexURL(sc),
 			Patches:     patches,
 		},
 		Children: children,

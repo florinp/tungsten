@@ -116,6 +116,10 @@ type Config struct {
 	// Simple resources have a list page only: records are created, edited
 	// and viewed in modals over it.
 	Simple bool
+	// Tenancy says how records belong to a tenant in a panel with tenancy:
+	// by the panel's foreign key by default, TenantColumn, TenantVia or
+	// TenantNone.
+	Tenancy Tenancy
 }
 
 // Nav places the resource in the panel's navigation.
@@ -143,6 +147,11 @@ type Resource[T any] struct {
 	err    error
 	// relation is set on a relation manager's resource.
 	relation *relationLink[T]
+	// tenant is set in a panel with tenancy.
+	tenant *data.TenantRule
+	// tenantPanels records, by panel ID, whether each panel that uses
+	// the resource has tenancy.
+	tenantPanels map[string]bool
 }
 
 // New wraps def as a resource. Configuration mistakes are reported when the

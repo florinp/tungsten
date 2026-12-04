@@ -7,9 +7,12 @@
 package tungstentest
 
 import (
+	"bytes"
 	"fmt"
+	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"reflect"
 	"strings"
 	"testing"
@@ -24,23 +27,59 @@ type State map[string]any
 
 // PanelTester sends requests to one panel.
 type PanelTester struct {
-	t       testing.TB
-	client  *laraveltest.Client
-	id      string
+	t      testing.TB
+	client *laraveltest.Client
+	id     string
+	// root is the panel's path, where its sign-in pages are; path is
+	// where its other pages are, with the tenant in route mode.
+	root    string
 	path    string
+	host    string
 	version string
+	// recorded collects the requests sent while AssertCannotReach runs
+	// a step.
+	recorded *[]recorded
+}
+
+// recorded is a request a tester sent.
+type recorded struct {
+	method, target string
+	body           []byte
+	header         http.Header
 }
 
 // Panel returns a tester for the panel with ID id, served at "/" + id.
 func Panel(t testing.TB, client *laraveltest.Client, id string) *PanelTester {
-	return &PanelTester{t: t, client: client, id: id, path: "/" + id}
+	return &PanelTester{t: t, client: client, id: id, root: "/" + id, path: "/" + id}
 }
 
 // Path sets the panel's URL path when it is not "/" + id.
 func (p *PanelTester) Path(path string) *PanelTester {
-	p.path = "/" + strings.Trim(path, "/")
+	p.root = "/" + strings.Trim(path, "/")
+	p.path = p.root
 
 	return p
+}
+
+// Tenant returns a tester that acts in the tenant with route key key, in
+// a panel with tenancy by route: its pages are under /{panel}/{key}. The
+// receiver is unchanged, so one test can act in several tenants.
+//
+//	acme := tungstentest.Panel(t, client, "app").ActingAs(&ada).Tenant("acme")
+func (p *PanelTester) Tenant(key string) *PanelTester {
+	q := *p
+	q.path = p.root + "/" + url.PathEscape(key)
+
+	return &q
+}
+
+// Host returns a tester that sends every request to host, such as
+// "acme.example.com" for a panel with tenancy by domain.
+func (p *PanelTester) Host(host string) *PanelTester {
+	q := *p
+	q.host = host
+
+	return &q
 }
 
 // ActingAs signs in u for every later request.
@@ -81,6 +120,24 @@ func (p *PanelTester) send(method, target string, body []byte, header http.Heade
 	request.Header.Set("X-Inertia-Version", p.version)
 	for key, values := range header {
 		request.Header[key] = values
+	}
+
+	return p.do(request)
+}
+
+// do sends request to the tester's host, if it has one, and records it
+// while AssertCannotReach runs a step.
+func (p *PanelTester) do(request *http.Request) *webtest.Response {
+	if p.host != "" {
+		request.Host = p.host
+	}
+	if p.recorded != nil {
+		var body []byte
+		if request.Body != nil {
+			body, _ = io.ReadAll(request.Body)
+			request.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		*p.recorded = append(*p.recorded, recorded{method: request.Method, target: request.URL.RequestURI(), body: body, header: request.Header.Clone()})
 	}
 
 	return p.client.Do(request)

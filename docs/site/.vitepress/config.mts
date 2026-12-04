@@ -34,6 +34,7 @@ export default defineConfig({
           { text: 'Custom pages', link: '/custom-pages' },
           { text: 'Data sources', link: '/data-sources' },
           { text: 'Notifications, exports and imports', link: '/notifications' },
+          { text: 'Tenancy', link: '/tenancy' },
         ],
       },
       {

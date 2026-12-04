@@ -292,7 +292,9 @@ func (p *Panel[U]) pageRoutes(group *routing.Router) {
 }
 
 // pageURL returns the page's URL.
-func (p *Panel[U]) pageURL(c *CustomPage) string { return p.path + "/pages/" + c.slug }
+func (p *Panel[U]) pageURL(ctx context.Context, c *CustomPage) string {
+	return p.base(ctx) + "/pages/" + c.slug
+}
 
 // wirePage returns the page's structure, without a body.
 func (p *Panel[U]) wirePage(r *web.Request, c *CustomPage) wire.Page {
@@ -351,7 +353,7 @@ func (p *Panel[U]) showPage(r *web.Request, c *CustomPage) *web.Response {
 		}
 		page.Operation = string(schema.Edit)
 		page.Body = []wire.Node{{ID: form.ID(), Type: "form", Props: wire.FormProps{
-			Action:      p.pageURL(c),
+			Action:      p.pageURL(r, c),
 			Method:      "post",
 			SubmitLabel: string(cmp.Or(c.submitLabel, lang.Key("forms.save"))),
 			Patches:     []wire.Node{},
@@ -434,7 +436,7 @@ func (p *Panel[U]) savePage(r *web.Request, c *CustomPage) *web.Response {
 	}
 	notify.Flash(r, notify.Success(lang.Key("notifications.saved")))
 
-	return web.Redirect(p.pageURL(c))
+	return web.Redirect(p.pageURL(r, c))
 }
 
 // customPageKey is the context key of the page a Handle page renders.

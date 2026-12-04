@@ -47,6 +47,16 @@ var Migration = db.Migration{
 	},
 }
 
+// TenantMigration adds the tenant a run was started in (M10).
+var TenantMigration = db.Migration{
+	Name: "2026_12_05_100001_add_tenant_to_tungsten_runs_table",
+	Run: func(ctx context.Context) error {
+		return schema.Alter(ctx, Table, func(t *schema.Blueprint) {
+			t.String("tenant").Default("")
+		})
+	},
+}
+
 // Kinds of run, as action.JobKind names them.
 const (
 	KindExport = "export"
@@ -74,7 +84,10 @@ type Run struct {
 	// Action is the action's node ID, such as "table.main.header.export".
 	Action string
 	// Locale is the locale of the request that started the run.
-	Locale    string
+	Locale string
+	// Tenant is the route key of the tenant the run was started in, in a
+	// panel with tenancy; its jobs run in that tenant.
+	Tenant    string
 	Payload   string
 	Total     int
 	Processed int
@@ -135,6 +148,7 @@ func Create(ctx context.Context, r Run, p Payload) (Run, error) {
 		"resource":   r.Resource,
 		"action":     r.Action,
 		"locale":     r.Locale,
+		"tenant":     r.Tenant,
 		"payload":    r.Payload,
 		"total":      r.Total,
 		"status":     r.Status,

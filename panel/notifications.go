@@ -22,6 +22,7 @@ import (
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/resource"
+	"github.com/florinp/tungsten/tenancy"
 	"github.com/florinp/tungsten/wire"
 )
 
@@ -97,7 +98,7 @@ func (p *Panel[U]) shareNotifications(r *web.Request, shared *wire.Shared) {
 	if !p.notifications.on {
 		return
 	}
-	cfg := &wire.NotificationsConfig{URL: p.path + "/-/notifications", Live: p.notifications.live}
+	cfg := &wire.NotificationsConfig{URL: p.base(r) + "/-/notifications", Live: p.notifications.live}
 	if !p.notifications.live && p.notifications.poll > 0 {
 		cfg.PollSeconds = max(1, int(p.notifications.poll/time.Second))
 	}
@@ -188,6 +189,10 @@ func (p *Panel[U]) downloadRun(kind string) func(*web.Request) *web.Response {
 		if key == "" || run.UserID != key || run.Panel != p.id || run.Kind != kind || run.File == "" {
 			return web.Abort(http.StatusNotFound)
 		}
+		// A run's file belongs to the tenant it ran in.
+		if tenant, _ := tenancy.Key(r); run.Tenant != tenant {
+			return web.Abort(http.StatusNotFound)
+		}
 		disk := storage.From(r)
 		if ok, err := disk.Exists(r, run.File); err != nil || !ok {
 			return web.Abort(http.StatusNotFound)
@@ -274,12 +279,21 @@ func (p *Panel[U]) asRunUser(ctx context.Context, run runs.Run, fn func(ctx cont
 	if err := p.allowed(ctx, u); err != nil {
 		return errors.Join(errRunUser, err)
 	}
+	if p.tenancy != nil {
+		// The job runs in the tenant the run started in, if the user
+		// may still use it.
+		t, err := p.tenancy.Resolve(ctx, u, run.Tenant)
+		if err != nil {
+			return errors.Join(errRunUser, err)
+		}
+		ctx = tenancy.WithTenant(ctx, t, p.tenancy.ForeignKey())
+	}
 	locale := run.Locale
 	if p.catalogue == nil || !p.catalogue.Has(locale) {
 		locale = p.locales[0]
 	}
 	ctx = lang.WithLocale(ctx, p.catalogue, locale)
-	ctx = context.WithValue(ctx, currentKey{}, current{id: p.id, path: p.path, plugin: p.plugin})
+	ctx = context.WithValue(ctx, currentKey{}, current{id: p.id, base: p.base, plugin: p.plugin})
 	ctx = notify.WithPanel(auth.WithUser(ctx, u), p.id)
 
 	return fn(ctx, r)

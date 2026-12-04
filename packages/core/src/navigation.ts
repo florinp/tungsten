@@ -1,5 +1,5 @@
 import { useCallback, useState } from 'react';
-import type { Badge, NavGroup, NavItem, Page, Shared } from './wire.gen.js';
+import type { Badge, NavGroup, NavItem, Page, Shared, TenantOption } from './wire.gen.js';
 
 /** SIDEBAR_KEY is the localStorage key of the sidebar's open state. */
 export const SIDEBAR_KEY = 'tungsten.sidebar';
@@ -72,8 +72,24 @@ export function badgeFor(shared: Pick<Shared, 'badges'>, item: Pick<NavItem, 'id
   return badge?.text ? badge : undefined;
 }
 
-/** AUTH_KINDS are the page kinds drawn without the panel's sidebar. */
-const AUTH_KINDS = new Set(['auth.login', 'auth.password-request', 'auth.password-reset']);
+/**
+ * filterTenants returns the tenants whose label holds term, ignoring case
+ * and accents, for the searchable tenant switcher.
+ */
+export function filterTenants(tenants: TenantOption[], term: string): TenantOption[] {
+  const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLocaleLowerCase();
+  const want = fold(term.trim());
+  if (want === '') return tenants;
+
+  return tenants.filter((tenant) => fold(tenant.label).includes(want));
+}
+
+/**
+ * AUTH_KINDS are the page kinds drawn without the panel's sidebar: the
+ * sign-in pages, and the page that registers a tenant, which a user with
+ * no tenant yet sees.
+ */
+const AUTH_KINDS = new Set(['auth.login', 'auth.password-request', 'auth.password-reset', 'tenant.register']);
 
 /**
  * pageLayout says how the shell frames a page: "simple" is a centered card
