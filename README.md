@@ -171,3 +171,7 @@ Two root tests read the other repositories from checkouts next to this one, and 
 The wire types in `@tungsten-admin/core` are generated from `wire` and `cond`. After changing either, run `TUNGSTEN_DIR=../tungsten scripts/sync-go.sh` in tungsten-core.
 
 `scripts/fixture.sh <base|radix> <dir>` installs the admin UI into a fresh starter for one shadcn base and builds it, from local builds of `../tungsten-registry` and `../tungsten-core`. CI runs it for both bases, the `maia` preset and the opt-in components.
+
+## License
+
+MIT. See [LICENSE](LICENSE).
