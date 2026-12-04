@@ -14,7 +14,7 @@ import {
   type WidgetsProps,
 } from '@tungsten-admin/core';
 import { Deferred } from '@inertiajs/react';
-import { lazy, Suspense, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -41,26 +41,75 @@ export function WidgetsGrid({ node }: { node: Node }) {
   );
 }
 
+const HEIGHTS = 'tungsten.widget-heights';
+
+// A widget's height is kept by page and widget ID: pages can reuse an ID.
+const heightKey = (id: string) => `${window.location.pathname}#${id}`;
+
+function storedHeights(): Record<string, number> {
+  try {
+    return JSON.parse(window.sessionStorage.getItem(HEIGHTS) ?? '{}') as Record<string, number>;
+  } catch {
+    return {};
+  }
+}
+
 /**
  * WidgetData shows a widget's data once its deferred group has loaded: a
- * skeleton until then, and an error when it failed.
+ * skeleton until then, and an error when it failed. The skeleton takes the
+ * height the data took on the last visit in this tab, so the page doesn't
+ * jump when the data arrives: a skeleton can't know, say, whether a stat
+ * will have a sparkline.
  */
 export function WidgetData({ node, fallback, children }: { node: Node; fallback: ReactNode; children: () => ReactNode }) {
   const t = useT();
 
+  // The height is set after rendering, so the server's HTML still matches.
+  const reserve = useCallback(
+    (el: HTMLDivElement | null) => {
+      const height = el && storedHeights()[heightKey(node.id)];
+      if (el && height) el.style.height = `${height}px`;
+    },
+    [node.id],
+  );
+
   return (
     <Deferred
       data={widgetDataProp(node)}
-      fallback={fallback}
+      fallback={
+        <div ref={reserve} className="overflow-hidden">
+          {fallback}
+        </div>
+      }
       rescue={
         <Alert variant="destructive">
           <AlertDescription>{t('widgets.error')}</AlertDescription>
         </Alert>
       }
     >
-      {children}
+      {() => <Measured id={node.id}>{children()}</Measured>}
     </Deferred>
   );
+}
+
+/** Measured keeps the height of its children under id, for WidgetData. */
+function Measured({ id, children }: { id: string; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const observer = new ResizeObserver(() => {
+      try {
+        window.sessionStorage.setItem(HEIGHTS, JSON.stringify({ ...storedHeights(), [heightKey(id)]: Math.round(el.getBoundingClientRect().height) }));
+      } catch {
+        // Storage can be full or off; the skeleton then keeps its own height.
+      }
+    });
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [id]);
+
+  return <div ref={ref}>{children}</div>;
 }
 
 function WidgetCard({ props, action, children }: { props: WidgetProps; action?: ReactNode; children: ReactNode }) {
