@@ -1,5 +1,6 @@
 import { router, usePoll } from '@inertiajs/react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createLiveTrigger } from './live.js';
 import { postJSON } from './http.js';
 import { useAdminPage, useTableData } from './page.js';
 import {
@@ -155,4 +156,42 @@ export function useTableSelection(table: TableHandle) {
     /** wire is the selection as a bulk action's run sends it. */
     wire: (): Selection => wireSelection(selection, query),
   };
+}
+
+/**
+ * useSearchTerm holds what the user types into a table search box. It calls
+ * onSearch once typing pauses for delay milliseconds, with a term other than
+ * value, and follows value when the table's state changes it, which also
+ * drops a search still waiting to be sent.
+ */
+export function useSearchTerm(value: string, onSearch: (term: string) => void, delay = 400): [string, (term: string) => void] {
+  const [term, setTerm] = useState(value);
+  // The trigger outlives renders, so it reads the latest values from here.
+  const latest = useRef({ term: value, value, onSearch });
+  latest.current.value = value;
+  latest.current.onSearch = onSearch;
+  const trigger = useMemo(
+    () =>
+      createLiveTrigger({ on: 'debounce', debounce: delay }, () => {
+        const { term, value, onSearch } = latest.current;
+        if (term !== value) onSearch(term);
+      }),
+    [delay],
+  );
+  useEffect(() => trigger.dispose, [trigger]);
+  useEffect(() => {
+    trigger.dispose();
+    latest.current.term = value;
+    setTerm(value);
+  }, [value, trigger]);
+  const change = useCallback(
+    (next: string) => {
+      latest.current.term = next;
+      setTerm(next);
+      trigger.change(next);
+    },
+    [trigger],
+  );
+
+  return [term, change];
 }

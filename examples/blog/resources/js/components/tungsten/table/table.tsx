@@ -1,7 +1,12 @@
 import {
   HookSlot,
+  isFiltered,
+  pageNumbers,
+  searchesColumn,
+  tableLayout,
   TableFiltersProvider,
   useRegistry,
+  useSearchTerm,
   useTable,
   useTableFilters,
   useTableSelection,
@@ -14,7 +19,7 @@ import {
   type TableMeta,
 } from '@tungsten-admin/core';
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, Columns3Icon, FilterIcon, SearchIcon, XIcon } from 'lucide-react';
-import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -111,11 +116,6 @@ export function DataTable({ node }: { node: Node }) {
   const recordActions = node.slots?.recordActions ?? [];
   const headerActions = node.slots?.headerActions ?? [];
   const bulkActions = node.slots?.bulkActions ?? [];
-  const selectable = props.selectable && bulkActions.length > 0;
-  const columnSearch = columns.some((c) => ['individual', 'both'].includes((c.props as ColumnProps).searchable ?? ''));
-  const span = columns.length + (selectable ? 1 : 0) + (recordActions.length > 0 ? 1 : 0);
-  const keys = data.rows.map((r) => r.key);
-  const filtered = data.state.indicators.length > 0 || data.state.search !== '' || Object.values(data.state.searchColumns ?? {}).some(Boolean);
   const reload = [`data.tables.${props.tableId}`, `data.tabs.${props.tableId}`];
   // Grouping, summaries and reordering come in opt-in items; without them
   // the table draws plain rows.
@@ -125,6 +125,7 @@ export function DataTable({ node }: { node: Node }) {
   const Summaries = data.summaries ? part('table.summaries') : undefined;
   const ReorderToggle = props.reorderable ? part('table.reorder-toggle') : undefined;
   const Reorder = data.state.reordering ? part('table.reorder') : undefined;
+  const { selectable, columnSearch, leading, trailing, span } = tableLayout(node, columns, Boolean(Reorder));
   const cells = (row: Row) => (
     <>
       {selectable && !Reorder && (
@@ -151,9 +152,9 @@ export function DataTable({ node }: { node: Node }) {
   const parts: TableParts = {
     table,
     columns,
-    span: Reorder ? span + 1 - (selectable ? 1 : 0) : span,
-    leading: Reorder ? 1 : selectable ? 1 : 0,
-    trailing: recordActions.length > 0 ? 1 : 0,
+    span,
+    leading,
+    trailing,
     cells,
     row: (row) => (
       <TableRow key={row.key} data-state={selection.isSelected(row.key) ? 'selected' : undefined}>
@@ -250,7 +251,7 @@ export function DataTable({ node }: { node: Node }) {
               {Reorder && <TableHead className="w-0" />}
               {selectable && !Reorder && (
                 <TableHead className="w-0">
-                  <Checkbox aria-label={t('tables.selection.all-page')} disabled={keys.length === 0} {...indeterminateProps(selection.page, selection.selectPage)} />
+                  <Checkbox aria-label={t('tables.selection.all-page')} disabled={data.rows.length === 0} {...indeterminateProps(selection.page, selection.selectPage)} />
                 </TableHead>
               )}
               {columns.map((column) => {
@@ -272,12 +273,12 @@ export function DataTable({ node }: { node: Node }) {
             </TableRow>
             {columnSearch && (
               <TableRow className="hover:bg-transparent">
-                {(selectable || Reorder) && <TableHead />}
+                {leading > 0 && <TableHead />}
                 {columns.map((column) => {
                   const c = column.props as ColumnProps;
                   return (
                     <TableHead key={column.id} className={cn(columnClasses(c), 'py-2')}>
-                      {(c.searchable === 'individual' || c.searchable === 'both') && (
+                      {searchesColumn(c) && (
                         <ColumnSearch label={c.label} value={data.state.searchColumns?.[c.name] ?? ''} onSearch={(term) => table.searchColumn(c.name, term)} />
                       )}
                     </TableHead>
@@ -304,7 +305,7 @@ export function DataTable({ node }: { node: Node }) {
                       <EmptyTitle>{props.emptyState.heading}</EmptyTitle>
                       {props.emptyState.description && <EmptyDescription>{props.emptyState.description}</EmptyDescription>}
                     </EmptyHeader>
-                    {filtered && (
+                    {isFiltered(data.state) && (
                       <EmptyContent>
                         <Button variant="outline" size="sm" onClick={() => table.clearSearchAndFilters()}>
                           {t('tables.empty.clear')}
@@ -330,7 +331,7 @@ export function DataTable({ node }: { node: Node }) {
 
 /** SearchInput searches the table once typing pauses. */
 function SearchInput({ value, onSearch }: { value: string; onSearch: (term: string) => void }) {
-  const [term, setTerm] = useDebounced(value, onSearch);
+  const [term, setTerm] = useSearchTerm(value, onSearch);
   const t = useT();
 
   return (
@@ -344,28 +345,10 @@ function SearchInput({ value, onSearch }: { value: string; onSearch: (term: stri
 }
 
 function ColumnSearch({ label, value, onSearch }: { label: string; value: string; onSearch: (term: string) => void }) {
-  const [term, setTerm] = useDebounced(value, onSearch);
+  const [term, setTerm] = useSearchTerm(value, onSearch);
   const t = useT();
 
   return <Input type="search" className="h-8 font-normal" placeholder={t('tables.search-column', { label: label.toLowerCase() })} aria-label={t('tables.search-column', { label })} value={term} onChange={(e) => setTerm(e.target.value)} />;
-}
-
-/**
- * useDebounced keeps what the user types, calls onChange once typing
- * pauses, and follows value when the table's state changes it.
- */
-function useDebounced(value: string, onChange: (term: string) => void, delay = 400): [string, (term: string) => void] {
-  const [term, setTerm] = useState(value);
-  useEffect(() => setTerm(value), [value]);
-  useEffect(() => {
-    if (term === value) return;
-    const timer = setTimeout(() => onChange(term), delay);
-    return () => clearTimeout(timer);
-    // onChange is a new function on every render.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [term, value, delay]);
-
-  return [term, setTerm];
 }
 
 function FiltersPopover({ nodes, active, onApply, onReset }: { nodes: Node[]; active: number; onApply: () => void; onReset: () => void }) {
@@ -500,7 +483,7 @@ function Footer({ table, meta }: { table: TableHandle; meta: TableMeta }) {
                   aria-disabled={meta.page <= 1} className={meta.page <= 1 ? 'pointer-events-none opacity-50' : undefined} onClick={go(meta.page - 1)} />
               </PaginationItem>
               {!simple &&
-                pages(meta.page, meta.lastPage).map((page) => (
+                pageNumbers(meta.page, meta.lastPage).map((page) => (
                   <PaginationItem key={page}>
                     <PaginationLink href="#" isActive={page === meta.page} onClick={go(page)}>
                       {page}
@@ -529,10 +512,3 @@ function SortIcon({ direction }: { direction: 'asc' | 'desc' | null }) {
   return <ChevronsUpDownIcon className="opacity-50" />;
 }
 
-/** pages lists up to five page numbers around the current page. */
-function pages(current: number, last: number): number[] {
-  const start = Math.max(1, Math.min(current - 2, last - 4));
-  const end = Math.min(last, start + 4);
-
-  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
-}

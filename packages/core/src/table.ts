@@ -1,4 +1,4 @@
-import type { FilterIndicator, Selection as WireSelection, TableState } from './wire.gen.js';
+import type { ColumnProps, FilterIndicator, Node, Selection as WireSelection, TableProps, TableState } from './wire.gen.js';
 
 export type SortDirection = 'asc' | 'desc' | null;
 
@@ -244,4 +244,54 @@ export function selectedCount(selection: TableSelection, total: number): number 
 /** wireSelection is the selection as the action endpoint reads it. */
 export function wireSelection(selection: TableSelection, query: string): WireSelection {
   return selection.all ? { all: true, except: selection.except, query } : { keys: selection.keys };
+}
+
+/** isFiltered reports whether a search, a column search or a filter narrows the table's rows. */
+export function isFiltered(state: TableState): boolean {
+  return state.indicators.length > 0 || state.search !== '' || Object.values(state.searchColumns ?? {}).some(Boolean);
+}
+
+/** searchesColumn reports whether a column has its own search box. */
+export function searchesColumn(column: ColumnProps): boolean {
+  return column.searchable === 'individual' || column.searchable === 'both';
+}
+
+/** TableLayout is how many cells a table's rows have and where. */
+export interface TableLayout {
+  /** selectable reports whether rows have a checkbox: the table allows it and has bulk actions. */
+  selectable: boolean;
+  /** columnSearch reports whether a shown column has its own search box, in a second header row. */
+  columnSearch: boolean;
+  /** leading is the number of cells before the columns: the drag handle while reordering, else the checkbox. */
+  leading: number;
+  /** trailing is the number of cells after the columns: the record actions. */
+  trailing: number;
+  /** span is the number of cells in a row. */
+  span: number;
+}
+
+/**
+ * tableLayout is the layout of a table node's rows with columns shown.
+ * Reordering replaces the checkbox with a drag handle.
+ */
+export function tableLayout(node: Node, columns: Node[], reordering: boolean): TableLayout {
+  const selectable = Boolean((node.props as TableProps).selectable) && (node.slots?.bulkActions?.length ?? 0) > 0;
+  const leading = reordering || selectable ? 1 : 0;
+  const trailing = (node.slots?.recordActions?.length ?? 0) > 0 ? 1 : 0;
+
+  return {
+    selectable,
+    columnSearch: columns.some((c) => searchesColumn(c.props as ColumnProps)),
+    leading,
+    trailing,
+    span: leading + columns.length + trailing,
+  };
+}
+
+/** pageNumbers lists up to five page numbers around the current page. */
+export function pageNumbers(current: number, last: number): number[] {
+  const start = Math.max(1, Math.min(current - 2, last - 4));
+  const end = Math.min(last, start + 4);
+
+  return Array.from({ length: end - start + 1 }, (_, i) => start + i);
 }

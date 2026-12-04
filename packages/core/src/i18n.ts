@@ -150,3 +150,18 @@ function upperFirst(s: string): string {
 function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
+
+/**
+ * formatDateTime formats an ISO 8601 time as a medium date and short time
+ * in locale, such as "4 Dec 2026, 14:05". Text that isn't a time comes back
+ * as it is; an unknown locale falls back to the browser's.
+ */
+export function formatDateTime(iso: string, locale: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  try {
+    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  } catch {
+    return date.toLocaleString();
+  }
+}

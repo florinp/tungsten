@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isFiltered,
   moveKey,
+  pageNumbers,
+  searchesColumn,
+  tableLayout,
   prefixedQuery,
   reorderChange,
   matchingQuery,
@@ -18,7 +22,7 @@ import {
   wireSelection,
   withoutIndicator,
 } from './table.js';
-import type { TableState } from './wire.gen.js';
+import type { Node, TableState } from './wire.gen.js';
 
 describe('nextSort', () => {
   it('cycles a column through ascending, descending and unsorted', () => {
@@ -190,5 +194,67 @@ describe('grouping and reordering', () => {
   it('moves a dragged key', () => {
     expect(moveKey(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
     expect(moveKey(['a', 'b', 'c'], 0, 5)).toEqual(['a', 'b', 'c']);
+  });
+});
+
+describe('pageNumbers', () => {
+  it('lists five pages around the current one', () => {
+    expect(pageNumbers(5, 10)).toEqual([3, 4, 5, 6, 7]);
+  });
+
+  it('keeps to the first and last pages', () => {
+    expect(pageNumbers(1, 10)).toEqual([1, 2, 3, 4, 5]);
+    expect(pageNumbers(10, 10)).toEqual([6, 7, 8, 9, 10]);
+    expect(pageNumbers(2, 3)).toEqual([1, 2, 3]);
+    expect(pageNumbers(1, 1)).toEqual([1]);
+  });
+});
+
+describe('isFiltered', () => {
+  const base = { search: '', searchColumns: {}, indicators: [] } as unknown as TableState;
+
+  it('is false without a search, a column search or a filter', () => {
+    expect(isFiltered(base)).toBe(false);
+    expect(isFiltered({ ...base, searchColumns: { title: '' } })).toBe(false);
+  });
+
+  it('is true for any of them', () => {
+    expect(isFiltered({ ...base, search: 'go' })).toBe(true);
+    expect(isFiltered({ ...base, searchColumns: { title: 'go' } })).toBe(true);
+    expect(isFiltered({ ...base, indicators: [{ filter: 'status', label: 'Draft' }] })).toBe(true);
+  });
+});
+
+describe('searchesColumn', () => {
+  it('is true for columns searched on their own', () => {
+    expect(searchesColumn({ searchable: 'individual' } as never)).toBe(true);
+    expect(searchesColumn({ searchable: 'both' } as never)).toBe(true);
+    expect(searchesColumn({ searchable: 'global' } as never)).toBe(false);
+    expect(searchesColumn({} as never)).toBe(false);
+  });
+});
+
+describe('tableLayout', () => {
+  const column = (name: string, searchable?: string): Node => ({ id: name, type: 'column.text', props: { name, searchable } });
+  const action: Node = { id: 'a', type: 'action', props: {} };
+  const table = (selectable: boolean, slots: Record<string, Node[]>): Node => ({ id: 't', type: 'table', props: { selectable }, slots });
+
+  it('counts the checkbox, the columns and the record actions', () => {
+    const layout = tableLayout(table(true, { bulkActions: [action], recordActions: [action] }), [column('a'), column('b')], false);
+    expect(layout).toEqual({ selectable: true, columnSearch: false, leading: 1, trailing: 1, span: 4 });
+  });
+
+  it('has no checkbox without bulk actions', () => {
+    const layout = tableLayout(table(true, {}), [column('a')], false);
+    expect(layout).toMatchObject({ selectable: false, leading: 0, trailing: 0, span: 1 });
+  });
+
+  it('puts the drag handle first while reordering, with or without the checkbox', () => {
+    expect(tableLayout(table(false, {}), [column('a')], true)).toMatchObject({ leading: 1, span: 2 });
+    expect(tableLayout(table(true, { bulkActions: [action] }), [column('a')], true)).toMatchObject({ selectable: true, leading: 1, span: 2 });
+  });
+
+  it('has a column search row when a shown column has its own search', () => {
+    expect(tableLayout(table(false, {}), [column('a', 'global'), column('b', 'both')], false).columnSearch).toBe(true);
   });
 });

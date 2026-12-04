@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { choose, createTranslator, fill } from './i18n.js';
+import { choose, createTranslator, fill, formatDateTime } from './i18n.js';
 
 describe('fill', () => {
   it('replaces placeholders as given, upper-first and upper case', () => {
@@ -71,5 +71,21 @@ describe('createTranslator', () => {
   it('chooses a form and fills :count', () => {
     expect(t.choice('tables.selection.count', 1)).toBe('1 record selected');
     expect(t.choice('tables.selection.count', 12)).toBe('12 records selected');
+  });
+});
+
+describe('formatDateTime', () => {
+  it('formats a time with a medium date and a short time in the locale', () => {
+    const iso = '2026-12-04T14:05:00Z';
+    const want = new Intl.DateTimeFormat('de', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
+    expect(formatDateTime(iso, 'de')).toBe(want);
+  });
+
+  it('returns text that is not a time as it is', () => {
+    expect(formatDateTime('soon', 'en')).toBe('soon');
+  });
+
+  it('falls back to the default locale for an invalid one', () => {
+    expect(formatDateTime('2026-12-04T14:05:00Z', 'not a locale!')).toBe(new Date('2026-12-04T14:05:00Z').toLocaleString());
   });
 });

@@ -1,4 +1,4 @@
-import { useDatabaseNotifications, useLocale, useT, type DatabaseNotification, type NotificationAction } from '@tungsten-admin/core';
+import { formatDateTime, useDatabaseNotifications, useLocale, useT, type DatabaseNotification, type NotificationAction } from '@tungsten-admin/core';
 import { BellIcon, CheckCheckIcon, CircleAlertIcon, CircleCheckIcon, CircleXIcon, InfoIcon, XIcon } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
@@ -101,7 +101,7 @@ function NotificationItem({ notification: n, onRead, onDelete }: { notification:
         <p className={cn('text-sm', unread ? 'font-semibold' : 'font-medium')}>{n.title}</p>
         {n.body && <p className="text-muted-foreground text-sm">{n.body}</p>}
         <time className="text-muted-foreground text-xs" dateTime={n.createdAt}>
-          {formatTime(n.createdAt, locale.code)}
+          {formatDateTime(n.createdAt, locale.code)}
         </time>
         {(n.actions?.length ?? 0) > 0 && (
           <div className="flex flex-wrap gap-2 pt-1">
@@ -139,12 +139,3 @@ export function NotificationLink({ action, onFollow }: { action: NotificationAct
   );
 }
 
-function formatTime(iso: string, locale: string): string {
-  const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return iso;
-  try {
-    return new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-  } catch {
-    return date.toLocaleString();
-  }
-}

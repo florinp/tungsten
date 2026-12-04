@@ -2,21 +2,25 @@ export * from './wire.gen.js';
 export { checkProtocol, VERSION, type ProtocolCheck } from './protocol.js';
 export {
   encodeQuery,
+  isFiltered,
   isSelected,
   matchingQuery,
   nextSort,
   noSelection,
+  pageNumbers,
   pageSelection,
   moveKey,
   prefixedQuery,
   querySelection,
   reorderChange,
+  searchesColumn,
   selectAllMatching,
   selectedCount,
   selectPage,
   selectRow,
   sortDirection,
   stateParams,
+  tableLayout,
   tableQuery,
   toggleColumn,
   wireSelection,
@@ -25,6 +29,7 @@ export {
   type SortDirection,
   type TableChange,
   type TableDefaults,
+  type TableLayout,
   type TableSelection,
 } from './table.js';
 export { normalizeErrors, type Errors } from './errors.js';
@@ -56,7 +61,7 @@ export { blocksOf, newBlockItem, useBuilder, type BuilderItem } from './builder.
 export { applyMarkdown, type MarkdownEdit } from './markdown.js';
 export { useWizard } from './wizard.js';
 export { useUnsavedChanges } from './unsaved.js';
-export { useTable, useTableSelection, type TableHandle } from './table-hooks.js';
+export { useSearchTerm, useTable, useTableSelection, type TableHandle } from './table-hooks.js';
 export { TableFiltersProvider, useFilter, useLiveFormFilter, useTableFilters } from './table-filters.js';
 export {
   appendAt,
@@ -100,7 +105,7 @@ export {
   type DatabaseNotificationsHandle,
   type NotificationsStatus,
 } from './notifications.js';
-export { choose, createTranslator, fill, useLocale, useT, type Args, type Translate } from './i18n.js';
+export { choose, createTranslator, fill, formatDateTime, useLocale, useT, type Args, type Translate } from './i18n.js';
 export {
   APPEARANCE_KEY,
   appearanceFor,
