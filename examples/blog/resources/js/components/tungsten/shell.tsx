@@ -63,7 +63,7 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar';
 import { Toaster } from '@/components/ui/sonner';
-import { TooltipProvider } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { Icon } from '@/components/tungsten/lib/icons';
 import { NotificationsBell } from '@/components/tungsten/notifications';
 import { TenantSwitcher } from '@/components/tungsten/tenant-switcher';
@@ -293,14 +293,27 @@ function NavItemView({ item }: { item: NavItem }) {
           <>
             <Icon name={item.icon} />
             <span>{item.label}</span>
+            {/* The badge sits outside the link, so the link says what it counts. */}
+            {badge && <span className="sr-only">{badge.tooltip ? `(${badge.text} ${badge.tooltip})` : `(${badge.text})`}</span>}
           </>,
         )}
       />
-      {badge && (
-        <SidebarMenuBadge className={cn(badge.color && badgeColor(badge.color), badge.tooltip && 'pointer-events-auto')} title={badge.tooltip}>
-          {badge.text}
-        </SidebarMenuBadge>
-      )}
+      {badge &&
+        (badge.tooltip ? (
+          <Tooltip>
+            <TooltipTrigger
+              {...slot(
+                <SidebarMenuBadge className={cn(badge.color && badgeColor(badge.color), 'pointer-events-auto')} aria-hidden="true" />,
+                badge.text,
+              )}
+            />
+            <TooltipContent side="right">{badge.tooltip}</TooltipContent>
+          </Tooltip>
+        ) : (
+          <SidebarMenuBadge className={cn(badge.color && badgeColor(badge.color))} aria-hidden="true">
+            {badge.text}
+          </SidebarMenuBadge>
+        ))}
     </SidebarMenuItem>
   );
 }
