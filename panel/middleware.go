@@ -22,12 +22,17 @@ import (
 	"github.com/florinp/tungsten/wire"
 )
 
-// authenticate sends guests to the login page, after saving the URL they
-// asked for so the login returns them to it. Requests that expect JSON get
-// 401.
-type authenticate[U any] struct{ p *Panel[U] }
+// Authenticate sends guests to the panel's login page, after saving the URL
+// they asked for so the login returns them to it. Requests that expect JSON
+// get 401. A guest whose password was right but who still owes a second
+// factor goes to the code challenge instead.
+//
+// The panel applies it to its own pages. Apps can put it on their own routes
+// to send guests to a panel's login instead of the route named "login". It
+// does not run the panel's Access gate.
+type Authenticate[U any] struct{ Panel *Panel[U] }
 
-func (m authenticate[U]) Handle(r *web.Request, next web.Next) *web.Response {
+func (m Authenticate[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	if auth.User[U](r) != nil {
 		return next(r)
 	}
@@ -38,11 +43,11 @@ func (m authenticate[U]) Handle(r *web.Request, next web.Next) *web.Response {
 		r.Session().Put(intendedKey, r.FullURL())
 	}
 	// A sign-in whose password was right still owes its code.
-	if _, ok := m.p.pending(r); ok {
-		return web.Redirect(m.p.path + "/mfa/challenge")
+	if _, ok := m.Panel.pending(r); ok {
+		return web.Redirect(m.Panel.path + "/mfa/challenge")
 	}
 
-	return web.RedirectRoute(m.p.loginRoute())
+	return web.RedirectRoute(m.Panel.loginRoute())
 }
 
 // intendedKey is the session key auth.RedirectIntended reads.

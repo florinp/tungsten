@@ -29,6 +29,15 @@ panel.New[models.User]("app").UseAppLogin("login")
 
 The shell's user menu signs out through `POST /{panel}/logout`.
 
+To send guests on your own routes to a panel's login page instead of the route named `login`, put the panel's middleware on them. Pass the panel value you gave `tungsten.New`:
+
+```go
+route.Middleware(panel.Authenticate[models.User]{Panel: adminPanel}).
+	Get("/reports", reports.Index)
+```
+
+`panel.Authenticate` only checks that someone is signed in, and saves the URL so the login returns to it. It doesn't run the panel's `Access` gate.
+
 ## Who may open a panel
 
 `Access` is the gate every panel request passes after sign-in. Return an error to refuse:

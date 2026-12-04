@@ -173,3 +173,7 @@ Option A holds, with the scoping one layer lower than sketched: `data.Models.que
 - `Profile()` edits `name` and `email` (checked for uniqueness by hand) and changes the password with `auth.CheckPassword` and `auth.UpdatePassword`.
 - `Before(fn)` runs in `Resource.can`, the single authorization point, so pages, actions, bulk actions and navigation all see it. Q3: `StrictAuthorization()` makes a resource without `Can` a startup error; without it, debug mode logs a warning listing such resources (skipped when `APP_ENV=testing`).
 - U22: username login works when the app sets `auth.Session[U]{Username: "username"}`; `LoginIdentifier("username")` names the form field to match.
+
+## Cleanup after review (2026-12-04)
+
+- `panel.Authenticate[U]{Panel: p}` is exported, so apps can send guests on their own routes to a panel's login page. It checks sign-in only; the `Access` gate stays a separate panel middleware, so the struct has no `Access` step as sketched above.

@@ -163,7 +163,7 @@ func (p *Panel[U]) mfaRoutes(base *routing.Router) {
 	challenge.Post("/mfa/challenge", p.challenge).Name("mfa.challenge.store")
 	challenge.Post("/mfa/challenge/email", p.sendChallengeEmail).Name("mfa.challenge.email")
 
-	setup := base.Middleware(authenticate[U]{p}, gate[U]{p}, secondFactorGate[U]{p: p, setup: true}, share[U]{p})
+	setup := base.Middleware(Authenticate[U]{p}, gate[U]{p}, secondFactorGate[U]{p: p, setup: true}, share[U]{p})
 	setup.Get("/mfa/setup", p.mfaPage).Name("mfa.setup")
 	setup.Get("/mfa/continue", p.mfaContinue).Name("mfa.continue")
 	if p.mfa.App != nil {

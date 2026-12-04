@@ -473,7 +473,7 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 	}
 	// Signed-in users pass the access gate, then give their second factor,
 	// then verify their address, before the panel resolves a tenant.
-	gates := []web.Middleware{authenticate[U]{p}, gate[U]{p}}
+	gates := []web.Middleware{Authenticate[U]{p}, gate[U]{p}}
 	if p.mfa != nil {
 		gates = append(gates, secondFactorGate[U]{p: p})
 	}
