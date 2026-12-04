@@ -3,6 +3,7 @@ package resource
 import (
 	"context"
 	"encoding/json/v2"
+	"maps"
 	"reflect"
 	"slices"
 
@@ -185,6 +186,23 @@ func (r *Resource[T]) recordState(rec T, form *schema.Schema, sc schema.Context)
 	form.Sanitize(sc)
 
 	return state, nil
+}
+
+// browserState is the record's form state as the browser may see it:
+// without the values of the fields VisibleUsing hides on the server. Those
+// fields are inactive, so a save leaves their columns alone.
+func (r *Resource[T]) browserState(rec T, form *schema.Schema, sc schema.Context, state schema.State) schema.State {
+	sc.Record, sc.State = &rec, state
+	hidden := form.HiddenOnServer(sc)
+	if len(hidden) == 0 {
+		return state
+	}
+	out := maps.Clone(state)
+	for _, name := range hidden {
+		delete(out, name)
+	}
+
+	return out
 }
 
 // submissionOf returns the submission of a validated, dehydrated state of

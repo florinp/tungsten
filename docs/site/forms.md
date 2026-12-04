@@ -80,7 +80,7 @@ form.DateTimePicker("ends_at").After("starts_at").
 layout.Group(form.ColorPicker("color")).VisibleWhen(form.Field("active").Truthy())
 ```
 
-`form.Field(path)` has `Eq`, `Ne`, `In`, `NotIn`, `Gt`, `Gte`, `Lt`, `Lte`, `Filled`, `Blank`, `Truthy`, `Falsy` and `Matches`. Combine them with `And`, `Or` and `Not`. Components take `VisibleWhen`, `HiddenWhen`, `DisabledWhen` and `RequiredWhen` (fields), plus `VisibleOn(schema.Create)`, `HiddenOn`, `DisabledOn` and `Disabled`. `VisibleUsing(fn)`, `HiddenUsing(fn)` and `DisabledUsing(fn)` run a Go function on the server instead.
+`form.Field(path)` has `Eq`, `Ne`, `In`, `NotIn`, `Gt`, `Gte`, `Lt`, `Lte`, `Filled`, `Blank`, `Truthy`, `Falsy` and `Matches`. Combine them with `And`, `Or` and `Not`. Components take `VisibleWhen`, `HiddenWhen`, `DisabledWhen` and `RequiredWhen` (fields), plus `VisibleOn(schema.Create)`, `HiddenOn`, `DisabledOn` and `Disabled`. `VisibleUsing(fn)`, `HiddenUsing(fn)` and `DisabledUsing(fn)` run a Go function on the server instead. A field that `VisibleUsing` hides, by itself or through a container around it, is left out of the page, and its saved value is not sent to the browser and not overwritten on save.
 
 A hidden or disabled field is neither validated nor saved.
 

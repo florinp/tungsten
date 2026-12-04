@@ -302,6 +302,31 @@ func (s *Schema) Fields() []Field {
 	return fields
 }
 
+// HiddenOnServer returns the names of the fields outside repeater items
+// that a VisibleUsing callback hides for c, on the field or on a
+// container around it. Their values must not be sent to the browser.
+func (s *Schema) HiddenOnServer(c Context) []string {
+	var names []string
+	var visit func(components []Component, hidden bool)
+	visit = func(components []Component, hidden bool) {
+		for _, component := range components {
+			h := hidden || !component.Common().shownBy(c)
+			if f, ok := component.(Field); ok && h {
+				names = append(names, f.FieldInfo(c).Name)
+			}
+			switch x := component.(type) {
+			case Repeating, Blocks, Itemized:
+				// Their items' fields are part of their value.
+			case Container:
+				visit(x.Components(), h)
+			}
+		}
+	}
+	visit(s.components, false)
+
+	return names
+}
+
 // IDs returns the node ID of every component, including those in repeater
 // item templates, in order.
 func (s *Schema) IDs() []string {

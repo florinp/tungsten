@@ -416,3 +416,29 @@ func mustNodes(t *testing.T, s *schema.Schema, c schema.Context) []wire.Node {
 
 	return nodes
 }
+
+func TestServerHiddenFieldsKeepTheirValuesOffTheBrowser(t *testing.T) {
+	never := func(schema.Context) bool { return false }
+	s := schema.New("form").Components(
+		form.TextInput("title").Live().AfterStateUpdated(func(c schema.Context, set schema.Setter) error {
+			set.Value("secret", "from the hook")
+			set.Value("slug", "visible")
+			return nil
+		}),
+		form.TextInput("slug"),
+		form.TextInput("secret").VisibleUsing(never),
+		layout.Section("Private").Schema(form.TextInput("salary")).VisibleUsing(never),
+		form.Repeater("items").Schema(form.TextInput("note").VisibleUsing(never)),
+	)
+	c := ctx(schema.Edit, schema.State{"title": "x"})
+	if got := s.HiddenOnServer(c); !reflect.DeepEqual(got, []string{"secret", "salary"}) {
+		t.Errorf("HiddenOnServer() = %v, want [secret salary]", got)
+	}
+	result, err := s.Evaluate(c, "title")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := result.Set["secret"]; ok || result.Set["slug"] != "visible" {
+		t.Errorf("the eval sets %v, want slug only", result.Set)
+	}
+}

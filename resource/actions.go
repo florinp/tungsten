@@ -613,8 +613,17 @@ func (e env[T]) Defaults(ctx context.Context) (schema.State, error) {
 	return defaults(form, schema.Context{Context: ctx, Operation: schema.Create, State: schema.State{}}), nil
 }
 
+// State is the record's state for an edit or view modal, which the
+// browser gets.
 func (e env[T]) State(ctx context.Context, rec T) (schema.State, error) {
-	return e.r.recordState(rec, e.r.form(), schema.Context{Context: ctx, Operation: schema.Edit, Record: &rec})
+	form := e.r.form()
+	sc := schema.Context{Context: ctx, Operation: schema.Edit, Record: &rec}
+	state, err := e.r.recordState(rec, form, sc)
+	if err != nil {
+		return nil, err
+	}
+
+	return e.r.browserState(rec, form, sc, state), nil
 }
 
 // Create runs the create pipeline on a state the action validated and

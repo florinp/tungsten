@@ -6,16 +6,21 @@ import (
 	"encoding/json/v2"
 	"fmt"
 	"net/http"
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 
 	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/internal/testapp"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/layout"
+	"github.com/florinp/tungsten/panel"
+	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
+	"github.com/florinp/tungsten/table"
 	"github.com/florinp/tungsten/tungstentest"
 	"github.com/florinp/tungsten/wire"
 )
@@ -228,4 +233,67 @@ func TestAFortyFieldFormIsSmall(t *testing.T) {
 	if buf.Len() >= 60_000 {
 		t.Errorf("a 40-field form is %d bytes gzipped (%d raw), want under 60 KB", buf.Len(), len(encoded))
 	}
+}
+
+// secretCategories hides the description on the server.
+type secretCategories struct{}
+
+func (secretCategories) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(
+		form.TextInput("name").Required(),
+		layout.Section("Private").Schema(form.TextInput("slug")).VisibleUsing(func(schema.Context) bool { return false }),
+		form.TextInput("description").VisibleUsing(func(schema.Context) bool { return false }),
+	)
+}
+
+func (secretCategories) Table(t *table.Table[testapp.Category]) *table.Table[testapp.Category] {
+	return t.Columns(t.Text("name"))
+}
+
+// secretPosts is a simple resource, edited in a modal, that hides the body
+// on the server.
+type secretPosts struct{}
+
+func (secretPosts) Configure(c *resource.Config) { c.Simple = true }
+
+func (secretPosts) Form(s *schema.Schema) *schema.Schema {
+	return s.Components(
+		form.TextInput("title").Required(),
+		form.Textarea("body").HiddenUsing(func(schema.Context) bool { return true }),
+	)
+}
+
+func (secretPosts) Table(t *table.Table[testapp.Post]) *table.Table[testapp.Post] {
+	return t.Columns(t.Text("title")).RecordActions(t.EditAction())
+}
+
+func TestServerHiddenFieldsNeverReachTheBrowser(t *testing.T) {
+	p := panel.New[testapp.User]("secret").UseAppLogin("login").
+		Resources(resource.New[testapp.Category](secretCategories{}), resource.New[testapp.Post](secretPosts{}))
+	client := laraveltest.New(t, testapp.OptionsWith(testapp.Panel(), p), testEnv, laraveltest.RefreshDatabase)
+	admin := client.Create(testapp.Users, testapp.Admin)
+	secret := tungstentest.Panel(t, client, "secret").ActingAs(&admin)
+
+	cat := client.Create(testapp.Categories, func(c *testapp.Category) {
+		c.Name, c.Slug, c.Description = "News", "hidden-slug", "hidden-description"
+	})
+	edit := secret.Edit("categories", cat)
+	body := string(edit.Response().Body)
+	for _, value := range []string{"hidden-slug", "hidden-description"} {
+		if strings.Contains(body, value) {
+			t.Errorf("the edit page holds the server-hidden value %q", value)
+		}
+	}
+	// Saving leaves the hidden columns alone.
+	edit.Set("name", "Renamed").Submit().AssertHasNoErrors()
+	client.AssertDatabaseHas("categories", db.Values{"id": cat.ID, "name": "Renamed", "slug": "hidden-slug", "description": "hidden-description"})
+
+	// The same for an edit modal's mounted state.
+	post := client.Create(testapp.Posts, func(p *testapp.Post) { p.Title, p.Body = "Hello", "hidden-body" })
+	mount := secret.List("posts").MountAction("edit", post)
+	if body, ok := mount.Data()["body"]; ok {
+		t.Errorf("the edit modal's state holds the server-hidden body %v", body)
+	}
+	mount.SetActionData(tungstentest.State{"title": "Changed"}).CallAction().AssertHasNoActionErrors()
+	client.AssertDatabaseHas("posts", db.Values{"id": post.ID, "title": "Changed", "body": "hidden-body"})
 }

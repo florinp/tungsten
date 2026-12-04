@@ -116,7 +116,7 @@ form.TextInput("title").
   - `errors`: optional
 - **Stateless.** There is no server-side form session. Everything needed to rebuild the schema is in the signed page reference plus the posted state.
 - **Race handling.** Each eval request carries a sequence number, and the client drops responses older than the latest one for the same `changed` path. `set` writes skip any field the user edited after the request left (a per-field "edited since" counter in the form store; ADR-004). Fields being patched show a skeleton for at most 150 ms, then a spinner.
-- **Server-only visibility.** `VisibleUsing(func(c schema.Context) bool)` also exists. It is evaluated when the page renders and on eval responses. It is the fallback when a rule cannot be written as a `cond.Condition`, such as a rule that checks a permission or a record relation.
+- **Server-only visibility.** `VisibleUsing(func(c schema.Context) bool)` also exists. It is evaluated when the page renders and on eval responses. It is the fallback when a rule cannot be written as a `cond.Condition`, such as a rule that checks a permission or a record relation. As built (review fix, 2026-12-04): the values of fields it hides, outside repeater items, are left out of `data.record` on the edit page, of an edit or view modal's mounted state, and of an eval response's `set` (`Schema.HiddenOnServer`). They stay inactive, so saving leaves their columns alone (`TestServerHiddenFieldsNeverReachTheBrowser`).
 
 ### What goes where
 

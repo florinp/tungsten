@@ -418,7 +418,7 @@ func (r *Resource[T]) edit(req *web.Request) *web.Response {
 	if _, err := r.renderWidgets(req, pageCtx[T]{kind: EditPage, c: c, rec: &rec}, &page, props); err != nil {
 		return web.Fail(err)
 	}
-	props["data.record"] = state
+	props["data.record"] = r.browserState(rec, form, sc, state)
 
 	return Render(req, page, props)
 }

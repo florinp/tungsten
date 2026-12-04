@@ -2,6 +2,7 @@ package schema
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/florinp/tungsten/cond"
 	"github.com/florinp/tungsten/wire"
@@ -24,10 +25,16 @@ func (s *Schema) Evaluate(c Context, changed string) (wire.EvalResult, error) {
 		if err := e.Info.AfterStateUpdated(e.Context(c), set); err != nil {
 			return wire.EvalResult{}, err
 		}
+		hidden := s.HiddenOnServer(c)
 		for _, w := range set.writes {
-			result.Set[w.path] = w.value
 			c.State.Set(w.path, w.value)
 			paths = append(paths, w.path)
+			// A field hidden on the server keeps its value off the
+			// browser.
+			top, _, _ := strings.Cut(w.path, ".")
+			if !slices.Contains(hidden, top) {
+				result.Set[w.path] = w.value
+			}
 		}
 		break
 	}

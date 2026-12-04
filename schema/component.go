@@ -180,7 +180,8 @@ func (b *ComponentBase[S]) HiddenOn(ops ...Operation) S {
 // VisibleUsing shows the component only when fn returns true. fn runs on
 // the server, when the page renders and when an eval response re-renders
 // the component, so it may check permissions or the record. A component it
-// hides is left out of the page, and its value is never validated or saved.
+// hides is left out of the page, and its value is never sent to the
+// browser, validated or saved.
 func (b *ComponentBase[S]) VisibleUsing(fn func(c Context) bool) S {
 	b.common.visibleUsing = append(b.common.visibleUsing, fn)
 
