@@ -6,7 +6,7 @@
 - Node.js and npm, for the app's Vite frontend.
 - A Laravel for Go app with a React frontend, made with `laravel new --go`.
 
-The current version is `0.2.1`. Tungsten's major and minor version follow Laravel for Go's, so 0.2.x works with `go.laravel.com` v0.2.x; the patch version is Tungsten's own. The version is the value of `panel.Version`, and the installer pins the npm package and the registry to it.
+The current version is `0.2.2`. Tungsten's major and minor version follow Laravel for Go's, so 0.2.x works with `go.laravel.com` v0.2.x; the patch version is Tungsten's own. The version is the value of `panel.Version`, and the installer pins the npm package and the registry to it.
 
 ## Add the Go module
 
@@ -58,7 +58,7 @@ The command asks no questions. It:
 1. Runs `shadcn init` if the app has no `components.json`.
 2. Picks the base adapter for the `style` in `components.json`: `slot` for `base-*` styles, `slot-radix` for `radix-*` ones.
 3. Installs `@tungsten-admin/core` at the framework's exact version.
-4. Runs `npx tungsten sync` with the panel and the base adapter from the [GitHub registry](https://github.com/florinp/tungsten-registry) at `v0.2.1`, which installs the registry items and never overwrites a file that exists. It keeps the exact versions the registry pins its npm dependencies to, such as `recharts@3.8.0`. `resources/js/tungsten.tsx` is written on the first install only.
+4. Runs `npx tungsten sync` with the panel and the base adapter from the [GitHub registry](https://github.com/florinp/tungsten-registry) at `v0.2.2`, which installs the registry items and never overwrites a file that exists. It keeps the exact versions the registry pins its npm dependencies to, such as `recharts@3.8.0`. `resources/js/tungsten.tsx` is written on the first install only.
 5. Writes `resources/js/components/tungsten/.tungsten-lock.json`.
 6. Writes the [agent skills](#agent-skills) to `.agents/skills/`.
 
@@ -70,8 +70,8 @@ Its flags:
 | `--skip-npm` | off | Only check that the app has a frontend; run no npm or npx command. |
 | `--base` | `base` | The component library `shadcn init` sets up when the app has none: `base` or `radix`. |
 | `--preset` | `nova` | The shadcn preset `shadcn init` uses when the app has none. |
-| `--registry` | `florinp/tungsten-registry#v0.2.1` | Where the `@tungsten` items come from: a GitHub repository and ref, or a directory built by the registry's `scripts/build-local.mjs`. |
-| `--core` | `@tungsten-admin/core@0.2.1` | The npm package spec of the core package, such as a path to a packed `.tgz`. |
+| `--registry` | `florinp/tungsten-registry#v0.2.2` | Where the `@tungsten` items come from: a GitHub repository and ref, or a directory built by the registry's `scripts/build-local.mjs`. |
+| `--core` | `@tungsten-admin/core@0.2.2` | The npm package spec of the core package, such as a path to a packed `.tgz`. |
 | `--skip-skills` | off | Don't write the agent skills. |
 
 See [Commands](./commands.md) for every command.
