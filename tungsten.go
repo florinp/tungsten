@@ -29,6 +29,7 @@ import (
 
 	"github.com/florinp/tungsten/internal/runs"
 	"github.com/florinp/tungsten/internal/upload"
+	"github.com/florinp/tungsten/mfa"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/panel"
 	"github.com/florinp/tungsten/plugin"
@@ -113,6 +114,12 @@ func (p *Package) Register(app *laravel.Registrar) error {
 	}
 	if notifies {
 		p.registerNotifications(app)
+	}
+	for _, pn := range p.panels {
+		if pn.HasMFA() {
+			app.Migrations(mfa.Migration)
+			break
+		}
 	}
 	app.Schedule(func(_ context.Context, s *schedule.Schedule) {
 		s.Call(PruneUploadsTask, p.PruneUploads).Hourly()

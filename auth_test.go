@@ -12,6 +12,7 @@ import (
 
 	"github.com/florinp/tungsten"
 	"github.com/florinp/tungsten/internal/testapp"
+	"github.com/florinp/tungsten/mfa"
 	"github.com/florinp/tungsten/panel"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/tungstentest"
@@ -124,4 +125,24 @@ func TestTheNavigationHasTheDashboardAndResources(t *testing.T) {
 	adminPanel(t, client).
 		AssertNavigationGroup("", "Dashboard", "Events", "Categories", "Articles").
 		AssertNavigationGroup("Content", "Posts")
+}
+
+func TestMFARegistrationAndVerificationCheckTheUserType(t *testing.T) {
+	cases := map[string]struct {
+		p    *panel.Panel[testapp.User]
+		want string
+	}{
+		"no method":          {panel.New[testapp.User]("admin").MFA(mfa.Required()), "MFA needs a method"},
+		"another user type":  {panel.New[testapp.User]("admin").MFA(mfa.App(), mfa.RequiredFor(func(context.Context, *testapp.Post) bool { return true })), "mfa.RequiredFor takes a func of *testapp.Post"},
+		"email without mail": {panel.New[testapp.User]("admin").MFA(mfa.Email()), "mfa.Email mails users their codes"},
+		"verification":       {panel.New[testapp.User]("admin").EmailVerification(), "EmailVerifiedAt"},
+	}
+	for name, c := range cases {
+		if err := c.p.Check(); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: got %v, want an error with %q", name, err, c.want)
+		}
+	}
+	if err := panel.New[testapp.User]("admin").MFA(mfa.App(), mfa.RequiredFor(func(context.Context, *testapp.User) bool { return true })).Registration().Check(); err != nil {
+		t.Errorf("a valid panel fails: %v", err)
+	}
 }

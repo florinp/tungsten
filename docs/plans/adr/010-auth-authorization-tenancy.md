@@ -98,7 +98,7 @@ Laravel for Go provides (research/laravel-go.md Part C, "Authentication" and "Au
 | Step | Mechanism |
 |---|---|
 | Login with MFA enabled | `auth.Validate[U]` checks credentials **without** logging in. The user ID and a short expiry go into the session under `tungsten.mfa.pending`, and the response redirects to `admin.mfa.challenge`. |
-| Challenge | A TOTP code is verified with a Go TOTP library (candidate `github.com/pquerna/otp`, UNVERIFIED for the 2026 maintenance state) against a secret stored in a `crypt.Encrypted[string]` field. Recovery codes are stored as hashes. On success: `auth.Login[U]`, then a session regenerate (https://laravel.com/go/docs/authentication#logging-in-manually). |
+| Challenge | A TOTP code is verified with RFC 6238 implemented in `mfa/totp.go` (M11: `github.com/pquerna/otp` is not maintained, U13) against a secret stored in a `crypt.Encrypted[string]` field. Recovery codes are stored as hashes. On success: `auth.Login[U]`, then a session regenerate (https://laravel.com/go/docs/authentication#logging-in-manually). |
 | Storage | The developer's `U` implements an interface: `mfa.User` with `MFASecret() *crypt.Encrypted[string]`, `RecoveryCodes() …`, and setters. Alternatively the package's own `tungsten_mfa` table keyed by user ID (migration via `app.Migrations`), which needs no model change. **Default: the package table** (logged in `91`). |
 | Enforcement | `panel.MFA(mfa.App(), mfa.Required())`. A required-but-not-set-up user is sent to the setup page after login. |
 | Email codes | `mfa.Email()` sends a six-digit code through Laravel for Go mail and keeps a hash in the cache with a 10-minute TTL (https://laravel.com/go/docs/cache). |
@@ -141,6 +141,16 @@ panel.New[models.User]("app").
 - **Cost:** the panel type is generic over `U` (`panel.Panel[U]`). A non-generic `panel.Any` interface erases it for the plugin and package APIs.
 - **Cost:** without multiple guards, "admins and customers in separate tables" is not supported. Logged in `91` with the recommended answer "a single `users` table with a role column; or run the admin as a separate binary".
 - **Cost:** tenancy scoping lives in the data layer, so a resource that bypasses `data.Source` and queries `model.Query[T]` directly in a custom page must scope by hand. `tenancy.Scope[T](ctx, q)` is offered for that.
+
+## Milestone 11 result (2026-12-04): MFA, registration and verification as built
+
+Part 3 holds. Details are in subsystems/auth-and-mfa.md, "As built (M11)". The differences:
+
+- No TOTP library: `pquerna/otp` is not maintained (U13), so `mfa/totp.go` implements RFC 6238 (S19). The secret is encrypted with `crypt.EncryptString` in `tungsten_mfa.app_secret`, not a `crypt.Encrypted[string]` field.
+- Recovery codes and email codes are hashed with HMAC-SHA256 keyed from the app key, not `hash.Make` (S25). Each is used up with a compare-and-swap, so two requests can't both spend one code.
+- The app has one guard, so a user can be signed in without having given a code to this panel: through the app's own login, another panel, or `ActingAs`. The session remembers which user gave a code (`tungsten.mfa.passed`); a signed-in user who hasn't is sent to the challenge (step-up), and the success regenerates the session.
+- Gates run in this order: authenticate, `Access`, second factor, email verification, tenant resolution. Pages answer with redirects; requests that expect JSON get 403 (signed in) or 401 (a sign-in awaiting its code is still a guest).
+- Registration and email verification are panel options, `Registration()` and `EmailVerification()`. Verification reuses `auth.RequireVerifiedEmail` and `auth.VerifyEmail`; the panel signs its own links with `urls.TemporarySignedRoute`, because `auth.VerificationLink` builds links to the global `verification.verify` route only.
 
 ## Milestone 10 result (2026-12-04): tenancy as built
 

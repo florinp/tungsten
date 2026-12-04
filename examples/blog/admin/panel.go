@@ -10,6 +10,7 @@ import (
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/layout"
+	"github.com/florinp/tungsten/mfa"
 	"github.com/florinp/tungsten/panel"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/theme"
@@ -72,5 +73,15 @@ func Panel() *panel.Panel[models.User] {
 		// The bell: exports, imports and the posts' "Send me a
 		// notification" report here. Broadcasting is off by default, so
 		// the bell polls (R10).
-		DatabaseNotifications()
+		DatabaseNotifications().
+		// Admins may add an authenticator app or email codes to their
+		// sign-in. The seeded mfa@example.com must set one up first.
+		MFA(mfa.App(mfa.Issuer("Blog Admin")), mfa.Email(), mfa.RequiredFor(MustUseMFA))
+}
+
+// MustUseMFA picks the admins who must set up two-factor authentication:
+// in this demo, the seeded mfa@example.com. A real app might pick every
+// admin.
+func MustUseMFA(_ context.Context, u *models.User) bool {
+	return u.Email == "mfa@example.com"
 }

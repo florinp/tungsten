@@ -13,6 +13,8 @@
             .remember { display: flex; gap: .5rem; align-items: center; font-weight: 400; }
             .error { color: #dc2626; font-size: .875rem; margin: 0; }
             button { background: #171717; color: #fff; border: 0; border-radius: 8px; padding: .625rem; font: inherit; font-weight: 500; cursor: pointer; }
+            .register { font-size: .875rem; margin: 0; text-align: center; }
+            .register a { color: #525252; }
         </style>
     </head>
     <body>
@@ -29,6 +31,7 @@
             {{with error "password"}}<p class="error">{{.}}</p>{{end}}
             <label class="remember"><input type="checkbox" name="remember" value="1"> Remember me</label>
             <button type="submit">Sign in</button>
+            <p class="register"><a href="{{route "app.register"}}">New writer? Create an account</a></p>
         </form>
     </body>
 </html>

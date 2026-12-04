@@ -18,7 +18,7 @@ import {
   type Notification,
 } from '@tungsten-admin/core';
 import { Link, router } from '@inertiajs/react';
-import { ChevronDownIcon, ChevronsUpDownIcon, LogOutIcon, MonitorIcon, MoonIcon, SunIcon, UserIcon } from 'lucide-react';
+import { ChevronDownIcon, ChevronsUpDownIcon, LogOutIcon, MonitorIcon, MoonIcon, ShieldCheckIcon, SunIcon, UserIcon } from 'lucide-react';
 import { Fragment, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
@@ -269,7 +269,7 @@ function NavItemView({ item }: { item: NavItem }) {
 const appearanceIcons = { light: SunIcon, dark: MoonIcon, system: MonitorIcon } as const;
 
 /**
- * UserMenu lists, in order: the profile link, the panel's own entries, the
+ * UserMenu lists, in order: the profile and two-factor links, the panel's own entries, the
  * appearance and language switchers, and signing out.
  */
 function UserMenu() {
@@ -280,6 +280,7 @@ function UserMenu() {
   const locale = shared.locale;
   const switchLocale = locale && locale.available.length > 1 && locale.switchUrl;
   const profile = shared.auth?.profile;
+  const mfa = shared.auth?.mfa;
   const logout = shared.auth?.logout;
 
   const sections: ReactNode[] = [];
@@ -288,6 +289,7 @@ function UserMenu() {
   if (before.length > 0) sections.push(<HookSlot key="before" name="user-menu.before" wrap={(children) => <div className="px-2 py-1.5">{children}</div>} />);
   const links = [
     profile && <DropdownMenuItem key="profile" {...slot(<Link href={profile} />, <><UserIcon />{t('shell.profile')}</>)} />,
+    mfa && <DropdownMenuItem key="mfa" {...slot(<Link href={mfa} />, <><ShieldCheckIcon />{t('shell.mfa')}</>)} />,
     ...(shared.userMenu ?? []).map((item, index) =>
       item.kind === 'separator' ? (
         <DropdownMenuSeparator key={index} />

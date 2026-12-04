@@ -57,3 +57,16 @@ func TestEnglishLabelsStayEnglish(t *testing.T) {
 		Submit().
 		AssertErrorMessage("title", "The Title field is required.")
 }
+
+func TestGermanTranslatesTheMFAChallenge(t *testing.T) {
+	client := tests.New(t)
+	user := adminWith(t, client, "ada@example.com")
+	withApp(t, client, user)
+	admin := tungstentest.Panel(t, client, "admin").WithLocale("de-DE,de;q=0.9")
+	admin.Login("ada@example.com", "password")
+
+	if title := admin.MFAChallenge().PageProps().Title; title != "Zwei-Faktor-Authentifizierung" {
+		t.Errorf("the challenge's title is %q", title)
+	}
+	admin.CompleteMFA("000000").AssertErrorMessage("code", "Der Code ist ungültig.")
+}

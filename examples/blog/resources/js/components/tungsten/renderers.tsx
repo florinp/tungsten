@@ -7,6 +7,7 @@ import { ColorPickerField } from '@/components/tungsten/fields/color-picker';
 import { DateTimePickerField } from '@/components/tungsten/fields/date-time-picker';
 import { FileUploadField } from '@/components/tungsten/fields/file-upload';
 import { HiddenField } from '@/components/tungsten/fields/hidden';
+import { OneTimeCodeField } from '@/components/tungsten/fields/one-time-code';
 import { KeyValueField } from '@/components/tungsten/fields/key-value';
 import { RadioField } from '@/components/tungsten/fields/radio';
 import { RepeaterField } from '@/components/tungsten/fields/repeater';
@@ -20,6 +21,7 @@ import { ToggleButtonsField } from '@/components/tungsten/fields/toggle-buttons'
 import { ColorEntry, IconEntry, ImageEntry, Infolist, KeyValueEntry, RepeatableEntry, TextEntry as TextEntryNode } from '@/components/tungsten/entries/entries';
 import { SchemaForm } from '@/components/tungsten/form';
 import { LinkNode } from '@/components/tungsten/link';
+import { MFAMethodsNode, QRCodeNode, RecoveryCodesNode } from '@/components/tungsten/mfa';
 import { FieldsetLayout } from '@/components/tungsten/layouts/fieldset';
 import { GridLayout } from '@/components/tungsten/layouts/grid';
 import { GroupLayout } from '@/components/tungsten/layouts/group';
@@ -35,6 +37,9 @@ import { ChartWidget, StatsWidget, TableWidget, WidgetsGrid } from '@/components
 export const renderers: Record<string, AnyComponent> = {
   form: SchemaForm,
   link: LinkNode,
+  'mfa.qr-code': QRCodeNode,
+  'mfa.recovery-codes': RecoveryCodesNode,
+  'mfa.methods': MFAMethodsNode,
   error: ErrorPage,
   table: DataTable,
   infolist: Infolist,
@@ -70,6 +75,7 @@ export const renderers: Record<string, AnyComponent> = {
   'field.key-value': KeyValueField,
   'field.color-picker': ColorPickerField,
   'field.hidden': HiddenField,
+  'field.one-time-code': OneTimeCodeField,
   'field.text': TextEntry,
   'field.repeater': RepeaterField,
   'field.file-upload': FileUploadField,

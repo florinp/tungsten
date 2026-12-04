@@ -91,6 +91,7 @@ export {
 } from './appearance.js';
 export { PanelTheme, type PanelThemeProps } from './panel-theme.js';
 export { badgeFor, filterTenants, navGroupKey, pageLayout, SIDEBAR_KEY, useNavGroupOpen, useSidebarOpen } from './navigation.js';
+export { normalizeCode, recoveryCodesFile } from './mfa.js';
 export { send, type Progress, type SendOptions } from './http.js';
 export {
   fieldEndpoints,

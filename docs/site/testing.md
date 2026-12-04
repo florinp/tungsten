@@ -130,6 +130,22 @@ a.PageForm("site-settings").
 a.AssertRenderHook(hook.SidebarFooter, "app.version")
 ```
 
+Two-factor sign-in, registration and verification have helpers too. `mailtest` holds the mails:
+
+```go
+sent := mailtest.New(client)
+admin.Login("ada@example.com", "password")
+secret, codes := admin.SetUpApp()          // reads the key, enters the app's code
+admin.Logout()
+client.Travel(mfa.Period)                   // a code works once, so wait for the next
+admin.Login("ada@example.com", "password")
+admin.CompleteMFA(admin.TOTP(secret)).AssertRedirectedTo("/admin")
+admin.CompleteMFA(codes[0], "recovery")     // or a recovery code, or tungstentest.EmailCode(t, sent, email)
+
+app.Registration().Fill(tungstentest.State{"name": "Ada", "email": "ada@example.com", "password": "a-long-password", "password_confirmation": "a-long-password"}).Submit()
+app.Follow(tungstentest.VerificationLink(t, sent, "ada@example.com")).AssertOK()
+```
+
 `PageTester` also has `Custom()` for a component page's props and `Prop(name)` for a `tungsten.Render` page. `PanelTester` has `LoginPage`, `Login`, `Logout`, `PasswordRequest`, `PasswordReset`, `PasswordResetLink`, `Profile`, `WithLocale`, `SwitchLocale`, `Visit`, `Shared`, `Badges`, `AssertNavigationHas`, `AssertNavigationGroup` and `Hooks`.
 
 ## Testing a plugin

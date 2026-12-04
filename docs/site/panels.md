@@ -63,6 +63,9 @@ Panel IDs must be unique. Route names are prefixed with the ID, such as `admin.p
 | `PasswordReset()` | Adds "Forgot your password?" to the login page. |
 | `RegisterGlobalResetRoute()` | Registers the app's `password.reset` route and turns on `PasswordReset`. |
 | `Profile()` | A profile page for name, email and password. |
+| `Registration()` | A sign-up page at `/{panel}/register`, linked from the login page. |
+| `EmailVerification()` | Keeps users with an unverified address out until they open the link mailed to them. |
+| `MFA(opts...)` | Two-factor authentication: an authenticator app, email codes and recovery codes. |
 | `UserDisplay(fn)` | How the shell shows the user: `panel.UserInfo{Name, Email, AvatarURL}`. |
 | `Before(fn)` | Runs before every resource's `Can`. |
 | `StrictAuthorization()` | Makes a resource without `Can` a startup error. |

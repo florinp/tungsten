@@ -274,6 +274,8 @@ type AuthLinks struct {
 	// Logout takes a POST.
 	Logout  string `json:"logout,omitzero"`
 	Profile string `json:"profile,omitzero"`
+	// MFA is the two-factor authentication page, in a panel with MFA.
+	MFA string `json:"mfa,omitzero"`
 }
 
 // Locale is the page's locale and the ones the user may switch to.
@@ -323,6 +325,44 @@ const (
 type LinkProps struct {
 	Label string `json:"label"`
 	URL   string `json:"url"`
+	// Method is "post" for a link that posts, such as "Sign out", drawn
+	// as a button; it is a plain link otherwise.
+	Method string `json:"method,omitzero"`
+}
+
+// QRCodeProps are the props of an "mfa.qr-code" node: the code an
+// authenticator app scans to add an account.
+type QRCodeProps struct {
+	// Image is the QR code, an SVG image in a data: URL.
+	Image string `json:"image"`
+	// Secret is the key for typing in by hand, in groups of four.
+	Secret string `json:"secret"`
+	// Label is the image's alternative text.
+	Label string `json:"label"`
+}
+
+// RecoveryCodesProps are the props of an "mfa.recovery-codes" node: new
+// recovery codes, shown once.
+type RecoveryCodesProps struct {
+	Codes []string `json:"codes"`
+	// Filename is the name of the text file the codes download as.
+	Filename string `json:"filename"`
+}
+
+// MFAMethodsProps are the props of an "mfa.methods" node: the user's
+// two-factor methods, each with links to set it up or turn it off.
+type MFAMethodsProps struct {
+	Methods []MFAMethod `json:"methods"`
+}
+
+// MFAMethod is one two-factor method on the MFA page.
+type MFAMethod struct {
+	// ID is "app", "recovery" or "email".
+	ID          string      `json:"id"`
+	Label       string      `json:"label"`
+	Description string      `json:"description,omitzero"`
+	Enabled     bool        `json:"enabled"`
+	Actions     []LinkProps `json:"actions"`
 }
 
 // ErrorProps are the props of an "error" node: the body of an error page.
@@ -665,6 +705,15 @@ type ColorPickerProps struct {
 	FieldProps `json:",inline"`
 	// Format is "hex", "rgb", "rgba" or "hsl".
 	Format string `json:"format"`
+}
+
+// OneTimeCodeProps are the props of a "field.one-time-code" node: a code
+// typed into one box per character, such as a two-factor code.
+type OneTimeCodeProps struct {
+	FieldProps `json:",inline"`
+	Length     int `json:"length"`
+	// Pattern is "digits" or "alphanumeric".
+	Pattern string `json:"pattern"`
 }
 
 // HiddenProps are the props of a "field.hidden" node.

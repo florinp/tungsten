@@ -229,7 +229,7 @@ panel.New[models.User]("app").
 
 ### Routes and URLs
 
-- Route mode: the login, logout, locale and password routes stay at `/app/...`. `GET /app` sends the user to their tenant: `Default`, else the one remembered in the session (`tungsten.tenant.<panel>`), else the first. With no tenant it goes to `/app/new`, the register page, or answers 403. Everything else is under `/app/{tenant}/...`, with its own 404 fallback. The tenant profile is `/app/{tenant}/tenant-profile`. A tenant whose route key is `new`, `login`, `logout`, `password` or `-` is shadowed by those routes; reject such slugs in the register form.
+- Route mode: the login, logout, locale and password routes stay at `/app/...`. `GET /app` sends the user to their tenant: `Default`, else the one remembered in the session (`tungsten.tenant.<panel>`), else the first. With no tenant it goes to `/app/new`, the register page, or answers 403. Everything else is under `/app/{tenant}/...`, with its own 404 fallback. The tenant profile is `/app/{tenant}/tenant-profile`. A tenant whose route key is `new`, `login`, `logout`, `password` or `-` is shadowed by those routes; reject such slugs in the register form. M11 adds `register`, `email` and `mfa` to that list when the panel has registration, email verification or MFA.
 - Domain mode: the tenant group is `route.Domain(cfg.Domain).Prefix("/app")`; the login, `/app` redirect and register page are served on every host, so on `APP_URL`. Sign-in must share its session with the subdomains (`SESSION_DOMAIN=.example.com`); `TrustHosts` trusts `APP_URL`'s subdomains by default. Switcher links and redirects to a tenant are absolute, with `APP_URL`'s scheme and port.
 - The panel builds URLs from a base path (`/app/acme`, or `/app` in domain mode), not with `urls.Route`. Navigation, breadcrumbs, redirects, action URLs, the bell and download links all carry it.
 - The switcher links to each tenant's dashboard, not to the same page in the other tenant: a page of one tenant's record has no counterpart.
@@ -272,3 +272,7 @@ acme.TenantProfile().Fill(state).Submit()
 ### S18 / U23
 
 `model.Unique[T](column...)` and `model.Exists[T](column...)` both have `Where(column, value)` and `WhereGroup(func(*model.Builder[T]) *model.Builder[T])` (`go.laravel.com@v0.1.1/model/rule.go`). No `tenancy.Unique` fallback is needed.
+
+### Gates with MFA and verification (M11)
+
+A tenant panel runs authenticate, `Access`, the second-factor gate and the verification gate before it resolves the tenant, so a user who owes a code or an unverified address learns nothing about tenants. The MFA, registration and verification routes stay at `/{panel}`, beside login. User registration (`/{panel}/register`) is a guest page and tenant registration (`/{panel}/new`) a signed-in one, so they don't collide; the blog's `/app` sends a new writer from one to the other after verification.

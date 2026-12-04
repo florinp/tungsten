@@ -27,6 +27,15 @@ func database(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	// This admin must set up two-factor authentication at their first
+	// sign-in (admin.MustUseMFA).
+	if _, err := factories.User.Create(ctx, func(user *models.User) {
+		user.Name = "MFA Admin"
+		user.Email = "mfa@example.com"
+		user.IsAdmin = true
+	}); err != nil {
+		return err
+	}
 	// Only admins write posts: the post form's author select offers them.
 	writers, err := factories.User.CreateMany(ctx, 4, factories.Admin)
 	if err != nil {

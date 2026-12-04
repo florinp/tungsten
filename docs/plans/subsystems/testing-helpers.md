@@ -289,3 +289,9 @@ View page, infolist and widget helpers as built (M7): see ADR-016, "Milestone 7 
 - `WidgetsTester.FilterChart(id, value)` and `AssertChartFilter(id, value)`.
 - A list tester's reload after a change now asks for the table's `reloads` too, as the browser does. `ListTester.Widgets()` reopens the page after a change.
 - `tungstentest/testuser` is a small app for plugin tests: `User`, `Users`, `Admin`, `Migrations`, `Env`, `Panel(id)` and `Options(panels, migrations...)`. The example plugin's tests use it.
+
+## M11 result (2026-12-04)
+
+- MFA: `TOTP(secret, at)`, `PanelTester.TOTP`, `MFAChallenge`, `CompleteMFA`, `SetUpApp`, `MFASetup`, `MFAMethods`, `AppSetup`, `EmailSetup`, `DisableMFA`, `RegenerateRecoveryCodes` and `RecoveryCodes(t, form)`.
+- Registration and verification: `Registration`, `VerificationNotice`, `ResendVerification` and `Follow(link)`.
+- Mail: `VerificationLink(t, sent, email)` and `EmailCode(t, sent, email)` read the last verification link or sign-in code sent to an address through `mailtest`.

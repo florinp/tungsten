@@ -85,11 +85,20 @@ export function filterTenants(tenants: TenantOption[], term: string): TenantOpti
 }
 
 /**
- * AUTH_KINDS are the page kinds drawn without the panel's sidebar: the
- * sign-in pages, and the page that registers a tenant, which a user with
- * no tenant yet sees.
+ * SIMPLE_KINDS are page kinds drawn without the panel's sidebar besides
+ * the auth.* pages: the page that registers a tenant, which a user with no
+ * tenant yet sees.
  */
-const AUTH_KINDS = new Set(['auth.login', 'auth.password-request', 'auth.password-reset', 'tenant.register']);
+const SIMPLE_KINDS = new Set(['tenant.register']);
+
+/**
+ * isAuthKind reports whether kind is a sign-in step: signing in,
+ * registering, resetting a password, verifying an address, and the
+ * two-factor pages. The profile is a panel page.
+ */
+function isAuthKind(kind: string): boolean {
+  return kind.startsWith('auth.') && kind !== 'auth.profile';
+}
 
 /**
  * pageLayout says how the shell frames a page: "simple" is a centered card
@@ -97,7 +106,7 @@ const AUTH_KINDS = new Set(['auth.login', 'auth.password-request', 'auth.passwor
  * "panel" is the sidebar and header.
  */
 export function pageLayout(page: Pick<Page, 'kind'>, shared: Pick<Shared, 'user'>): 'panel' | 'simple' {
-  if (AUTH_KINDS.has(page.kind)) return 'simple';
+  if (isAuthKind(page.kind) || SIMPLE_KINDS.has(page.kind)) return 'simple';
   if (page.kind === 'error' && !shared.user) return 'simple';
 
   return 'panel';

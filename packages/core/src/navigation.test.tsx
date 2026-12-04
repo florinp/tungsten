@@ -49,6 +49,10 @@ describe('pageLayout', () => {
     expect(pageLayout({ kind: 'auth.login' }, { user: null })).toBe('simple');
     expect(pageLayout({ kind: 'auth.password-reset' }, { user: null })).toBe('simple');
     expect(pageLayout({ kind: 'auth.profile' }, { user: { name: 'A' } })).toBe('panel');
+    expect(pageLayout({ kind: 'auth.register' }, { user: null })).toBe('simple');
+    expect(pageLayout({ kind: 'auth.email-verification' }, { user: { name: 'A' } })).toBe('simple');
+    expect(pageLayout({ kind: 'auth.mfa-challenge' }, { user: null })).toBe('simple');
+    expect(pageLayout({ kind: 'auth.mfa-setup' }, { user: { name: 'A' } })).toBe('simple');
     expect(pageLayout({ kind: 'tenant.register' }, { user: { name: 'A' } })).toBe('simple');
     expect(pageLayout({ kind: 'tenant.profile' }, { user: { name: 'A' } })).toBe('panel');
     expect(pageLayout({ kind: 'error' }, { user: null })).toBe('simple');

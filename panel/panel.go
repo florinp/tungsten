@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"net/http"
 	"reflect"
+	"slices"
 	"strings"
 
 	"go.laravel.com/auth"
@@ -29,6 +30,7 @@ import (
 	"github.com/florinp/tungsten/internal/sign"
 	"github.com/florinp/tungsten/internal/upload"
 	"github.com/florinp/tungsten/lang"
+	"github.com/florinp/tungsten/mfa"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/tenancy"
@@ -61,6 +63,10 @@ type Panel[U any] struct {
 	throttle   int
 	reset      *resetConfig
 	profile    bool
+
+	mfa          *mfa.Config
+	registration bool
+	verification bool
 
 	theme        theme.Theme
 	locales      []string
@@ -341,6 +347,24 @@ func (p *Panel[U]) Check() error {
 			errs = append(errs, fmt.Errorf("panel %s: PasswordReset needs the panel's own login page, but UseAppLogin(%q) replaces it", p.id, p.appLogin))
 		}
 	}
+	if p.mfa != nil {
+		if err := p.mfa.Check(reflect.TypeFor[U]()); err != nil {
+			errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
+		}
+		if _, ok := any(new(U)).(mail.Recipient); p.mfa.Email != nil && !ok {
+			errs = append(errs, fmt.Errorf("panel %s: mfa.Email mails users their codes, so *%s needs a MailAddress() mail.Address method (mail.Recipient)", p.id, reflect.TypeFor[U]()))
+		}
+	}
+	if p.registration {
+		if err := p.checkRegistration(); err != nil {
+			errs = append(errs, fmt.Errorf("panel %s: Registration creates users: %w", p.id, err))
+		}
+	}
+	if p.verification {
+		if err := checkVerification[U](); err != nil {
+			errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
+		}
+	}
 	if p.profile {
 		fields, err := data.NewFieldMap[U]()
 		if err != nil {
@@ -425,8 +449,8 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 	base := route.Prefix(p.path).Name(p.id+".").Middleware(locale[U]{p}, errorPages[U]{p})
 	base.Post("/-/locale", p.switchLocale).Name("internal.locale")
 	base.Post("/logout", p.logout).Name("logout")
+	guest := base.Middleware(guest[U]{p}, share[U]{p})
 	if p.appLogin == "" {
-		guest := base.Middleware(guest[U]{p}, share[U]{p})
 		guest.Get("/login", p.loginPage).Name("login")
 		guest.Post("/login", p.login).Name("login.store")
 		if p.reset != nil {
@@ -436,13 +460,30 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 			guest.Post("/password/reset", p.resetPassword).Name("password.update")
 		}
 	}
+	if p.registration {
+		guest.Get("/register", p.registerPage).Name("register")
+		guest.Post("/register", p.register).Name("register.store")
+	}
+	if p.mfa != nil {
+		p.mfaRoutes(base)
+	}
+	// Signed-in users pass the access gate, then give their second factor,
+	// then verify their address, before the panel resolves a tenant.
+	gates := []web.Middleware{authenticate[U]{p}, gate[U]{p}}
+	if p.mfa != nil {
+		gates = append(gates, secondFactorGate[U]{p: p})
+	}
+	if p.verification {
+		p.verificationRoutes(base.Middleware(append(slices.Clone(gates), share[U]{p})...))
+		gates = append(gates, requireVerified[U]{p})
+	}
 
-	stack := []web.Middleware{authenticate[U]{p}, gate[U]{p}, share[U]{p}, stage[U]{p}}
+	stack := append(slices.Clone(gates), share[U]{p}, stage[U]{p})
 	group := base
 	if p.tenancy != nil {
 		// Outside a tenant: the panel's path picks the user's tenant,
 		// and the register page creates one.
-		home := base.Middleware(authenticate[U]{p}, gate[U]{p}, share[U]{p})
+		home := base.Middleware(append(slices.Clone(gates), share[U]{p})...)
 		home.Get("/", p.home).Name("home")
 		if p.tenancy.RegisterForm() != nil {
 			home.Get("/new", p.registerTenantPage).Name("tenant.register")
@@ -453,7 +494,7 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 		} else {
 			group = base.Prefix("/{" + p.tenancy.Param() + "}")
 		}
-		stack = []web.Middleware{authenticate[U]{p}, gate[U]{p}, resolveTenant[U]{p}, share[U]{p}, stage[U]{p}}
+		stack = append(slices.Clone(gates), resolveTenant[U]{p}, share[U]{p}, stage[U]{p})
 	}
 	group = group.Middleware(append(stack, p.middleware...)...)
 	group.Get("/", p.dashboard).Name("dashboard")
@@ -695,16 +736,7 @@ func (p *Panel[U]) page(ctx context.Context, route, recordKey string, op schema.
 // userKey returns the signed-in user's primary key as text, or "" for a
 // guest.
 func userKey[U any](ctx context.Context) string {
-	u := auth.User[U](ctx)
-	if u == nil {
-		return ""
-	}
-	key, err := model.KeyField(reflect.TypeFor[U]())
-	if err != nil {
-		return ""
-	}
-
-	return fmt.Sprint(reflect.ValueOf(u).Elem().FieldByIndex(key.Index).Interface())
+	return keyOf(auth.User[U](ctx))
 }
 
 // host is the panel as its resources see it.
@@ -770,6 +802,9 @@ type Any interface {
 	RunPart(ctx context.Context, run runs.Run, n int, after string) (next string, more bool, err error)
 	RunDone(ctx context.Context, run runs.Run, failed error) error
 	RunCleanup(ctx context.Context, run runs.Run) error
+	// HasMFA reports whether the panel has multi-factor authentication,
+	// whose table the package then migrates.
+	HasMFA() bool
 	// TenantScopes describes, in a panel with tenancy, how each resource
 	// is scoped to the tenant, by slug; it is nil without tenancy.
 	TenantScopes() map[string]string

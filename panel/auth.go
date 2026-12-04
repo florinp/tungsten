@@ -25,6 +25,7 @@ import (
 	"github.com/florinp/tungsten/internal/validate"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/layout"
+	"github.com/florinp/tungsten/mfa"
 	"github.com/florinp/tungsten/notify"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/schema"
@@ -68,15 +69,32 @@ func (p *Panel[U]) RegistersGlobalResetRoute() bool { return p.reset != nil && p
 
 // authPage renders an auth page of kind: a form, then links under it.
 func (p *Panel[U]) authPage(r *web.Request, kind string, title, subheading lang.Text, s *schema.Schema, action, method string, submit lang.Text, state map[string]any, links ...wire.LinkProps) *web.Response {
-	sc := schema.Context{Context: r, Operation: schema.Create, State: state}
-	children, err := s.Nodes(sc)
+	node, err := p.formNode(r, s, action, method, submit, state)
 	if err != nil {
 		return web.Fail(err)
 	}
-	body := []wire.Node{{ID: s.ID(), Type: "form", Props: wire.FormProps{Action: action, Method: method, SubmitLabel: string(submit)}, Children: children}}
+	body := []wire.Node{node}
 	for i, l := range links {
 		body = append(body, wire.Node{ID: fmt.Sprintf("link.%d", i), Type: "link", Props: l})
 	}
+
+	return p.simplePage(r, kind, title, subheading, body, state)
+}
+
+// formNode renders the form s, which submits to action.
+func (p *Panel[U]) formNode(r *web.Request, s *schema.Schema, action, method string, submit lang.Text, state map[string]any) (wire.Node, error) {
+	sc := schema.Context{Context: r, Operation: schema.Create, State: state}
+	children, err := s.Nodes(sc)
+	if err != nil {
+		return wire.Node{}, err
+	}
+
+	return wire.Node{ID: s.ID(), Type: "form", Props: wire.FormProps{Action: action, Method: method, SubmitLabel: string(submit)}, Children: children}, nil
+}
+
+// simplePage renders a page of kind with body; state is the state of the
+// form in it, if any.
+func (p *Panel[U]) simplePage(r *web.Request, kind string, title, subheading lang.Text, body []wire.Node, state map[string]any) *web.Response {
 	page := wire.Page{
 		Kind:        kind,
 		Title:       string(title),
@@ -88,8 +106,12 @@ func (p *Panel[U]) authPage(r *web.Request, kind string, title, subheading lang.
 	if kind == "auth.profile" || kind == "tenant.profile" {
 		page.Breadcrumbs = []wire.Crumb{{Label: string(title)}}
 	}
+	var props inertia.Props
+	if state != nil {
+		props = inertia.Props{"data.record": state}
+	}
 
-	return resource.Render(r, page, inertia.Props{"data.record": state})
+	return resource.Render(r, page, props)
 }
 
 // check validates state against the form s, with the request's locale.
@@ -139,6 +161,9 @@ func (p *Panel[U]) loginPage(r *web.Request) *web.Response {
 	if p.reset != nil {
 		links = append(links, wire.LinkProps{Label: string(lang.Key("auth.login.forgot")), URL: p.path + "/password/forgot"})
 	}
+	if p.registration {
+		links = append(links, wire.LinkProps{Label: string(lang.Key("auth.login.register")), URL: p.path + "/register"})
+	}
 
 	return p.authPage(r, "auth.login", lang.Key("auth.login.heading", lang.Args{"brand": p.brand}), "",
 		p.loginForm(), p.path+"/login", "post", lang.Key("auth.login.submit"),
@@ -166,10 +191,13 @@ func (p *Panel[U]) login(r *web.Request) *web.Response {
 		}
 		return web.Fail(err)
 	}
-	if err := auth.Attempt(r, login, text(state, "password"), remember); err != nil {
-		if _, ok := errors.AsType[*web.InputError](err); !ok {
-			return web.Fail(err)
-		}
+	// The user is signed in only once the password, and the code when
+	// they have MFA, are right (ADR-010 Part 3).
+	u, err := auth.Validate[U](r, login, text(state, "password"))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if u == nil {
 		if err := rate.Hit(r, key, limit); err != nil {
 			return web.Fail(err)
 		}
@@ -178,11 +206,20 @@ func (p *Panel[U]) login(r *web.Request) *web.Response {
 	if err := rate.Clear(r, key); err != nil {
 		r.Report(err)
 	}
-	if err := p.allowed(r, auth.User[U](r)); err != nil {
-		if err := auth.Logout(r); err != nil {
+	if err := p.allowed(r, u); err != nil {
+		return web.Invalid(p.identifier, lang.T(r, "auth.denied"))
+	}
+	if p.mfa != nil {
+		st, err := mfa.Load(r, keyOf(u))
+		if err != nil {
 			return web.Fail(err)
 		}
-		return web.Invalid(p.identifier, lang.T(r, "auth.denied"))
+		if st.Enabled() {
+			return p.startChallenge(r, u, st, remember)
+		}
+	}
+	if err := auth.Login(r, u, remember); err != nil {
+		return web.Fail(err)
 	}
 
 	return auth.RedirectIntended(p.path)
@@ -336,16 +373,31 @@ func (p *Panel[U]) resetPassword(r *web.Request) *web.Response {
 	return web.RedirectRoute(p.id + ".login")
 }
 
+// nameField, emailField and the password fields are shared by the
+// profile and registration forms, so both validate alike.
+func nameField() *form.TextInputField {
+	return form.TextInput("name").Required().MaxLength(255).Autocomplete("name").Label(lang.Key("auth.fields.name"))
+}
+
+func emailField() *form.TextInputField {
+	return form.TextInput("email").Email().Required().MaxLength(255).Autocomplete("email").Label(lang.Key("auth.fields.email"))
+}
+
+func newPasswordField() *form.TextInputField {
+	return form.TextInput("password").Password().Revealable().MinLength(8).Confirmed().Autocomplete("new-password")
+}
+
+func confirmationField() *form.TextInputField {
+	return form.TextInput("password_confirmation").Password().Dehydrated(false).Autocomplete("new-password").Label(lang.Key("auth.fields.password_confirmation"))
+}
+
 func (p *Panel[U]) profileForm() *schema.Schema {
 	return schema.New("form").Components(
-		layout.Section(lang.Key("auth.profile.details")).Schema(
-			form.TextInput("name").Required().MaxLength(255).Autocomplete("name").Label(lang.Key("auth.fields.name")),
-			form.TextInput("email").Email().Required().MaxLength(255).Autocomplete("email").Label(lang.Key("auth.fields.email")),
-		),
+		layout.Section(lang.Key("auth.profile.details")).Schema(nameField(), emailField()),
 		layout.Section(lang.Key("auth.profile.password")).Description(lang.Key("auth.profile.password-description")).Schema(
 			form.TextInput("current_password").Password().RequiredWhen(cond.Field("password").Filled()).Dehydrated(false).Autocomplete("current-password").Label(lang.Key("auth.fields.current_password")),
-			form.TextInput("password").Password().Revealable().MinLength(8).Confirmed().Autocomplete("new-password").Label(lang.Key("auth.fields.new_password")),
-			form.TextInput("password_confirmation").Password().Dehydrated(false).Autocomplete("new-password").Label(lang.Key("auth.fields.password_confirmation")),
+			newPasswordField().Label(lang.Key("auth.fields.new_password")),
+			confirmationField(),
 		),
 	)
 }
@@ -357,8 +409,13 @@ func (p *Panel[U]) profileState(u *U) map[string]any {
 }
 
 func (p *Panel[U]) profilePage(r *web.Request) *web.Response {
+	var links []wire.LinkProps
+	if p.mfa != nil {
+		links = append(links, wire.LinkProps{Label: lang.T(r, "auth.mfa.setup.title"), URL: p.path + "/mfa/setup"})
+	}
+
 	return p.authPage(r, "auth.profile", lang.Key("auth.profile.title"), "",
-		p.profileForm(), p.base(r)+"/profile", "put", lang.Key("auth.profile.submit"), p.profileState(auth.User[U](r)))
+		p.profileForm(), p.base(r)+"/profile", "put", lang.Key("auth.profile.submit"), p.profileState(auth.User[U](r)), links...)
 }
 
 // updateProfile handles PUT /{panel}/profile: the name and email, and the
@@ -376,12 +433,12 @@ func (p *Panel[U]) updateProfile(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	nameField, _ := fields.Field("name")
-	emailField, _ := fields.Field("email")
+	nameColumn, _ := fields.Field("name")
+	emailColumn, _ := fields.Field("email")
 	key := fields.Key()
 	email := text(state, "email")
 	id := reflect.ValueOf(u).Elem().FieldByIndex(key.Index).Interface()
-	taken, err := model.Query[U]().Where(emailField.Column, "=", email).Where(key.Column, "!=", id).Exists(r)
+	taken, err := model.Query[U]().Where(emailColumn.Column, "=", email).Where(key.Column, "!=", id).Exists(r)
 	if err != nil {
 		return web.Fail(err)
 	}
@@ -393,11 +450,23 @@ func (p *Panel[U]) updateProfile(r *web.Request) *web.Response {
 		return web.Invalid("current_password", lang.T(r, "auth.profile.current-password-wrong"))
 	}
 
+	values := db.Values{nameColumn.Column: text(state, "name"), emailColumn.Column: email}
+	// A new address is unverified until the user opens the link sent to it.
+	changed := p.verification && email != fmt.Sprint(reflect.ValueOf(u).Elem().FieldByIndex(emailColumn.Index).Interface())
+	if changed {
+		column, unverified, _ := verifiedColumn[U]()
+		values[column] = unverified
+	}
 	err = db.Transaction(r, func(ctx context.Context) error {
-		return model.Update(ctx, u, db.Values{nameField.Column: text(state, "name"), emailField.Column: email})
+		return model.Update(ctx, u, values)
 	})
 	if err != nil {
 		return web.Fail(err)
+	}
+	if changed {
+		if err := p.sendVerificationLink(r, u); err != nil {
+			r.Report(err)
+		}
 	}
 	if password != "" {
 		if err := auth.UpdatePassword(r, password); err != nil {

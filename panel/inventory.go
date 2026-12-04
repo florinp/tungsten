@@ -103,6 +103,11 @@ func (p *Panel[U]) Inventory(ctx context.Context) Inventory {
 		})
 	}
 
+	if p.mfa != nil {
+		for _, t := range []string{"field.one-time-code", "mfa.methods", "mfa.qr-code", "mfa.recovery-codes"} {
+			types[t] = true
+		}
+	}
 	for t := range types {
 		inv.Types = append(inv.Types, t)
 	}

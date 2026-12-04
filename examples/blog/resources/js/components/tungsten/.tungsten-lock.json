@@ -14,6 +14,7 @@
     "resources/js/components/tungsten/fields/file-upload.tsx": "b1462515e9aaf17cce70f7ba1b7948b2fb2dfefe57f8bb8bef35b79d7c7327d3",
     "resources/js/components/tungsten/fields/hidden.tsx": "180fbc37e319a7782cef1ff00da6dd119e5a0bcac26105265716b5c03bf04fbf",
     "resources/js/components/tungsten/fields/key-value.tsx": "cb27b99e075c4388805b6f958c4a2633b8d1ac0d94283a7aebc134e498456372",
+    "resources/js/components/tungsten/fields/one-time-code.tsx": "24a2e4be82d567d3f532e55344c34bd78ded25e0ae9d4453413829978678313c",
     "resources/js/components/tungsten/fields/radio.tsx": "98902fb976b4d93b8e8551685dcc261d835ad789f558d4bddf174ffb03d57213",
     "resources/js/components/tungsten/fields/repeater.tsx": "b4e697e390974f0d45ee7546ab549f11eddf9f4d30b18ded0030a68e038e2549",
     "resources/js/components/tungsten/fields/select.tsx": "82dc05526a0758339df3d404bafb19594bccacaa8f69bc447f239d9ad235ece2",
@@ -36,12 +37,13 @@
     "resources/js/components/tungsten/lib/icons.tsx": "37346878bb88b3354886d6f61fc9df2b80e150cb3bb02386c7dbccb9c49d373e",
     "resources/js/components/tungsten/lib/slot.tsx": "33b5e741a12caf7706cccf15e5f1393d4dbf8f74902b524786f8e22a4763cb97",
     "resources/js/components/tungsten/lib/theme.ts": "cc2603c3c48da25890a10159549581f31c555d04bd53879168bd9a2fb0eec3ad",
-    "resources/js/components/tungsten/link.tsx": "5cf0f0726e5e3bee0dbb77ba91e7ed98517642f75c815fbe4132046c1a9fd373",
+    "resources/js/components/tungsten/link.tsx": "72d3811bba9cfe853d72f2f5eb4b2663bdc445ee72200770b3d5c0c2f81d2374",
+    "resources/js/components/tungsten/mfa.tsx": "1e2b2504f1d60dcf7880406eccad38d484d8e7bcf73fda591154130721d19ca8",
     "resources/js/components/tungsten/notifications.tsx": "d8b61c5c27d844216e1f2e8b169b2e3036aabd8355342315336eed140551a0e7",
     "resources/js/components/tungsten/page.tsx": "bbdeab602d0079fd0050cae5e181f099179c7e248dc078e7ca1a7d3271e3a6ac",
     "resources/js/components/tungsten/relations.tsx": "3382a22f9caa20ec345fb6257d46152bd57de0243b627cdf3a37491358079b69",
-    "resources/js/components/tungsten/renderers.tsx": "8b80b83977865c4da6615dcc0dd8e836a6d458fc853b62c226659baec1e73e0e",
-    "resources/js/components/tungsten/shell.tsx": "9009b3901d8f9063cec03e3f7db377a66745a68345c0ba2034d200725f9344ec",
+    "resources/js/components/tungsten/renderers.tsx": "6f5530064f1e4deaa2b681e9a6a487da694c87c6d743c22a36fe1908aabf2875",
+    "resources/js/components/tungsten/shell.tsx": "a216e7b95d900352feb98ea91099f2b0c7de1ce44ac5b54b0178462adfe3c0d0",
     "resources/js/components/tungsten/table/cells.tsx": "f814bcbd9d9fb7260b933157bd229499f9e85bb8e25b8c1f5e07a73304634d71",
     "resources/js/components/tungsten/table/filters.tsx": "3640e3c2a1dfbd97c0ac78cc34fa11545716b67a12c24c36d5b39623ad868395",
     "resources/js/components/tungsten/table/record-actions.tsx": "0803539cccf26432d790f3b27db1abd05e4bcafd7a0236f7e4c583d2b5bd280b",
@@ -50,7 +52,7 @@
     "resources/js/components/tungsten/widgets/chart-view.tsx": "70fc45545e2d25fb5fb5c38743b1b7ff4b77552882df598cc13b37a0c211bbd1",
     "resources/js/components/tungsten/widgets/widgets.tsx": "78a5a032bb09548a933a876d07ab1e9fe8b27d7db3fea9ef7ace6a5c58edccc7",
     "resources/js/pages/tungsten/Page.tsx": "ad7fad1173cf73076d1ab6466b2b200f4eae0266f2d5e82da4823b6c84514b4a",
-    "resources/js/tungsten.tsx": "c3e4351831da135bf202506c77fd4fb2ef9d6b4d553c742a26f70b8269d09f7d"
+    "resources/js/tungsten.tsx": "975c36c0b4338b6f80aa4a946975ec995b9aa4f639f1791cb78b285bcac1aca7"
   },
   "plugins": {
     "@announcements": {

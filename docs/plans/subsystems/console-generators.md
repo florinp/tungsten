@@ -298,3 +298,8 @@ The user-facing reference is `docs/site/commands.md` and `docs/site/upgrading.md
 
 - `make:tungsten-panel <id> --tenant=Team` writes a panel with `Tenancy(tenancy.New(tenancy.Config[models.User, models.Team]{...}))`. `Tenants` queries the teams through the guessed join table (`team_user`, from the two model names in alphabetical order) and `RouteKey` is left at the key. The panel's `Resources()` starts empty and `resources.go` is not written, because the shared `Resources` list is for the panel without tenancy; resources added to the tenant panel need a `team_id` column or `c.Tenancy`.
 - `tungsten:doctor` prints one line per panel with tenancy, saying how each resource is scoped, such as "shared by every tenant: labels; projects, tags by team_id; notes via project.team_id".
+
+## As built (M11, 2026-12-04)
+
+- `make:tungsten-user` marks the new user's email verified (an `EmailVerifiedAt` or `EmailVerified` field), so a panel with `EmailVerification()` lets them in.
+- `tungsten:doctor` checks the renderers of `field.one-time-code`, `mfa.methods`, `mfa.qr-code` and `mfa.recovery-codes` in apps with an MFA panel. No generator template changed: MFA, registration and verification are one line each on the panel.

@@ -11,6 +11,7 @@ ignore (
 require (
 	go.laravel.com v0.1.1
 	golang.org/x/text v0.44.0
+	rsc.io/qr v0.2.0
 )
 
 require (

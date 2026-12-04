@@ -37,6 +37,10 @@ func (m authenticate[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	if r.Method == http.MethodGet && r.HasSession() {
 		r.Session().Put(intendedKey, r.FullURL())
 	}
+	// A sign-in whose password was right still owes its code.
+	if _, ok := m.p.pending(r); ok {
+		return web.Redirect(m.p.path + "/mfa/challenge")
+	}
 
 	return web.RedirectRoute(m.p.loginRoute())
 }
@@ -126,6 +130,9 @@ func (p *Panel[U]) shareShell(r *web.Request) {
 	if p.profile && !outside {
 		links.Profile = base + "/profile"
 	}
+	if p.mfa != nil {
+		links.MFA = p.path + "/mfa/setup"
+	}
 	shared := wire.Shared{
 		Protocol:   wire.Protocol,
 		Version:    Version,
@@ -136,9 +143,14 @@ func (p *Panel[U]) shareShell(r *web.Request) {
 		Locale:     p.localeProp(code),
 		Theme:      th,
 	}
-	// A user the Access gate refuses sees no navigation.
+	// A user the Access gate refuses, who still owes a second factor, or
+	// whose address isn't verified sees no navigation.
 	u := auth.User[U](r)
-	signedIn := u != nil && p.allowed(r, u) == nil
+	signedIn := u != nil && p.allowed(r, u) == nil && (!p.verification || emailVerified(u))
+	if signedIn && p.mfa != nil {
+		need, err := p.secondFactor(r, u)
+		signedIn = err == nil && need == ""
+	}
 	if hooks := p.renderHooks(r, p.hookPage(r), !signedIn); len(hooks) > 0 {
 		shared.Hooks = hooks
 	}

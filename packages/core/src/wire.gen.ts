@@ -314,6 +314,8 @@ export interface AuthLinks {
   /** Logout takes a POST. */
   logout?: string;
   profile?: string;
+  /** MFA is the two-factor authentication page, in a panel with MFA. */
+  mfa?: string;
 }
 
 /** Locale is the page's locale and the ones the user may switch to. */
@@ -364,6 +366,52 @@ export type DarkMode = "off" | "light" | "dark" | "system";
 export interface LinkProps {
   label: string;
   url: string;
+  /**
+   * Method is "post" for a link that posts, such as "Sign out", drawn
+   * as a button; it is a plain link otherwise.
+   */
+  method?: string;
+}
+
+/**
+ * QRCodeProps are the props of an "mfa.qr-code" node: the code an
+ * authenticator app scans to add an account.
+ */
+export interface QRCodeProps {
+  /** Image is the QR code, an SVG image in a data: URL. */
+  image: string;
+  /** Secret is the key for typing in by hand, in groups of four. */
+  secret: string;
+  /** Label is the image's alternative text. */
+  label: string;
+}
+
+/**
+ * RecoveryCodesProps are the props of an "mfa.recovery-codes" node: new
+ * recovery codes, shown once.
+ */
+export interface RecoveryCodesProps {
+  codes: string[];
+  /** Filename is the name of the text file the codes download as. */
+  filename: string;
+}
+
+/**
+ * MFAMethodsProps are the props of an "mfa.methods" node: the user's
+ * two-factor methods, each with links to set it up or turn it off.
+ */
+export interface MFAMethodsProps {
+  methods: MFAMethod[];
+}
+
+/** MFAMethod is one two-factor method on the MFA page. */
+export interface MFAMethod {
+  /** ID is "app", "recovery" or "email". */
+  id: string;
+  label: string;
+  description?: string;
+  enabled: boolean;
+  actions: LinkProps[];
 }
 
 /** ErrorProps are the props of an "error" node: the body of an error page. */
@@ -732,6 +780,16 @@ export interface KeyValueProps extends FieldProps {
 export interface ColorPickerProps extends FieldProps {
   /** Format is "hex", "rgb", "rgba" or "hsl". */
   format: string;
+}
+
+/**
+ * OneTimeCodeProps are the props of a "field.one-time-code" node: a code
+ * typed into one box per character, such as a two-factor code.
+ */
+export interface OneTimeCodeProps extends FieldProps {
+  length: number;
+  /** Pattern is "digits" or "alphanumeric". */
+  pattern: string;
 }
 
 /** HiddenProps are the props of a "field.hidden" node. */

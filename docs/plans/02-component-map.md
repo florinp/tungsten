@@ -59,7 +59,7 @@ Every field file renders inside the shared field wrapper (first row of section 1
 | `KeyValue` (key and value labels, add, delete, reorder) | `form.KeyValue(name).KeyLabel(...).ValueLabel(...)` | `field.key-value` | `fields/key-value.tsx` | Table, Input, Button | — | framework-built | v1 |
 | `ColorPicker` (hex, rgb, hsl) | `form.ColorPicker(name).Format(form.Hex)` | `field.color-picker` | `fields/color-picker.tsx` | Popover, Input Group, Button | `react-colorful` (UNVERIFIED choice; the fallback is native `<input type="color">`) | third-party | v1 |
 | `Slider` (range, step, pips) | `form.Slider(name).Range(0, 100).Step(5)` | `field.slider` | `fields/slider.tsx` | Slider | — | none (pips are framework-built) | later |
-| `OneTimeCodeInput` | `form.OneTimeCode(name).Length(6)` | `field.one-time-code` | `fields/one-time-code.tsx` | Input OTP | `input-otp` (dependency of the shadcn item) | none | later (with MFA) |
+| `OneTimeCodeInput` | `form.OneTimeCode(name).Length(6)` | `field.one-time-code` | `fields/one-time-code.tsx` | Input OTP | `input-otp` (dependency of the shadcn item) | none | M11 |
 | `Hidden` | `form.Hidden(name)` | `field.hidden` | rendered by core (no markup) | — | — | none | v1 |
 | `Placeholder` (deprecated) and primes `Text` / `Icon` / `Image` | `entry.Text("x").State("…")` etc. (`01-concept-map.md` §5) | `entry.*` | see section 4 | — | — | none | v1 |
 | `ViewField`, `LivewireField`, `JsField` (v5) | `form.Custom("app.rating", name).Props(...)` | `custom` (component key `app.rating`) | developer file, registered in `resources/js/tungsten.tsx` | any | — | none | v1 |
@@ -217,7 +217,7 @@ Every field file renders inside the shared field wrapper (first row of section 1
 | Sub-navigation (record or cluster) | none in v1 | — | `shell/sub-navigation.tsx` | Tabs / SidebarMenuSub | — | none | later |
 | Auth page layout (centred card) | page kind `auth` | `page.auth` | `pages/auth-layout.tsx` | Card | — | none (the `login-0x` blocks are a reference only) | v1 |
 | Login, password request and reset, profile forms | built-in schema pages | `page.auth` / `page.form` | `pages/auth-layout.tsx` + the field files | Card, Field, Input, Checkbox, Button | — | none | v1 |
-| MFA challenge and setup | `panel.MFA(...)` | `page.auth` | `pages/mfa.tsx` | Input OTP, Card, Button | `input-otp`; a QR code renderer (UNVERIFIED choice, for example `qrcode.react`), or a server-rendered SVG from Go | third-party | later |
+| MFA challenge and setup | `panel.MFA(...)` | `page.auth` | `pages/mfa.tsx` | Input OTP, Card, Button | `input-otp`; the QR code is an SVG drawn in Go with `rsc.io/qr` | third-party | M11: `mfa.tsx` (`mfa.qr-code`, `mfa.recovery-codes`, `mfa.methods`) and `fields/one-time-code.tsx`; the pages are `tungsten/Page` with `auth.mfa-*` kinds |
 | Form-level error summary (errors without a visible field; ADR-004) | automatic | — | `form/form-errors.tsx` | Alert | — | none | v1 |
 | Unsaved-changes alert | `panel.UnsavedChangesAlert()` | `tungsten` prop | `form/unsaved-guard.tsx` | Alert Dialog | — | none | v1 |
 | Error page (403, 404, 500, 419) | `Registrar.Errors` render | `page.error` | `pages/error.tsx` | Empty, Button | — | none | v1 |
@@ -236,7 +236,7 @@ Every library outside stock shadcn items and their declared dependencies. Licenc
 | `react-day-picker`, `date-fns` | Date picker, date-range filter | dependency of the shadcn `calendar` item on base and radix (research/shadcn.md §5) | MIT (UNVERIFIED) | v1 |
 | `recharts` (3.8.0 pinned by shadcn) | Charts and sparklines | dependency of the shadcn `chart` item (research/shadcn.md §5) | MIT (checked in its package.json, M7) | v1 |
 | `cmdk` | Global search | dependency of the shadcn `command` item | MIT (UNVERIFIED) | later |
-| `input-otp` | MFA codes | dependency of the shadcn `input-otp` item | MIT (UNVERIFIED) | later |
+| `input-otp` | MFA codes | dependency of the shadcn `input-otp` item | MIT (M11: checked, 1.5.0) | M11 |
 | `@dnd-kit/core`, `@dnd-kit/sortable` | Drag reordering of repeater and builder items, files, multi-select chips and table rows | our registry items; the shadcn `dashboard-01` block also uses `@dnd-kit` (research/shadcn.md §5, "Blocks") | MIT (UNVERIFIED) | v1 (repeater, optional) |
 | `imask` / `react-imask` | Input masks | `fields/text-input.tsx` | MIT (UNVERIFIED) | v1. Alternative: a 100-line mask in core; open question below |
 | `react-colorful` | Colour picker | `fields/color-picker.tsx` | MIT (UNVERIFIED) | v1 |
@@ -245,7 +245,7 @@ Every library outside stock shadcn items and their declared dependencies. Licenc
 | `@tiptap/react` + extensions | Rich editor | opt-in `@tungsten/field-rich-editor` (ADR-003) | MIT core; some Tiptap extensions are commercial (UNVERIFIED) | later |
 | CodeMirror 6 | Code editor | opt-in `@tungsten/field-code-editor` (ADR-003) | MIT (UNVERIFIED) | later |
 | `react-markdown` | Markdown preview | `fields/markdown-editor.tsx` | MIT (UNVERIFIED) | later |
-| A QR code renderer (`qrcode.react` or similar) | TOTP setup | `pages/mfa.tsx` | UNVERIFIED | later |
+| `rsc.io/qr` (Go) | TOTP setup: the QR code as SVG, drawn on the server | `mfa/qr.go` | BSD-3-Clause (M11: checked, v0.2.0) | M11 |
 | `@tanstack/react-table` | **Not used in v1**; revisit for resizing, pinning or virtualization (ADR-006 §4) | — | MIT (UNVERIFIED) | later, if triggered |
 
 ## Stock shadcn items that `@tungsten/panel` depends on

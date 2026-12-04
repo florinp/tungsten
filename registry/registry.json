@@ -89,6 +89,7 @@
         "field",
         "input",
         "input-group",
+        "input-otp",
         "textarea",
         "select",
         "switch",
@@ -177,10 +178,16 @@
           "path": "src/fields/repeater.tsx",
           "type": "registry:component",
           "target": "@components/tungsten/fields/repeater.tsx"
+        },
+        {
+          "path": "src/fields/one-time-code.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/fields/one-time-code.tsx"
         }
       ],
       "dependencies": [
-        "lucide-react"
+        "lucide-react",
+        "input-otp"
       ]
     },
     {
@@ -498,6 +505,8 @@
       "type": "registry:component",
       "title": "Tungsten page renderer",
       "registryDependencies": [
+        "button",
+        "badge",
         "card",
         "skeleton",
         "tabs",
@@ -528,7 +537,15 @@
           "path": "src/renderers.tsx",
           "type": "registry:component",
           "target": "@components/tungsten/renderers.tsx"
+        },
+        {
+          "path": "src/mfa.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/mfa.tsx"
         }
+      ],
+      "dependencies": [
+        "lucide-react"
       ]
     },
     {

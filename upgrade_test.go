@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/processtest"
 
 	"github.com/florinp/tungsten/internal/testapp"
+	"github.com/florinp/tungsten/mfa"
 	"github.com/florinp/tungsten/panel"
 )
 
@@ -340,4 +341,19 @@ func TestDoctorReportsMismatchesAndMissingComponents(t *testing.T) {
 		AssertOutputContains("app.css has no --success, --warning, --info").
 		AssertOutputContains("renderers.tsx is missing").
 		AssertOutputContains("Laravel for Go")
+}
+
+func TestDoctorWantsTheMFARenderersInAnMFAPanel(t *testing.T) {
+	dir := installedApp(t)
+	renderers := filepath.Join(dir, "resources/js/components/tungsten/renderers.tsx")
+	_ = os.MkdirAll(filepath.Dir(renderers), 0o755)
+	_ = os.WriteFile(renderers, []byte("export const renderers = { form: SchemaForm, 'mfa.methods': MFAMethodsNode };\n"), 0o644)
+	p := panel.New[testapp.User]("admin").MFA(mfa.App())
+	client := laraveltest.New(t, testapp.OptionsWith(p), testEnv, laraveltest.Env(map[string]string{"APP_BASE_PATH": dir}))
+	processtest.New(client).PreventStrayProcesses()
+
+	client.Command("tungsten:doctor").AssertExitCode(1).
+		AssertOutputContains("mfa.qr-code").
+		AssertOutputContains("mfa.recovery-codes").
+		AssertOutputContains("field.one-time-code")
 }

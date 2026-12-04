@@ -248,8 +248,8 @@ guest.MFA(tungstentest.TOTP(secret)).AssertRedirectToRoute("admin.dashboard")
 
 ## Open questions
 
-1. **MFA storage: a package table, or interface methods on the app's `U`?** **Recommended:** the package table (`tungsten_mfa`), so no model change is needed. Offer `mfa.UserStore` for apps that want columns on `users`.
-2. **TOTP library.** **Recommended:** `github.com/pquerna/otp` (UNVERIFIED for 2026 maintenance), with a fallback of implementing RFC 6238 directly. It is about 60 lines plus test vectors.
+1. **MFA storage: a package table, or interface methods on the app's `U`?** **Recommended:** the package table (`tungsten_mfa`), so no model change is needed. Offer `mfa.UserStore` for apps that want columns on `users`. **M11:** the package table; `mfa.UserStore` is not built.
+2. **TOTP library.** **Recommended:** `github.com/pquerna/otp` (UNVERIFIED for 2026 maintenance), with a fallback of implementing RFC 6238 directly. It is about 60 lines plus test vectors. **M11:** RFC 6238 directly (U13, S19).
 3. **Strict authorization by default?** **Recommended:** off in v1, with a startup warning in debug mode listing resources without `Can`. Turn it on by default at 1.0.
 4. **Should denied row actions be hidden or shown disabled?** **Recommended:** hidden by default. `.ShowWhenDenied()` shows them disabled with the denial message as a tooltip.
 5. **Apps without a `password.reset` route.** Should `RegisterGlobalResetRoute` be the default? **Recommended:** no. Detect the missing route at startup and fail with a message naming the option, so that the package never silently claims a global route name.
@@ -260,3 +260,29 @@ guest.MFA(tungstentest.TOTP(secret)).AssertRedirectToRoute("admin.dashboard")
 Login, logout, password reset and profile are built as described in ADR-010, "Milestone 5 result". U22 is settled: a username login needs `auth.Session[U]{Username: "username"}` in the app and `panel.LoginIdentifier("username")` on the panel.
 
 **One user type with a role column (R9).** Laravel for Go has one guard, so admins and other users share a model. Give it a role column, such as the blog's `is_admin`, and gate each panel on it: the blog's `/admin` panel refuses users without `is_admin` in `Access`, and its `/app` panel lets every user in. A `Before` hook can read the same column for a super-admin.
+
+## As built (M11)
+
+```go
+panel.New[models.User]("admin").
+	MFA(mfa.App(mfa.Issuer("Blog Admin")), mfa.Email(), mfa.RequiredFor(func(ctx context.Context, u *models.User) bool { return u.IsAdmin }))
+
+panel.New[models.User]("app").Registration().EmailVerification()
+```
+
+**Options.** `mfa.App(...)` takes `Issuer`, `RecoveryCodes(n)` (8 by default; 0 turns them off) and `Window(steps)` (1). `mfa.Email(...)` takes `Lifetime` (10 minutes). `mfa.Required()` makes every user set up a method; `mfa.RequiredFor[U](fn)` picks some. `Check` refuses a panel with no method, a `RequiredFor` of another user type, or email codes without `mail.Recipient`. The provider interface from the sketch is not built: the two methods are fixed, which kept the challenge and setup pages simple.
+
+**Storage.** `tungsten_mfa` (migration `mfa.Migration`, registered by `tungsten.Register` when a panel has MFA): `user_key`, `app_secret` (encrypted with `crypt`), `app_confirmed_at`, `recovery_codes` (encrypted JSON of HMAC hashes), `email_enabled`, `last_used_step`, timestamps. Email codes live in the cache under `tungsten.mfa.email:<user>` as a hash, for their lifetime.
+
+**Sign-in.** A right password for a user with a method puts `{user, panel, remember, expires}` under `tungsten.mfa.pending` (five minutes) and shows `/{panel}/mfa/challenge`. The user is not signed in: every panel URL redirects to the challenge. A right code calls `auth.Login`, which regenerates the session, and stores the user's key under `tungsten.mfa.passed`. A user signed in some other way gives a code the same way (step-up). A user who must set up a method and has none is sent to `/{panel}/mfa/setup`, which lists the methods; the setup pages and `Continue` are the only panel pages they reach.
+
+**Codes.** App codes accept one step either side; `UPDATE ... WHERE last_used_step < step` makes each step usable once. Recovery codes are ten characters from a 32-letter alphabet (`xxxxx-xxxxx`), shown once after setup and after regenerating, and removed on use. Email codes are six digits, sent when the challenge opens (if email is the first method) and on request, at most two a minute. Wrong codes count against `tungsten.mfa:<user>` at the panel's throttle (5 a minute), across browsers.
+
+**Turning off and regenerating** need the password or a code (app or recovery). When the last method goes and MFA is required, the user is sent to setup.
+
+**Registration** (`/{panel}/register`) uses the profile's name, email and password fields and rules, is throttled per IP like the login, signs the user in and, with verification on, sends the link. It is a guest page, so it doesn't collide with tenant registration at `/{panel}/new`.
+
+**Email verification** puts `/{panel}/email/verify` (the notice), `POST /{panel}/email/verification-notification` (six a minute) and `/{panel}/email/verify/{id}/{hash}` (signed, one hour) behind the authenticate, access and MFA gates and in front of everything else. An email change on the profile clears the verified column and sends a new link. `make:tungsten-user` marks users verified.
+
+**Frontend.** Every `auth.*` page but the profile uses the simple layout. New nodes: `field.one-time-code` (shadcn `input-otp`), `mfa.qr-code` (an SVG data URL from `rsc.io/qr`), `mfa.recovery-codes` (copy and download), `mfa.methods`. A `link` node with `method: "post"` posts. The user menu links to the MFA page.
+

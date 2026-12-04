@@ -267,3 +267,10 @@ No extra library. Gap: none.
 - In route mode the panel's pages are under `/{panel}/{tenant}`; login, logout, locale and password reset stay at `/{panel}`. `GET /{panel}` redirects to the user's tenant, and `/{panel}/new` registers one. In domain mode the pages are under `Domain(cfg.Domain).Prefix("/{panel}")`.
 - URLs come from `base(ctx)`. App code links with `panel.URL(ctx, "/projects")`.
 - The shell gets `tungsten.tenant` (`current`, `switcher`, `menu`, `searchable`). Outside a tenant (the register page) the navigation is empty.
+
+## As built (M11)
+
+- `MFA(opts...)`, `Registration()` and `EmailVerification()` (auth-and-mfa.md, "As built (M11)"). `Check()` reports what each needs from `U`.
+- The gate chain is authenticate, `Access`, second factor, email verification, tenant resolution, share, stage. The MFA routes sit behind share only; the setup pages behind the second-factor gate in setup mode; the verification routes behind the first three gates.
+- The shell's `signedIn` (navigation, user menu) also needs a passed second factor and, with verification on, a verified address. `auth.mfa` in the shared props links to the MFA page.
+- `panel.Any` has `HasMFA()`, so `tungsten.Register` migrates `tungsten_mfa` when a panel needs it.

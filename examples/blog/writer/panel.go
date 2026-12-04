@@ -1,5 +1,6 @@
 // Package writer is the blog's second panel, at /app, for every signed-in
-// user. It shares the app's own login page and has a theme of its own.
+// user. It shares the app's own login page, lets visitors sign up, and has
+// a theme of its own.
 // Writers work in teams: the panel has tenancy, so its pages are under
 // /app/{team}, with a team switcher, and each team sees its own pitches.
 package writer
@@ -31,6 +32,11 @@ func Panel() *panel.Panel[models.User] {
 	return panel.New[models.User]("app").
 		Brand("Blog Writers").
 		UseAppLogin("login").
+		// Anyone may sign up at /app/register, and must verify their
+		// email address before they write.
+		Registration().
+		EmailVerification().
+		Profile().
 		Theme(theme.Theme{
 			Primary:  palette.Emerald,
 			Gray:     palette.Stone,
@@ -86,7 +92,7 @@ func teamForm(s *schema.Schema) *schema.Schema {
 
 // reservedSlugs are the panel's own paths beside /app/{team}, which a team
 // with such a slug could never reach.
-var reservedSlugs = []string{"new", "login", "logout", "password", "-"}
+var reservedSlugs = []string{"new", "login", "logout", "password", "register", "email", "mfa", "-"}
 
 // freeSlug checks that no other team has the slug. On the profile page the
 // request runs in the team being edited, which keeps its own slug.
