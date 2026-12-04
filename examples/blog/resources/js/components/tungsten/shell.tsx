@@ -116,7 +116,8 @@ export function Shell({ children }: { children: ReactNode }) {
         <PanelLayout alert={alert}>{body}</PanelLayout>
       )}
       <HookSlot name="body.end" />
-      <Toaster position={rtl ? 'top-left' : 'top-right'} dir={rtl ? 'rtl' : 'ltr'} theme={resolved} />
+      {/* Toasts sit at the bottom, clear of the top bar's search and notifications. */}
+      <Toaster position={rtl ? 'bottom-left' : 'bottom-right'} dir={rtl ? 'rtl' : 'ltr'} theme={resolved} />
     </TooltipProvider>
   );
 }
