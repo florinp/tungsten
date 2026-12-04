@@ -99,6 +99,73 @@ t.Filter("price_range").Label("Price").
 
 Every filter has `Label` and `Live()`, which applies it as soon as it changes.
 
+### Query builder
+
+`QueryBuilderFilter` lets users build nested rules, such as "title contains go, and views is at least 100 or featured is true". Its UI is the opt-in `query-builder` item (`laravel tungsten:install --with query-builder`).
+
+```go
+t.QueryBuilderFilter("advanced").Label("Advanced").Constraints(
+	table.TextConstraint("title"),
+	table.TextConstraint("author.name").Label("Author"),
+	table.NumberConstraint("views").Integer(),
+	table.DateConstraint("published_at").Label("Published").Nullable(),
+	table.BooleanConstraint("featured"),
+	table.SelectConstraint("status").Options(postStatuses...),
+	table.RelationshipConstraint("comments"),
+	table.RelationshipConstraint("tags").RelatedBy("name").Multiple().OptionsUsing(tagNames),
+)
+```
+
+| Constraint | Operators |
+|---|---|
+| `TextConstraint` | contains, starts with, ends with, equals. A belongs_to field such as `author.name` works too. |
+| `NumberConstraint` | equals, greater than, less than, at least, at most. `Integer()` takes whole numbers only. |
+| `DateConstraint` | after, before, on, in month, in year. |
+| `BooleanConstraint` | is true. |
+| `SelectConstraint` | is one of `Options` (or `OptionsUsing`); `Multiple()` picks several. |
+| `RelationshipConstraint` | has at least, at most, exactly N records; with `RelatedBy(column)` and options, is related to. |
+
+Every rule can be turned around ("does not contain", "is false"). `Nullable()` adds "is filled" and "is blank". Groups match all of their rules or any of them, and nest `MaxDepth` groups deep (default 1). `MaxRules` caps the rules (default 20).
+
+The tree travels in the URL as JSON in `filters[advanced]`. The server checks every group, constraint, operator and value against the constraints and answers 400 for anything else, so a forged URL can't reach other columns. Rules without a value yet are left out. The filter shows one chip that reads the rules out.
+
+## Grouping
+
+```go
+t.Groups(
+	t.Group("status"),
+	t.Group("published_at").Label("Published day").Date(),
+	t.Group("author.name").Label("Author"),
+).DefaultGroup("status")
+```
+
+Users pick a group above the table, and its order. Rows of a group come together under a heading with the group's title and its number of records, and the group collapses. The rows are ordered by the group first, then by the sort, and paged as usual, so a group may start on one page and go on on the next; its count covers all of its records. The URL keeps the group in `group=status` (`-status` for descending groups, `none` to turn off a `DefaultGroup`).
+
+`Date()` groups a time column by day. `TitleUsing(fn)` and `DescriptionUsing(fn)` set the heading from one of the group's records; by default the title is the text of the table's column of the same name. Grouping is the opt-in `table-grouping` item.
+
+## Summaries
+
+```go
+t.Text("views").Summarize(table.Sum(), table.Average().Decimals(0), table.Range()),
+t.Text("price").Summarize(table.Sum().Money("USD"), table.Count()),
+```
+
+`Sum`, `Average`, `Count` (of records with a value) and `Range` (lowest to highest; dates show in the column's format) appear under the table: for every record the search and filters match, and for the page when there is more than one. Grouped tables show each group's summaries too. They are computed in SQL, with the table's query. Summaries are the opt-in `table-summaries` item.
+
+## Reordering
+
+```go
+t.Reorderable("sort_order").DefaultSort("sort_order")
+```
+
+Users with the `Reorder` ability ([Authorization](./resources.md#authorization)) get a Reorder button. While reordering, the rows show by the order column, and each row drags by a handle, with the mouse, touch or keyboard. A drop saves the page's new order at once: the rows' existing positions are given out again in the new order, in one transaction. Reordering clears the search, filters, sort and group (a URL that combines them answers 400); a tab still applies. The order column must be an integer field. Reordering is the opt-in `table-reorder` item; dnd-kit loads only while a table is being reordered.
+
+All four items install together with:
+
+```sh
+laravel tungsten:install --with query-builder,table-grouping,table-summaries,table-reorder
+```
+
 ## Tabs
 
 Tabs split the list above the table. Each has its own query, and `CountBadge` shows how many records it holds:

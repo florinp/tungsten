@@ -109,6 +109,14 @@ type Any interface {
 	RunPart(ctx context.Context, run runs.Run, n int, after string) (next string, more bool, err error)
 	FinishRun(ctx context.Context, run runs.Run, failed error) (notify.Notification, error)
 	CleanupRun(ctx context.Context, run runs.Run) error
+	// Reorder answers the panel's reorder endpoint, after the panel has
+	// verified the page signature.
+	Reorder(r *web.Request, rr wire.ReorderRequest) *web.Response
+	// GloballySearchable reports whether the resource takes part in the
+	// panel's global search, and GlobalSearch returns its results for
+	// term; ok is false when the user may not list the resource.
+	GloballySearchable() bool
+	GlobalSearch(ctx context.Context, term string) (group wire.SearchGroup, ok bool, err error)
 }
 
 // Render renders a panel page with props, with every label given as a
@@ -185,11 +193,20 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	reorderable := t.ReorderColumn() != "" && r.can(c, Reorder, nil) == nil
+	if state.Reordering && !reorderable {
+		return web.Fail(errReorderDenied)
+	}
 	p := pageCtx[T]{kind: ListPage, c: c}
 	env := r.env(p)
 	node, err := t.Node(table.Context{Context: req, Panel: r.host.ID()}, env)
 	if err != nil {
 		return web.Fail(err)
+	}
+	if reorderable {
+		tp := node.Props.(wire.TableProps)
+		tp.Reorderable = true
+		node.Props = tp
 	}
 	page := wire.Page{
 		Kind:        string(ListPage),
@@ -240,16 +257,25 @@ func (r *Resource[T]) index(req *web.Request) *web.Response {
 func (r *Resource[T]) tableData(req *web.Request, ctx context.Context, t *table.Table[T], q data.Query, state wire.TableState, env action.Env[T]) (wire.TableData, error) {
 	var records data.Page[T]
 	var err error
+	tc := table.Context{Context: ctx, Panel: r.host.ID()}
+	matching := func() *model.Builder[T] { return t.Apply(tc, r.source.Fields(), q, r.source.Builder(ctx)) }
 	if r.custom != nil {
 		records, err = r.custom.List(ctx, q)
 	} else {
-		tc := table.Context{Context: ctx, Panel: r.host.ID()}
-		records, err = r.source.ListFrom(ctx, t.Apply(tc, r.source.Fields(), q, r.source.Builder(ctx)), q)
+		records, err = r.source.ListFrom(ctx, matching(), q)
 	}
 	if err != nil {
 		return wire.TableData{}, err
 	}
 	rows, err := t.Rows(ctx, env, r.keyOf, records, state)
+	if err != nil {
+		return wire.TableData{}, err
+	}
+	if r.custom != nil {
+		err = t.AddSourceExtras(ctx, r.custom, r.source.Fields(), q, records, &rows)
+	} else {
+		err = t.AddModelExtras(ctx, r.source, matching, records, &rows)
+	}
 
 	return lang.Localize(req, rows), err
 }

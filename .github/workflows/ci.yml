@@ -138,10 +138,10 @@ jobs:
           # The opt-in items (tungsten:install --with) on both bases.
           - base: base
             preset: nova
-            with: rich-editor,markdown-editor,code-editor,builder
+            with: rich-editor,markdown-editor,code-editor,builder,query-builder,table-grouping,table-summaries,table-reorder,global-search
           - base: radix
             preset: nova
-            with: rich-editor,markdown-editor,code-editor,builder
+            with: rich-editor,markdown-editor,code-editor,builder,query-builder,table-grouping,table-summaries,table-reorder,global-search
     steps:
       # scripts/fixture.sh reads the starter's files from an older commit.
       - uses: actions/checkout@v7

@@ -176,7 +176,7 @@ func TestNavigationGroupsAndItems(t *testing.T) {
 	client.Create(factories.Post, func(p *models.Post) { p.Status = models.PostDraft })
 
 	admin := tungstentest.Panel(t, client, "admin").ActingAs(&user)
-	admin.AssertNavigationGroup("Content", "Posts", "Categories", "Announcements").
+	admin.AssertNavigationGroup("Content", "Posts", "Categories", "Announcements", "Tags", "Authors").
 		AssertNavigationGroup("", "Dashboard", "Admin panel")
 	shared := admin.Shared()
 	if g := shared.Navigation[2]; g.Label != "Examples" || !g.Collapsible {

@@ -78,9 +78,9 @@ func database(ctx context.Context) error {
 			}
 		}
 	}
-	for _, name := range []string{"Go", "Laravel", "Design", "Releases"} {
+	for i, name := range []string{"Go", "Laravel", "Design", "Releases"} {
 		_, err = factories.Category.Create(ctx, func(c *models.Category) {
-			c.Name, c.Slug = name, str.Slug(name)
+			c.Name, c.Slug, c.SortOrder = name, str.Slug(name), i+1
 		})
 		if err != nil {
 			return err

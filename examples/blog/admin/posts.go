@@ -31,6 +31,18 @@ type PostResource struct{}
 func (PostResource) Configure(c *resource.Config) {
 	c.Navigation = resource.Nav{Group: "Content", Icon: icon.FileText, Sort: 1}
 	c.RecordTitle = "title"
+	// The global search (Cmd+K) finds posts by title, slug or author.
+	c.GlobalSearch = []string{"title", "slug", "author.name"}
+}
+
+// GlobalSearchDetails shows each search result's author and status.
+func (PostResource) GlobalSearchDetails(_ resource.Context, p models.Post) []resource.Detail {
+	details := []resource.Detail{{Label: "Status", Value: statusLabel(p.Status)}}
+	if p.Author != nil {
+		details = append(details, resource.Detail{Label: "Author", Value: p.Author.Name})
+	}
+
+	return details
 }
 
 // NavigationBadge counts the drafts beside Posts in the navigation.
@@ -119,6 +131,10 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 				}),
 			t.Boolean("featured").Alignment(table.AlignCenter).Toggleable(false),
 			t.DateTime("published_at").Label("Published").Since().Sortable().Toggleable(false),
+			// Summaries under the table: for the page and for every post
+			// the filters match, computed in SQL.
+			t.Text("views").Sortable().Alignment(table.AlignEnd).Toggleable(false).
+				Summarize(table.Sum(), table.Average().Decimals(0), table.Range()),
 			t.Text("body").Markdown().Limit(60).Searchable(table.Individually(), table.NotGlobal()).Toggleable(true),
 			t.DateTime("created_at").Label("Created").Sortable().Toggleable(true).VisibleFrom("md"),
 		).
@@ -126,6 +142,18 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 			t.SelectFilter("status").Options(postStatuses...),
 			t.TernaryFilter("featured"),
 			t.DateRangeFilter("created_at").Label("Created"),
+			// Nested "and" and "or" rules, checked on the server against
+			// these constraints.
+			t.QueryBuilderFilter("advanced").Label("Advanced").Constraints(
+				table.TextConstraint("title"),
+				table.TextConstraint("author.name").Label("Author"),
+				table.NumberConstraint("views").Integer(),
+				table.DateConstraint("published_at").Label("Published").Nullable(),
+				table.BooleanConstraint("featured"),
+				table.SelectConstraint("status").Options(postStatuses...),
+				table.RelationshipConstraint("comments"),
+				table.RelationshipConstraint("tags").RelatedBy("name").Multiple().OptionsUsing(tagNames),
+			),
 			t.Filter("published_between").Label("Published between").
 				Schema(form.DatePicker("from"), form.DatePicker("until")).
 				Query(func(q *model.Builder[models.Post], s schema.State) *model.Builder[models.Post] {
@@ -139,6 +167,12 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 				}),
 		).
 		DefaultSort("-created_at").
+		// Group by status or by publication day; groups collapse.
+		Groups(
+			t.Group("status"),
+			t.Group("published_at").Label("Published day").Date(),
+			t.Group("author.name").Label("Author"),
+		).
 		PersistInSession().
 		// The header stats count what the list shows.
 		ExposeToWidgets().
@@ -362,4 +396,18 @@ func (TagsRelation) Form(s *schema.Schema) *schema.Schema {
 
 func (TagsRelation) Table(t *table.Table[models.Tag]) *table.Table[models.Tag] {
 	return t.Columns(t.Text("name").Searchable().Sortable()).DefaultSort("name")
+}
+
+// tagNames are the tags, for the advanced filter's "is related to".
+func tagNames(ctx context.Context) ([]form.Option, error) {
+	tags, err := model.Query[models.Tag]().OrderBy("name").Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	options := make([]form.Option, len(tags))
+	for i, tag := range tags {
+		options[i] = form.Option{Value: tag.Name, Label: lang.Text(tag.Name)}
+	}
+
+	return options, nil
 }

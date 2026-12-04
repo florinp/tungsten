@@ -111,7 +111,7 @@ func list(segment string) bool {
 }
 
 // Params are the query-string parameters a table reads.
-var params = []string{"page", "per_page", "sort", "search", "tab", "cols"}
+var params = []string{"page", "per_page", "sort", "search", "tab", "cols", "group", "reorder"}
 
 // HasParams reports whether values hold any of the table's parameters.
 func HasParams(values url.Values) bool {

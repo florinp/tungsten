@@ -108,6 +108,9 @@ func (p *Panel[U]) Inventory(ctx context.Context) Inventory {
 			types[t] = true
 		}
 	}
+	if p.search.on {
+		types["shell.global-search"] = true
+	}
 	for t := range types {
 		inv.Types = append(inv.Types, t)
 	}

@@ -22,13 +22,16 @@ type Capabilities interface {
 }
 
 // Supports lists what a source can do with a Query, by name: the state
-// keys it sorts by and searches in, the filter names and the tab IDs it
-// understands.
+// keys it sorts by, searches in, groups by and summarizes, the filter
+// names and the tab IDs it understands. Summaries also need the source to
+// implement Summarizer.
 type Supports struct {
-	Sorts    []string
-	Searches []string
-	Filters  []string
-	Scopes   []string
+	Sorts     []string
+	Searches  []string
+	Filters   []string
+	Scopes    []string
+	Groups    []string
+	Summaries []string
 }
 
 // Missing returns, for each kind, the names need has that s lacks, as
@@ -46,6 +49,8 @@ func (s Supports) Missing(need Supports) []string {
 	add("search", need.Searches, s.Searches)
 	add("filter", need.Filters, s.Filters)
 	add("tab", need.Scopes, s.Scopes)
+	add("group", need.Groups, s.Groups)
+	add("summary of", need.Summaries, s.Summaries)
 
 	return out
 }
@@ -55,14 +60,16 @@ func (s Supports) Missing(need Supports) []string {
 // compared by their JSON encoding, so sorts and searches use state keys,
 // as tables do.
 type SliceSource[T any] struct {
-	mu       sync.Mutex
-	items    []T
-	key      func(T) string
-	newKey   func(rec *T, items []T)
-	sorts    []string
-	searches []string
-	filters  map[string]func(rec T, state any) bool
-	scopes   map[string]func(rec T) bool
+	mu        sync.Mutex
+	items     []T
+	key       func(T) string
+	newKey    func(rec *T, items []T)
+	sorts     []string
+	searches  []string
+	groups    []string
+	summaries []string
+	filters   map[string]func(rec T, state any) bool
+	scopes    map[string]func(rec T) bool
 }
 
 // Slice returns a source over items, whose keys key returns.
@@ -112,10 +119,12 @@ func (s *SliceSource[T]) NewKey(fn func(rec *T, items []T)) *SliceSource[T] {
 // Capabilities lists what the source was given.
 func (s *SliceSource[T]) Capabilities() Supports {
 	return Supports{
-		Sorts:    slices.Clone(s.sorts),
-		Searches: slices.Clone(s.searches),
-		Filters:  slices.Sorted(maps.Keys(s.filters)),
-		Scopes:   slices.Sorted(maps.Keys(s.scopes)),
+		Sorts:     slices.Clone(s.sorts),
+		Searches:  slices.Clone(s.searches),
+		Filters:   slices.Sorted(maps.Keys(s.filters)),
+		Scopes:    slices.Sorted(maps.Keys(s.scopes)),
+		Groups:    slices.Clone(s.groups),
+		Summaries: slices.Clone(s.summaries),
 	}
 }
 
@@ -148,8 +157,8 @@ func (s *SliceSource[T]) List(_ context.Context, q Query) (Page[T], error) {
 		}
 		rows = append(rows, row{rec, raw})
 	}
-	for _, sort := range slices.Backward(q.Sort) {
-		if !slices.Contains(s.sorts, sort.Column) {
+	for i, sort := range slices.Backward(groupFirst(q)) {
+		if !slices.Contains(s.sorts, sort.Column) && !(i == 0 && q.Group != nil && slices.Contains(s.groups, sort.Column)) {
 			return Page[T]{}, fmt.Errorf("data: the slice source can't sort by %q", sort.Column)
 		}
 		slices.SortStableFunc(rows, func(a, b row) int {

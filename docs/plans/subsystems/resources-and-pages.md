@@ -333,3 +333,9 @@ Hook behaviour is asserted with the database assertions (https://laravel.com/go/
 
 - **Custom pages** are `panel.Page(slug)` values, not `page.Custom`. They render through the single `tungsten/Page` component with the kind `custom` (or `dashboard` for widget pages), except `Handle` pages that call `tungsten.Render`. `panel.md` lists the five bodies.
 - **Custom sources.** A definition with `Source() data.Source[T]` (`resource.WithSource[T]`) lists, finds, creates, updates and deletes through that source. `T` still needs a key field and JSON names, for the field map. Update gets the record with the new values set, plus the changed values. Bulk actions find the listed keys one by one, or page through `List` for "all matching". Relation managers, relationship fields, `Unique`, tab badges and model `Query` callbacks on tabs and custom filters are refused at startup, because they need a model. A relationship select that points at such a resource has no query and is not resolved through it.
+
+## As built (M12, second half)
+
+- `resource.Reorder` is a new ability, asked for the reorder toggle, view and POST. Resources without `Can` allow it, like the others.
+- `Config.GlobalSearch` and `Config.GlobalSearchLimit` opt a resource into the panel's global search (`navigation.md`, "As built (M12)"). `WithGlobalSearchDetails[T]` adds lines under each result; records come with the relationships the table's columns read.
+- A custom source must implement `data.Summarizer` when its table has summaries and `data.Reorderer` when it is reorderable; startup says which is missing.

@@ -16,7 +16,7 @@ Navigation builds the panel's sidebar tree, breadcrumbs and user menu from what 
 | Clusters (sub-navigation between grouped pages) | later | A layout variant. Breadth of fields matters more (00) |
 | Record sub-navigation (tabs between a record's pages) | later | Listed under resources in 00 |
 | Top navigation layout | later | A layout variant; shadcn `navigation-menu` is missing on the aria base (research/shadcn.md §5) |
-| Global search (`mod+k`, cmdk) | later | Needs a per-resource search contract; `/-/search` is reserved (ADR-011) |
+| Global search (`mod+k`, cmdk) | M12 | Needs a per-resource search contract; `/-/search` is reserved (ADR-011) |
 | Full navigation override callback | v1 | `panel.NavigationUsing(fn)` for full control |
 
 ## Responsibilities
@@ -224,3 +224,9 @@ Badges can be live: when broadcasting is configured, `inertia.Defer(...).Live(ev
 
 - In a panel with tenancy, every navigation URL, the brand link, breadcrumbs and the profile link carry the tenant, and the sidebar header shows `TenantSwitcher` (`components/tungsten/tenant-switcher.tsx`) under the brand. Its menu lists the user's tenants, each linking to that tenant's dashboard, then the tenant menu: "Team settings" when the profile page is on and `CanEditProfile` allows, "New team" when registration is on. With more than ten tenants it is a popover with a search box (`filterTenants` in core), not `command`.
 - Core's `useTenant()` returns `tungsten.tenant`, or undefined in a panel without tenancy.
+
+## As built (M12)
+
+- `panel.GlobalSearch()` turns the search on and shares `tungsten.search` (`{keys, url}`); `GlobalSearchKeys(...)` changes the shortcuts (default `mod+k`). The topbar shows a search button only when the panel enables it and the `global-search` item is installed (`shell.global-search` renderer). The dialog is shadcn `Command` in `Dialog`, cmdk 1.1.1 with its own filtering off, loaded lazily on first open.
+- `GET /{panel}/-/search?q=` (throttled at 240 a minute) answers `wire.SearchResults`: groups per resource in navigation order. A resource takes part when `Config.GlobalSearch` lists attributes (fields, or belongs_to fields such as `author.name`). Each word must match one attribute. A group holds at most `GlobalSearchLimit` results (default 5), ordered by the record title, and only resources the user may list (`ViewAny`) answer, through the resource's scoped query, so the tenant applies. Terms over 200 characters are 400. Results link to the view page, else edit, else the list; `GlobalSearchDetails` adds lines.
+- A panel with `GlobalSearch()` and no searchable resource fails at startup, and so does an attribute that is not a field.

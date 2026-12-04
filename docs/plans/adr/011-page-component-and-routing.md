@@ -57,7 +57,8 @@ A panel registered as `panel.New[U]("admin").Path("/admin")` owns these routes, 
 | `POST /admin/-/actions/mount`, `/-/actions/validate-step` | `admin.internal.actions.*` | JSON (ADR-007) |
 | `POST /admin/-/actions/run` | `admin.internal.actions.run` | Inertia visit (ADR-007) |
 | `POST /admin/-/uploads`, `DELETE /admin/-/uploads/{id}` | `admin.internal.uploads.*` | JSON (ADR-015) |
-| `GET /admin/-/search` | `admin.internal.search` | JSON (global search, later) |
+| `GET /admin/-/search` | `admin.internal.search` | JSON (global search, M12) |
+| `POST /admin/-/reorder` | `admin.internal.reorder` | 204 (table reorder, M12) |
 
 - `{resource}` is a fixed slug per resource. Routes are registered per resource with literal paths, not as a parameter, so route names and `urls.Route` work and unknown slugs give the router's normal 404.
 - `-` is reserved as a resource slug, and startup rejects a resource named `-`.
@@ -94,3 +95,7 @@ A panel with tenancy keeps one route set and moves it under a tenant group: `/{p
 ## Milestone 11 result (2026-12-04)
 
 New routes, all at `/{panel}` beside login and named under the panel's ID: `mfa.challenge` (and `.store`, `.email`), `mfa.setup`, `mfa.continue`, `mfa.app` (and `.store`), `mfa.recovery-codes` (and `.store`), `mfa.email` (and `.send`, `.store`), `mfa.disable` (and `.store`, with `{method}`), `register` (and `.store`), `verification.notice`, `verification.send` and `verification.verify` (`/email/verify/{id}/{hash}`). Verification links are signed against `<panel>.verification.verify`, so no global route name is claimed. The new page kinds (`auth.register`, `auth.email-verification`, `auth.mfa-challenge`, `auth.mfa-setup`, `auth.mfa-app`, `auth.mfa-email`, `auth.mfa-confirm`, `auth.mfa-recovery-codes`) render with `tungsten/Page`; `pageLayout` draws every `auth.*` kind but `auth.profile` in the simple layout.
+
+## Milestone 12 result (2026-12-04)
+
+`GET /{panel}/-/search` is registered only when the panel calls `GlobalSearch()`, and is throttled. `POST /{panel}/-/reorder` (`internal.reorder`) was added for table reorder and answers 204; the browser then reloads the table's prop. Both sit in the panel group, so authentication, tenancy and the verified-email check apply.

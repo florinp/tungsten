@@ -7,8 +7,10 @@ export {
   nextSort,
   noSelection,
   pageSelection,
+  moveKey,
   prefixedQuery,
   querySelection,
+  reorderChange,
   selectAllMatching,
   selectedCount,
   selectPage,
@@ -56,6 +58,24 @@ export { useWizard } from './wizard.js';
 export { useUnsavedChanges } from './unsaved.js';
 export { useTable, useTableSelection, type TableHandle } from './table-hooks.js';
 export { TableFiltersProvider, useFilter, useLiveFormFilter, useTableFilters } from './table-filters.js';
+export {
+  appendAt,
+  countRules,
+  emptyGroup,
+  isGroup,
+  newRule,
+  nodeAt,
+  operatorOf,
+  parseQuery,
+  removeAt,
+  serializeQuery,
+  updateAt,
+  useQueryBuilder,
+  withConstraint,
+  withOperator,
+  type QueryPath,
+} from './query-builder.js';
+export { matchesShortcut, parseShortcut, shortcutLabel, useGlobalSearch, type GlobalSearchHandle, type Shortcut } from './global-search.js';
 export { ActionStackProvider, useActionForm, useActions, useActionStack, useRunAction, type RunActionOptions } from './actions.js';
 export {
   ActionStack,

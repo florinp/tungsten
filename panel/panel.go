@@ -97,6 +97,7 @@ type Panel[U any] struct {
 	uploadDisk string
 
 	notifications notifications
+	search        globalSearch
 	tenancy       tenancy.Any[U]
 }
 
@@ -336,6 +337,9 @@ func (p *Panel[U]) Check() error {
 			errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
 		}
 	}
+	if err := p.checkSearch(); err != nil {
+		errs = append(errs, err)
+	}
 	if err := p.theme.Check(); err != nil {
 		errs = append(errs, fmt.Errorf("panel %s: %w", p.id, err))
 	}
@@ -511,6 +515,7 @@ func (p *Panel[U]) Routes(route *routing.Router, cfg *config.Config) {
 	}
 	p.pageRoutes(group)
 	p.notificationRoutes(group)
+	p.searchRoutes(group)
 	group.Post("/-/actions/run", p.runAction).Name("internal.actions.run")
 	group.Post("/-/actions/mount", p.mountAction).Name("internal.actions.mount")
 	// Live fields post as the user types: allow a busy form, refuse a flood.

@@ -35,6 +35,23 @@ a.List("links").AssertCount(5).
 
 `ListTester` has `SortBy`, `Page`, `PerPage`, `Search`, `SearchColumn`, `Filter`, `ResetFilters`, `Tab`, `ShowColumn` and `HideColumn` to change the view, and `AssertCanSeeRecords`, `AssertCanNotSeeRecords`, `AssertRecordOrder`, `AssertCount`, `AssertCell`, `AssertColumnVisible`, `AssertColumnHidden`, `AssertFilterIndicators` and `AssertTabCount` to check it. `ListAt(slug, query)` opens a list at a query string.
 
+```go
+list.QueryBuilder("advanced", tungstentest.All(
+	tungstentest.Rule("title", "contains", "go"),
+	tungstentest.Any(tungstentest.Rule("views", "at_least", "100"), tungstentest.Not(tungstentest.Rule("featured", "true", nil))),
+)).AssertCanSeeRecords(popular)
+
+list.GroupBy("status").AssertGroups("Draft", "Published").AssertGroupCount("Draft", 2).
+	AssertGroupSummary("Draft", "views", "Sum", "40").
+	AssertSummary("views", "Sum", "1,040")
+
+admin.List("categories").StartReordering().Reorder(c, a, b).AssertRecordOrder(c, a, b)
+
+admin.GlobalSearch("rob").AssertGroups("posts", "authors").AssertSees("Rob Pike").AssertDoesNotSee("Rob Reader")
+```
+
+`AssertPageSummary` checks the page's summaries, `TableProps()` returns the table's props (such as `Reorderable`), `ReorderKeys` posts keys as they are for forged requests, and `AssertResultURL` checks where a search result links.
+
 ## Forms
 
 ```go

@@ -203,6 +203,62 @@ export interface Shared {
   unread?: number;
   /** Tenant is set in a panel with tenancy, on pages inside a tenant. */
   tenant?: TenantShared | null;
+  /**
+   * Search is set when the panel has global search, which renders with
+   * the global-search item.
+   */
+  search?: SearchConfig | null;
+}
+
+/** SearchConfig configures the shell's global search. */
+export interface SearchConfig {
+  /** URL is the search endpoint, /{panel}/-/search, asked with ?q=. */
+  url: string;
+  /**
+   * Keys are the keyboard shortcuts that open the search, such as
+   * "mod+k", where mod is Cmd on a Mac and Ctrl elsewhere.
+   */
+  keys: string[];
+}
+
+/**
+ * SearchResults is the answer of the global search endpoint: the matching
+ * records, grouped by resource, in the panel's navigation order.
+ */
+export interface SearchResults {
+  groups: SearchGroup[];
+}
+
+/** SearchGroup is one resource's matching records. */
+export interface SearchGroup {
+  /** Resource is the resource's slug. */
+  resource: string;
+  label: string;
+  results: SearchResult[];
+}
+
+/** SearchResult is one matching record. */
+export interface SearchResult {
+  title: string;
+  details?: SearchDetail[];
+  url: string;
+}
+
+/** SearchDetail is a labelled value shown under a result's title. */
+export interface SearchDetail {
+  label: string;
+  value: string;
+}
+
+/**
+ * ReorderRequest is the body of POST /{panel}/-/reorder: the keys of the
+ * rows of a reorderable table, in their new order. Query is the table's
+ * query string, which names its tab.
+ */
+export interface ReorderRequest extends PageRef {
+  table: string;
+  query: string;
+  keys: string[];
 }
 
 /** TenantShared is the tenant a page is in, and the tenant switcher. */
@@ -951,6 +1007,33 @@ export interface TableProps {
    * its state apart from the page's other tables.
    */
   paramPrefix?: string;
+  /**
+   * Groups are the columns the user may group the rows by, sent in the
+   * "group" parameter. They render with the table-grouping item.
+   */
+  groups?: TableGroupOption[];
+  /**
+   * DefaultGroup is the group used when the URL names none; "none" in
+   * the URL turns it off.
+   */
+  defaultGroup?: string;
+  /**
+   * Summaries is set when a column summarizes its values; they arrive in
+   * TableData.Summaries and render with the table-summaries item.
+   */
+  summaries?: boolean;
+  /**
+   * Reorderable is set when the user may drag rows into a new order,
+   * with the table-reorder item: the table has an order column and the
+   * user has the Reorder ability.
+   */
+  reorderable?: boolean;
+}
+
+/** TableGroupOption is a column a table's rows can be grouped by. */
+export interface TableGroupOption {
+  name: string;
+  label: string;
 }
 
 /** Pagination is how a table pages its records. */
@@ -1081,6 +1164,63 @@ export interface DateRangeFilterProps extends FilterProps {
 }
 
 /**
+ * QueryBuilderFilterProps are the props of a "filter.query-builder" node.
+ * Its state is a QueryNode group as JSON text: groups of rules joined by
+ * "and" or "or", nested up to MaxDepth groups deep.
+ */
+export interface QueryBuilderFilterProps extends FilterProps {
+  constraints: QueryConstraint[];
+  /**
+   * MaxDepth is how many groups deep rules may be nested, the outer
+   * group not counted.
+   */
+  maxDepth: number;
+  /** MaxRules is the most rules the filter takes, in every group. */
+  maxRules: number;
+}
+
+/** QueryConstraint is a column a query builder's rules can test. */
+export interface QueryConstraint {
+  name: string;
+  label: string;
+  operators: QueryOperator[];
+}
+
+/** QueryOperator is one test a constraint offers, such as "contains". */
+export interface QueryOperator {
+  name: string;
+  label: string;
+  /**
+   * NotLabel is the label of the test turned around, such as "does not
+   * contain".
+   */
+  notLabel: string;
+  /**
+   * Input is the value the test takes: "text", "number", "date",
+   * "month", "year", "select", "multiselect" or "none".
+   */
+  input: QueryInput;
+  options?: Option[];
+}
+
+/** QueryInput is the kind of value a query operator takes. */
+export type QueryInput = "text" | "number" | "date" | "month" | "year" | "select" | "multiselect" | "none";
+
+/**
+ * QueryNode is a query builder group or rule. A group has a Type, "and"
+ * or "or", and Rules; a rule has a Constraint, an Operator, a Value (text,
+ * or a list of text for a multiselect) and Not to turn it around.
+ */
+export interface QueryNode {
+  type?: string;
+  rules?: QueryNode[];
+  constraint?: string;
+  operator?: string;
+  not?: boolean;
+  value?: unknown;
+}
+
+/**
  * FormFilterProps are the props of a "filter.form" node. Its children are
  * form fields whose paths start with the filter's name, and its state is an
  * object of their values.
@@ -1157,11 +1297,57 @@ export interface TableData {
   rows: Row[];
   meta: TableMeta;
   state: TableState;
+  /**
+   * Groups describes the groups of the page's rows, in order, when the
+   * rows are grouped. A group may go on from the page before or onto
+   * the next. Like Summaries, it is always sent, null when unused:
+   * Inertia merges a partial reload into the props it has, so a missing
+   * key would keep its old value.
+   */
+  groups: RowGroup[];
+  /** Summaries holds the columns' summaries, when any column has them. */
+  summaries: TableSummaries | null;
+}
+
+/** RowGroup is a group of rows with the same value in the grouped column. */
+export interface RowGroup {
+  /** Key is the group's value, as rows name it in Row.Group. */
+  key: string;
+  title: string;
+  description?: string;
+  /**
+   * Count is the number of records in the group, on every page, or -1
+   * when the table's source can't count them.
+   */
+  count: number;
+  /**
+   * Summaries are the group's summaries by column name, over all its
+   * records.
+   */
+  summaries?: Record<string, SummaryValue[]>;
+}
+
+/**
+ * TableSummaries are the columns' summaries by column name: over the rows
+ * of the page, when there is more than one page, and over every matching
+ * record.
+ */
+export interface TableSummaries {
+  page?: Record<string, SummaryValue[]>;
+  all: Record<string, SummaryValue[]>;
+}
+
+/** SummaryValue is one formatted summary, such as {Sum, 1,204}. */
+export interface SummaryValue {
+  label: string;
+  text: string;
 }
 
 /** Row is one record in a table, already formatted on the server. */
 export interface Row {
   key: string;
+  /** Group is the key of the row's group, when the rows are grouped. */
+  group?: string;
   /** Cells holds the visible columns' cells by column name. */
   cells: Record<string, Cell>;
   /** Actions holds the row's visible record actions by action name. */
@@ -1238,6 +1424,17 @@ export interface TableState {
   hidden: string[];
   /** Indicators describe the active filters, for chips that remove them. */
   indicators: FilterIndicator[];
+  /**
+   * Group is the grouped column, prefixed with "-" for descending
+   * groups, "none" when the default group is turned off, or "" for the
+   * default.
+   */
+  group: string;
+  /**
+   * Reordering is set while the rows are shown for dragging into a new
+   * order: by the order column, without search or filters.
+   */
+  reordering: boolean;
 }
 
 /** FilterIndicator is a removable description of an active filter. */

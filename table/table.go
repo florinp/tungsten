@@ -66,6 +66,9 @@ type Table[T any] struct {
 	recordActions  []*action.RecordAction[T]
 	headerActions  []*action.Action
 	bulkActions    []*action.BulkAction[T]
+	groups         []*Group[T]
+	defaultGroup   string
+	reorder        string
 }
 
 // New returns an empty table whose data travels as data.tables.<id>. The
@@ -271,6 +274,11 @@ func (t *Table[T]) Check(fields *data.FieldMap) error {
 		}
 		tabs[tb.id] = true
 	}
+	errs = append(errs, t.checkGroups(fields)...)
+	errs = append(errs, t.checkSummaries(fields)...)
+	if err := t.checkReorder(fields); err != nil {
+		errs = append(errs, err)
+	}
 	if t.pagination != LengthAware && t.pagination != Simple {
 		errs = append(errs, fmt.Errorf("table %q: unknown pagination %q", t.id, t.pagination))
 	}
@@ -399,7 +407,7 @@ func (t *Table[T]) Parse(ctx context.Context, values url.Values, fields *data.Fi
 		if !found {
 			return q, state, bad(ctx, "no-filter", lang.Args{"filter": name})
 		}
-		value, active, err := f.decode(raw)
+		value, active, err := f.decode(ctx, raw)
 		if err != nil {
 			return q, state, bad(ctx, "filter-invalid", lang.Args{"filter": name})
 		}
@@ -423,6 +431,14 @@ func (t *Table[T]) Parse(ctx context.Context, values url.Values, fields *data.Fi
 			return q, state, bad(ctx, "no-tab", lang.Args{"tab": tab})
 		}
 		state.Tab, q.Scopes = tab, []string{tab}
+	}
+
+	// Group, then reordering, which needs the rest of the state.
+	if err := t.parseGroup(ctx, values.Get("group"), fields, &state, &q); err != nil {
+		return q, state, err
+	}
+	if err := t.parseReorder(ctx, values.Get("reorder"), fields, &state, &q); err != nil {
+		return q, state, err
 	}
 
 	// Column visibility.
@@ -661,6 +677,9 @@ func (t *Table[T]) Node(c Context, env action.Env[T]) (wire.Node, error) {
 			EmptyState:     t.empty,
 			Tabs:           tabs,
 			ParamPrefix:    t.paramPrefix,
+			Groups:         t.groupOptions(),
+			DefaultGroup:   t.defaultGroup,
+			Summaries:      t.HasSummaries(),
 		},
 		Children: columns,
 		Slots: map[string][]wire.Node{
@@ -676,12 +695,25 @@ func (t *Table[T]) Node(c Context, env action.Env[T]) (wire.Node, error) {
 // get no cells.
 func (t *Table[T]) Rows(ctx context.Context, env action.Env[T], key func(T) string, page data.Page[T], state wire.TableState) (wire.TableData, error) {
 	rows := make([]wire.Row, 0, len(page.Items))
+	group, grouped := t.activeGroup(state)
+	groups := []wire.RowGroup{}
 	for _, rec := range page.Items {
 		raw, err := encode(rec)
 		if err != nil {
 			return wire.TableData{}, err
 		}
 		row := wire.Row{Key: key(rec), Cells: map[string]wire.Cell{}, Actions: map[string]wire.RowAction{}}
+		if grouped && !state.Reordering {
+			pg := group.groupOf(raw)
+			row.Group = groupKey(pg)
+			if !slices.ContainsFunc(groups, func(g wire.RowGroup) bool { return g.Key == row.Group }) {
+				rg := wire.RowGroup{Key: row.Group, Title: t.groupTitle(ctx, group, rec, raw, pg), Count: -1}
+				if group.description != nil {
+					rg.Description = group.description(rec)
+				}
+				groups = append(groups, rg)
+			}
+		}
 		for _, c := range t.columns {
 			if !slices.Contains(state.Hidden, c.Name()) {
 				row.Cells[c.Name()] = c.Cell(ctx, rec, raw)
@@ -704,8 +736,20 @@ func (t *Table[T]) Rows(ctx context.Context, env action.Env[T], key func(T) stri
 		meta.To = meta.From + len(rows) - 1
 	}
 
-	return wire.TableData{Rows: rows, Meta: meta, State: state}, nil
+	return wire.TableData{Rows: rows, Meta: meta, State: state, Groups: groups}, nil
 }
+
+// groupKey is a group's key as rows name it; the null group's is "\x00".
+func groupKey(pg PageGroup) string {
+	if pg.Null {
+		return "\x00"
+	}
+
+	return pg.Key
+}
+
+// GroupKey returns the key rows name the group pg by in TableData.
+func GroupKey(pg PageGroup) string { return groupKey(pg) }
 
 // FindRecordAction returns the record action whose node ID is id, such as
 // "table.main.record.delete".
@@ -811,6 +855,17 @@ func (t *Table[T]) Requires() data.Supports {
 	for _, tb := range t.tabs {
 		add(&s.Scopes, tb.id)
 	}
+	for _, g := range t.groups {
+		add(&s.Groups, g.name)
+	}
+	for _, col := range t.columns {
+		if c := col.common(); len(c.summaries) > 0 {
+			add(&s.Summaries, c.name)
+		}
+	}
+	if t.reorder != "" {
+		add(&s.Sorts, t.reorder)
+	}
 
 	return s
 }
@@ -846,11 +901,28 @@ func (t *Table[T]) ExposeToWidgets() *Table[T] {
 func (t *Table[T]) ExposesToWidgets() bool { return t.exposed }
 
 // ColumnNodes renders the table's column headers alone, without a
-// request, for tungsten:doctor's inventory of node types.
+// request, for tungsten:doctor's inventory of node types. Nodes of the
+// types "filter.query-builder", "table.groups", "table.summaries" and
+// "table.reorder" stand for the features opt-in registry items render.
 func (t *Table[T]) ColumnNodes() []wire.Node {
 	nodes := make([]wire.Node, len(t.columns))
 	for i, col := range t.columns {
 		nodes[i] = col.Node(t.NodeID() + ".column")
+	}
+	for _, f := range t.filters {
+		if _, ok := f.(*QueryBuilderFilter[T]); ok {
+			nodes = append(nodes, wire.Node{Type: "filter.query-builder"})
+			break
+		}
+	}
+	if len(t.groups) > 0 {
+		nodes = append(nodes, wire.Node{Type: "table.groups"})
+	}
+	if t.HasSummaries() {
+		nodes = append(nodes, wire.Node{Type: "table.summaries"})
+	}
+	if t.reorder != "" {
+		nodes = append(nodes, wire.Node{Type: "table.reorder"})
 	}
 
 	return nodes

@@ -42,6 +42,9 @@ type Query struct {
 	Filters map[string]any
 	// Scopes holds the active tab's ID, if the table has tabs.
 	Scopes []string
+	// Group, when set, orders the records by the grouped column before
+	// Sort, so each group's records come together.
+	Group *Group
 }
 
 // Sort orders by one column. Column is the record's own column, unless

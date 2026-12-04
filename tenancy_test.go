@@ -222,6 +222,26 @@ func TestNoEndpointReachesAnotherTenantsRecords(t *testing.T) {
 			tm.inAcme.AssertCannotReach(tm.inGlx, step)
 		})
 	}
+	// The global search and reorder endpoints don't answer 404 for a
+	// replay: the search answers with the tenant's own results, and a
+	// reorder names keys. They are checked by hand.
+	t.Run("global search", func(t *testing.T) {
+		tm.inGlx.GlobalSearch("Zeus").AssertSees("Zeus")
+		tm.inAcme.GlobalSearch("Zeus").AssertDoesNotSee("Zeus")
+	})
+	t.Run("reorder", func(t *testing.T) {
+		apollo := tm.project(tm.acme, "Apollo")
+		hera := tm.project(tm.globex, "Hera")
+		acme := tm.inAcme.List("projects")
+		acme.ReorderKeys(keyText(hera.ID), keyText(zeus.ID)).AssertStatus(http.StatusNotFound)
+		acme.ReorderKeys(keyText(zeus.ID), keyText(apollo.ID)).AssertStatus(http.StatusNotFound)
+		tm.client.AssertDatabaseHas("projects", db.Values{"id": zeus.ID, "position": 0})
+		tm.client.AssertDatabaseHas("projects", db.Values{"id": apollo.ID, "position": 0})
+		// The same request works in Globex.
+		tm.inGlx.List("projects").ReorderKeys(keyText(hera.ID), keyText(zeus.ID))
+		tm.client.AssertDatabaseHas("projects", db.Values{"id": hera.ID, "position": 0})
+		tm.client.AssertDatabaseHas("projects", db.Values{"id": zeus.ID, "position": 1})
+	})
 	tm.client.AssertDatabaseHas("projects", db.Values{"id": zeus.ID, "team_id": tm.globex.ID})
 }
 

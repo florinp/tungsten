@@ -80,7 +80,8 @@ func Resource(models *Models, model *Model, opts ResourceOptions) (ResourcePlan,
 		Empty: opts.Empty, View: opts.View,
 	}
 	if title := g.recordTitle(); title != "" {
-		d.Configure = append(d.Configure, fmt.Sprintf("c.RecordTitle = %q", title))
+		d.Configure = append(d.Configure, fmt.Sprintf("c.RecordTitle = %q", title),
+			fmt.Sprintf("// c.GlobalSearch = []string{%q} // for the panel's GlobalSearch (Cmd+K)", title))
 	}
 	if opts.Simple {
 		d.Configure = append(d.Configure, "c.Simple = true")

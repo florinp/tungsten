@@ -19,6 +19,7 @@ var Post = factory.New(func(fake *factory.Faker) models.Post {
 		// Markdown, as the admin's markdown editor writes it.
 		Body:   fake.Paragraph() + "\n\n- **" + fake.Word() + "**: " + fake.Sentence() + "\n- " + fake.Sentence(),
 		Status: models.PostDraft,
+		Views:  fake.Number(0, 5000),
 	}
 })
 

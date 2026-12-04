@@ -60,6 +60,8 @@ type columnCommon[T any] struct {
 	computed bool
 	// count is the relationship a Count column counts.
 	count string
+	// summaries summarize the column's values under the table.
+	summaries []*Summarizer
 }
 
 // ColumnBase holds the settings every column shares. S is the concrete

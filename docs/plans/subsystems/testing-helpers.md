@@ -295,3 +295,10 @@ View page, infolist and widget helpers as built (M7): see ADR-016, "Milestone 7 
 - MFA: `TOTP(secret, at)`, `PanelTester.TOTP`, `MFAChallenge`, `CompleteMFA`, `SetUpApp`, `MFASetup`, `MFAMethods`, `AppSetup`, `EmailSetup`, `DisableMFA`, `RegenerateRecoveryCodes` and `RecoveryCodes(t, form)`.
 - Registration and verification: `Registration`, `VerificationNotice`, `ResendVerification` and `Follow(link)`.
 - Mail: `VerificationLink(t, sent, email)` and `EmailCode(t, sent, email)` read the last verification link or sign-in code sent to an address through `mailtest`.
+
+## As built (M12, second half)
+
+- Query builder: `Rule(constraint, operator, value)`, `Not`, `All`, `Any` build a tree, and `ListTester.QueryBuilder(name, tree)` applies it.
+- Grouping and summaries: `GroupBy`, `AssertGroups`, `AssertGroupCount`, `AssertGroupSummary`, `AssertSummary`, `AssertPageSummary`, and `TableProps()` for the table's props.
+- Reorder: `StartReordering`, `Reorder(recs...)` (posts like the browser, then reloads) and `ReorderKeys(keys...)` for forged requests; a refused POST keeps its response for `AssertStatus`.
+- Global search: `PanelTester.GlobalSearch(term)` returns a `GlobalSearchTester` with `AssertSees`, `AssertDoesNotSee`, `AssertGroups`, `AssertResultURL` and `Results`.

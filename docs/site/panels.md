@@ -114,6 +114,21 @@ panel.New[models.User]("admin").
 
 Resources add a badge with a `NavigationBadge` method ([Resources](./resources.md#navigation-badges)).
 
+## Global search
+
+```go
+panel.New[models.User]("admin").GlobalSearch()
+
+func (PostResource) Configure(c *resource.Config) {
+	c.RecordTitle = "title"
+	c.GlobalSearch = []string{"title", "slug", "author.name"}
+}
+```
+
+`GlobalSearch()` puts a search button in the topbar, which also opens with Cmd+K or Ctrl+K (`GlobalSearchKeys("mod+k", "/")` changes the shortcuts). It searches every resource whose `Config.GlobalSearch` lists attributes: fields, or fields of a belongs_to relationship. Each word of the search must match one of them. Results come grouped by resource, at most `GlobalSearchLimit` per resource (default 5), titled by `RecordTitle`, and link to the record's view page, else its edit page, else the list. A `GlobalSearchDetails(c, rec) []resource.Detail` method adds lines under each result.
+
+The search answers only with resources the user may list (`ViewAny`), within each resource's query scope and the current tenant. A panel with `GlobalSearch` and no searchable resource fails at startup. The dialog is the opt-in `global-search` item (`laravel tungsten:install --with global-search`); its library, cmdk, loads the first time the search opens.
+
 ## Tenancy
 
 `Tenancy(tenancy.New(...))` makes the panel serve many tenants, each under its own URL prefix or subdomain, with a tenant switcher in the sidebar. See [Tenancy](./tenancy.md).

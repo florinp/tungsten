@@ -28,6 +28,11 @@ export const optInItems: Record<string, string> = {
   'field.code-editor': 'code-editor',
   'field.builder': 'builder',
   'builder.block': 'builder',
+  'filter.query-builder': 'query-builder',
+  'shell.global-search': 'global-search',
+  'table.groups': 'table-grouping',
+  'table.summaries': 'table-summaries',
+  'table.reorder': 'table-reorder',
 };
 
 /** defineAdmin declares the app's custom components, in resources/js/tungsten.tsx. */

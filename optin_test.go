@@ -127,3 +127,13 @@ func TestDoctorNamesTheOptInItemsAPanelNeeds(t *testing.T) {
 		AssertOutputContains("the panel uses rich-editor, which is not installed").
 		AssertOutputContains("--with rich-editor")
 }
+
+func TestDoctorNamesTheTableAndSearchItems(t *testing.T) {
+	dir := installedApp(t)
+	renderers := filepath.Join(dir, "resources/js/components/tungsten/renderers.tsx")
+	_ = os.WriteFile(renderers, []byte("export const renderers = { form: SchemaForm, 'field.text-input': TextInputField };\n"), 0o644)
+	client, _ := optInClient(t, dir, testapp.OrdersPanel())
+
+	client.Command("tungsten:doctor").AssertExitCode(1).
+		AssertOutputContains("global-search, query-builder, table-grouping, table-reorder, table-summaries, which is not installed")
+}

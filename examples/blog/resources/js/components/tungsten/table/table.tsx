@@ -9,11 +9,12 @@ import {
   type ActionProps,
   type ColumnProps,
   type Node,
+  type Row,
   type TableHandle,
   type TableMeta,
 } from '@tungsten-admin/core';
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, Columns3Icon, FilterIcon, SearchIcon, XIcon } from 'lucide-react';
-import { useEffect, useState, type CSSProperties } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -65,6 +66,34 @@ function columnStyle(props: ColumnProps): CSSProperties | undefined {
 }
 
 /**
+ * TableParts is what the table's opt-in items draw with: grouping, summaries
+ * and reordering (laravel tungsten:install --with table-grouping, ...). They
+ * render rows with the table's own cells, so a row looks the same in every
+ * mode.
+ */
+export interface TableParts {
+  table: TableHandle;
+  /** columns are the visible columns. */
+  columns: Node[];
+  /** span is the number of cells in a row. */
+  span: number;
+  /** leading is the number of cells before the columns, such as the checkbox. */
+  leading: number;
+  /** trailing is the number of cells after the columns: the record actions. */
+  trailing: number;
+  /** cells are a row's cells, without the row element. */
+  cells: (row: Row) => ReactNode;
+  /** row is a row with its cells, as the table draws it. */
+  row: (row: Row) => ReactNode;
+}
+
+/** Part is the props of a table part an opt-in item renders. */
+export interface PartProps {
+  node: Node;
+  parts: TableParts;
+}
+
+/**
  * DataTable renders a server-driven table. The rows arrive sorted,
  * filtered, paginated and formatted; the table's state lives in the URL.
  */
@@ -88,6 +117,50 @@ export function DataTable({ node }: { node: Node }) {
   const keys = data.rows.map((r) => r.key);
   const filtered = data.state.indicators.length > 0 || data.state.search !== '' || Object.values(data.state.searchColumns ?? {}).some(Boolean);
   const reload = [`data.tables.${props.tableId}`, `data.tabs.${props.tableId}`];
+  // Grouping, summaries and reordering come in opt-in items; without them
+  // the table draws plain rows.
+  const part = (type: string) => registry.resolve({ id: `${node.id}.${type}`, type });
+  const GroupSelector = props.groups?.length ? part('table.group-selector') : undefined;
+  const Groups = data.groups?.length ? part('table.groups') : undefined;
+  const Summaries = data.summaries ? part('table.summaries') : undefined;
+  const ReorderToggle = props.reorderable ? part('table.reorder-toggle') : undefined;
+  const Reorder = data.state.reordering ? part('table.reorder') : undefined;
+  const cells = (row: Row) => (
+    <>
+      {selectable && !Reorder && (
+        <TableCell>
+          <Checkbox aria-label={t('tables.selection.row')} {...checkedProps(selection.isSelected(row.key), (checked) => selection.selectRow(row.key, checked))} />
+        </TableCell>
+      )}
+      {columns.map((column) => {
+        const c = column.props as ColumnProps;
+        const Cell = registry.resolve(column);
+        return (
+          <TableCell key={column.id} className={columnClasses(c)} style={columnStyle(c)}>
+            {Cell ? <Cell node={column} cell={row.cells[c.name]} /> : row.cells[c.name]?.text}
+          </TableCell>
+        );
+      })}
+      {recordActions.length > 0 && (
+        <TableCell>
+          <RecordActions actions={recordActions} row={row} tableId={props.tableId} />
+        </TableCell>
+      )}
+    </>
+  );
+  const parts: TableParts = {
+    table,
+    columns,
+    span: Reorder ? span + 1 - (selectable ? 1 : 0) : span,
+    leading: Reorder ? 1 : selectable ? 1 : 0,
+    trailing: recordActions.length > 0 ? 1 : 0,
+    cells,
+    row: (row) => (
+      <TableRow key={row.key} data-state={selection.isSelected(row.key) ? 'selected' : undefined}>
+        {cells(row)}
+      </TableRow>
+    ),
+  };
 
   return (
     <div className="flex flex-col gap-4">
@@ -114,6 +187,8 @@ export function DataTable({ node }: { node: Node }) {
           </TableFiltersProvider>
         )}
         {table.toggleableColumns.length > 0 && <ColumnsMenu table={table} />}
+        {GroupSelector && !Reorder && <GroupSelector node={node} parts={parts} />}
+        {ReorderToggle && <ReorderToggle node={node} parts={parts} />}
         <HookSlot name="table.toolbar.end" />
         {headerActions.length > 0 && (
           <div className="ms-auto flex items-center gap-2">
@@ -172,7 +247,8 @@ export function DataTable({ node }: { node: Node }) {
         <Table>
           <TableHeader>
             <TableRow>
-              {selectable && (
+              {Reorder && <TableHead className="w-0" />}
+              {selectable && !Reorder && (
                 <TableHead className="w-0">
                   <Checkbox aria-label={t('tables.selection.all-page')} disabled={keys.length === 0} {...indeterminateProps(selection.page, selection.selectPage)} />
                 </TableHead>
@@ -196,7 +272,7 @@ export function DataTable({ node }: { node: Node }) {
             </TableRow>
             {columnSearch && (
               <TableRow className="hover:bg-transparent">
-                {selectable && <TableHead />}
+                {(selectable || Reorder) && <TableHead />}
                 {columns.map((column) => {
                   const c = column.props as ColumnProps;
                   return (
@@ -211,6 +287,11 @@ export function DataTable({ node }: { node: Node }) {
               </TableRow>
             )}
           </TableHeader>
+          {data.rows.length > 0 && Reorder ? (
+            <Reorder node={node} parts={parts} />
+          ) : data.rows.length > 0 && Groups ? (
+            <Groups node={node} parts={parts} />
+          ) : (
           <TableBody>
             {data.rows.length === 0 ? (
               <TableRow className="hover:bg-transparent">
@@ -234,31 +315,11 @@ export function DataTable({ node }: { node: Node }) {
                 </TableCell>
               </TableRow>
             ) : (
-              data.rows.map((row) => (
-                <TableRow key={row.key} data-state={selection.isSelected(row.key) ? 'selected' : undefined}>
-                  {selectable && (
-                    <TableCell>
-                      <Checkbox aria-label={t('tables.selection.row')} {...checkedProps(selection.isSelected(row.key), (checked) => selection.selectRow(row.key, checked))} />
-                    </TableCell>
-                  )}
-                  {columns.map((column) => {
-                    const c = column.props as ColumnProps;
-                    const Cell = registry.resolve(column);
-                    return (
-                      <TableCell key={column.id} className={columnClasses(c)} style={columnStyle(c)}>
-                        {Cell ? <Cell node={column} cell={row.cells[c.name]} /> : row.cells[c.name]?.text}
-                      </TableCell>
-                    );
-                  })}
-                  {recordActions.length > 0 && (
-                    <TableCell>
-                      <RecordActions actions={recordActions} row={row} tableId={props.tableId} />
-                    </TableCell>
-                  )}
-                </TableRow>
-              ))
+              data.rows.map(parts.row)
             )}
           </TableBody>
+          )}
+          {Summaries && data.rows.length > 0 && !Reorder && <Summaries node={node} parts={parts} />}
         </Table>
       </div>
 

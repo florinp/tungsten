@@ -671,6 +671,157 @@
       ]
     },
     {
+      "name": "query-builder",
+      "type": "registry:component",
+      "title": "Tungsten query builder filter",
+      "description": "Opt-in: table.QueryBuilderFilter, a table filter of nested \"and\" and \"or\" groups of rules, which the server checks against the filter's constraints.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "checkbox",
+        "field",
+        "input",
+        "select",
+        "switch",
+        "@tungsten/lib",
+        "@tungsten/table"
+      ],
+      "files": [
+        {
+          "path": "src/table/query-builder.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/table/query-builder.tsx"
+        },
+        {
+          "path": "src/extras/query-builder.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/extras/query-builder.ts"
+        }
+      ]
+    },
+    {
+      "name": "table-grouping",
+      "type": "registry:component",
+      "title": "Tungsten table grouping",
+      "description": "Opt-in: Table.Groups, rows under collapsible group headings with their counts, and a selector for the group and its order.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "badge",
+        "button",
+        "select",
+        "table",
+        "@tungsten/lib",
+        "@tungsten/table"
+      ],
+      "files": [
+        {
+          "path": "src/table/groups.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/table/groups.tsx"
+        },
+        {
+          "path": "src/extras/table-grouping.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/extras/table-grouping.ts"
+        }
+      ]
+    },
+    {
+      "name": "table-summaries",
+      "type": "registry:component",
+      "title": "Tungsten table summaries",
+      "description": "Opt-in: Column.Summarize, sums, averages, counts and ranges under the table, for the page and for every matching record, computed in SQL.",
+      "registryDependencies": [
+        "table",
+        "@tungsten/table"
+      ],
+      "files": [
+        {
+          "path": "src/table/summaries.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/table/summaries.tsx"
+        },
+        {
+          "path": "src/extras/table-summaries.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/extras/table-summaries.ts"
+        }
+      ]
+    },
+    {
+      "name": "table-reorder",
+      "type": "registry:component",
+      "title": "Tungsten table reorder",
+      "description": "Opt-in: Table.Reorderable, drag rows by a handle, with the mouse, touch or keyboard, to change an order column. dnd-kit loads lazily, only while reordering.",
+      "dependencies": [
+        "lucide-react",
+        "@dnd-kit/core@6.3.1",
+        "@dnd-kit/sortable@10.0.0",
+        "@dnd-kit/utilities@3.2.2",
+        "@dnd-kit/modifiers@9.0.0"
+      ],
+      "registryDependencies": [
+        "button",
+        "skeleton",
+        "table",
+        "@tungsten/table"
+      ],
+      "files": [
+        {
+          "path": "src/table/reorder.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/table/reorder.tsx"
+        },
+        {
+          "path": "src/table/reorder-view.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/table/reorder-view.tsx"
+        },
+        {
+          "path": "src/extras/table-reorder.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/extras/table-reorder.ts"
+        }
+      ]
+    },
+    {
+      "name": "global-search",
+      "type": "registry:component",
+      "title": "Tungsten global search",
+      "description": "Opt-in: Panel.GlobalSearch, a search dialog over the panel's resources, opened from the topbar or with Cmd+K or Ctrl+K. cmdk loads lazily, on first open.",
+      "dependencies": [
+        "lucide-react",
+        "cmdk@1.1.1"
+      ],
+      "registryDependencies": [
+        "button",
+        "command",
+        "dialog",
+        "@tungsten/lib"
+      ],
+      "files": [
+        {
+          "path": "src/global-search.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/global-search.tsx"
+        },
+        {
+          "path": "src/global-search-view.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/global-search-view.tsx"
+        },
+        {
+          "path": "src/extras/global-search.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/extras/global-search.ts"
+        }
+      ]
+    },
+    {
       "name": "admin",
       "type": "registry:component",
       "title": "Tungsten page renderer",

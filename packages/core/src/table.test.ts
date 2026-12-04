@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import {
+  moveKey,
   prefixedQuery,
+  reorderChange,
   matchingQuery,
   querySelection,
   nextSort,
@@ -39,6 +41,8 @@ describe('sortDirection', () => {
 });
 
 const empty: TableState = {
+  group: '',
+  reordering: false,
   sort: '',
   page: 1,
   perPage: 10,
@@ -165,5 +169,26 @@ describe('selection', () => {
     expect(pageSelection(s, ['a', 'b'])).toBe('some');
     expect(wireSelection(s, 'tab=drafts')).toEqual({ all: true, except: ['b'], query: 'tab=drafts' });
     expect(wireSelection({ all: false, keys: ['a'] }, 'x')).toEqual({ keys: ['a'] });
+  });
+});
+
+describe('grouping and reordering', () => {
+  const state: TableState = { group: '', reordering: false, sort: 'title', page: 2, perPage: 10, search: 'go', searchColumns: {}, filters: { status: 'draft' }, tab: 'all', columns: [], hidden: [], indicators: [] };
+  const defaults = { perPage: 10, tab: 'all' };
+
+  it('puts the group in the URL and leaves it out of the matching query', () => {
+    expect(tableQuery(state, { group: '-status' }, defaults)).toBe('search=go&filters[status]=draft&sort=title&group=-status');
+    expect(matchingQuery({ ...state, group: 'status', reordering: true }, defaults)).toBe('search=go&filters[status]=draft');
+  });
+
+  it('clears the search, filters, sort and group to reorder', () => {
+    expect(tableQuery({ ...state, group: 'status' }, reorderChange(true), defaults)).toBe('reorder=1');
+    expect(tableQuery({ ...state, group: '' }, reorderChange(true, 'status'), defaults)).toBe('group=none&reorder=1');
+    expect(tableQuery({ ...state, search: '', filters: {}, sort: '', reordering: true }, reorderChange(false), defaults)).toBe('');
+  });
+
+  it('moves a dragged key', () => {
+    expect(moveKey(['a', 'b', 'c'], 2, 0)).toEqual(['c', 'a', 'b']);
+    expect(moveKey(['a', 'b', 'c'], 0, 5)).toEqual(['a', 'b', 'c']);
   });
 });

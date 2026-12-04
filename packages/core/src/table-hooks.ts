@@ -1,5 +1,6 @@
 import { router, usePoll } from '@inertiajs/react';
 import { useEffect, useMemo, useState } from 'react';
+import { postJSON } from './http.js';
 import { useAdminPage, useTableData } from './page.js';
 import {
   isSelected,
@@ -9,6 +10,7 @@ import {
   pageSelection,
   prefixedQuery,
   querySelection,
+  reorderChange,
   selectAllMatching,
   selectedCount,
   selectPage,
@@ -24,7 +26,7 @@ import {
   type TableDefaults,
   type TableSelection,
 } from './table.js';
-import type { ActionProps, ColumnProps, FilterIndicator, Node, Selection, TableProps } from './wire.gen.js';
+import type { ActionProps, ColumnProps, FilterIndicator, Node, ReorderRequest, Selection, TableProps } from './wire.gen.js';
 
 /**
  * useTable reads a table node's data and changes its state with partial
@@ -36,7 +38,8 @@ import type { ActionProps, ColumnProps, FilterIndicator, Node, Selection, TableP
 export function useTable(node: Node) {
   const props = node.props as TableProps;
   const data = useTableData(props.tableId);
-  const tabCounts = useAdminPage().props.data?.tabs?.[props.tableId];
+  const page = useAdminPage().props;
+  const tabCounts = page.data?.tabs?.[props.tableId];
   const [loading, setLoading] = useState(false);
   const only = [`data.tables.${props.tableId}`, ...(props.reloads ?? [])];
   const defaults: TableDefaults = { perPage: props.perPageOptions[0] ?? 10, tab: props.tabs?.[0]?.id, persist: props.persist };
@@ -94,6 +97,30 @@ export function useTable(node: Node) {
     clearSearchAndFilters: () => visit({ filters: {}, search: '', searchColumns: {} }),
     toggleColumn: (column: ColumnProps, shown: boolean) =>
       visit({ columns: toggleColumn(state?.columns ?? [], column.name, shown, column.hiddenByDefault ?? false) }),
+    /** group is the active group name, "-name" when descending, or "". */
+    group: state?.group ?? '',
+    setGroup: (group: string) => visit({ group }),
+    /** reordering reports whether the rows show in their order column's order, to drag. */
+    reordering: state?.reordering ?? false,
+    setReordering: (on: boolean) => visit(reorderChange(on, props.defaultGroup)),
+    /**
+     * reorder saves the page's rows in a new order, then reloads them. It
+     * resolves false when the server refused the order.
+     */
+    reorder: async (keys: string[]): Promise<boolean> => {
+      if (!state) return false;
+      const body: ReorderRequest = {
+        route: page.page.route,
+        pageKey: page.page.recordKey ?? '',
+        signature: page.page.signature,
+        table: props.tableId,
+        query: matchingQuery(state, defaults),
+        keys,
+      };
+      const res = await postJSON<unknown>(`${page.tungsten.panel.path}/-/reorder`, body);
+      router.reload({ only });
+      return res.status < 300;
+    },
   };
 }
 

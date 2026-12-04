@@ -309,3 +309,9 @@ The user-facing reference is `docs/site/commands.md` and `docs/site/upgrading.md
 - `tungsten:install --with rich-editor,markdown-editor,code-editor,builder` installs opt-in items with the panel; names may carry the `@tungsten/` prefix, and unknown names fail before anything runs. The lock records them under `items`; later installs keep them, and `tungsten:upgrade` (and its dry run) syncs `@tungsten/panel` plus the recorded items.
 - `tungsten:doctor` reads the renderer keys in `components/tungsten/extras/*.ts` along with `renderers.tsx`. A missing renderer that belongs to an opt-in item is reported in a "Panel <id> opt-in items" row that names `laravel tungsten:install --with <items>`; other missing renderers keep the "restore the registry item" advice.
 - No generator template changed. `make:tungsten-resource` doesn't guess editors from column types.
+
+## As built (M12, second half, 2026-12-04)
+
+- `--with` accepts `query-builder`, `table-grouping`, `table-summaries`, `table-reorder` and `global-search` too.
+- `tungsten:doctor` maps the pseudo types `filter.query-builder`, `table.groups`, `table.summaries`, `table.reorder` and `shell.global-search` to those items, so a panel that uses a feature without its item gets the `--with` fix.
+- `make:tungsten-resource` writes a commented `c.GlobalSearch` line under `c.RecordTitle`, naming the title field. Nothing else is guessed.

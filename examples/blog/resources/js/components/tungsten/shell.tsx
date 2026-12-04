@@ -8,6 +8,7 @@ import {
   useAppearance,
   useNavGroupOpen,
   useNotifications,
+  useRegistry,
   useShared,
   useSidebarOpen,
   useT,
@@ -75,6 +76,18 @@ import { cn } from '@/lib/utils';
  * breadcrumbs, and the user menu; sign-in pages and errors shown to guests
  * get a centered column instead. Both apply the panel's theme and show toasts.
  */
+/**
+ * GlobalSearchSlot shows the global search when the panel has it and the
+ * global-search item is installed (laravel tungsten:install --with
+ * global-search).
+ */
+function GlobalSearchSlot() {
+  const shared = useShared();
+  const Search = useRegistry().resolve({ id: 'shell.global-search', type: 'shell.global-search' });
+
+  return shared.search && Search ? <Search node={{ id: 'shell.global-search', type: 'shell.global-search' }} /> : null;
+}
+
 export function Shell({ children }: { children: ReactNode }) {
   const shared = useShared();
   const page = useWirePage();
@@ -169,6 +182,7 @@ function PanelLayout({ alert, children }: { alert: ReactNode; children: ReactNod
             </BreadcrumbList>
           </Breadcrumb>
           <div className="ms-auto flex items-center gap-2">
+            <GlobalSearchSlot />
             <HookSlot name="topbar.end" />
             <NotificationsBell />
           </div>

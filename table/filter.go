@@ -29,7 +29,7 @@ type Filter[T any] interface {
 	node(c schema.Context, parent string) (wire.Node, error)
 	// decode reads the filter's state from the query string, and reports
 	// false for an inactive filter. It fails with errBadFilter.
-	decode(raw any) (any, bool, error)
+	decode(ctx context.Context, raw any) (any, bool, error)
 	apply(q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T]
 	indicators(ctx context.Context, state any) []wire.FilterIndicator
 	check(fields *data.FieldMap) error
@@ -149,7 +149,7 @@ func (f *SelectFilter[T]) node(_ schema.Context, parent string) (wire.Node, erro
 	}, nil
 }
 
-func (f *SelectFilter[T]) decode(raw any) (any, bool, error) {
+func (f *SelectFilter[T]) decode(_ context.Context, raw any) (any, bool, error) {
 	values, ok := stringList(raw)
 	if !ok || !f.multiple && len(values) > 1 {
 		return nil, false, errBadFilter
@@ -272,7 +272,7 @@ func (f *TernaryFilter[T]) node(_ schema.Context, parent string) (wire.Node, err
 	}, nil
 }
 
-func (f *TernaryFilter[T]) decode(raw any) (any, bool, error) {
+func (f *TernaryFilter[T]) decode(_ context.Context, raw any) (any, bool, error) {
 	s, ok := raw.(string)
 	if !ok {
 		return nil, false, errBadFilter
@@ -351,7 +351,7 @@ func (f *DateRangeFilter[T]) node(_ schema.Context, parent string) (wire.Node, e
 	}, nil
 }
 
-func (f *DateRangeFilter[T]) decode(raw any) (any, bool, error) {
+func (f *DateRangeFilter[T]) decode(_ context.Context, raw any) (any, bool, error) {
 	m, ok := raw.(map[string]any)
 	if !ok {
 		return nil, false, errBadFilter
@@ -490,7 +490,7 @@ func (f *CustomFilter[T]) fields() map[string]lang.Text {
 	return fields
 }
 
-func (f *CustomFilter[T]) decode(raw any) (any, bool, error) {
+func (f *CustomFilter[T]) decode(_ context.Context, raw any) (any, bool, error) {
 	m, ok := raw.(map[string]any)
 	if !ok {
 		return nil, false, errBadFilter

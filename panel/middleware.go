@@ -159,6 +159,7 @@ func (p *Panel[U]) shareShell(r *web.Request) {
 		shared.UserMenu = p.menu(r)
 		shared.User = p.shellUser(u)
 		p.shareNotifications(r, &shared)
+		p.shareSearch(r, &shared)
 		if p.tenancy != nil {
 			p.shareTenant(r, u, &shared)
 		}

@@ -61,6 +61,8 @@ func Panel() *panel.Panel[models.User] {
 		Resources(
 			resource.New[models.Post](PostResource{}),
 			resource.New[models.Category](CategoryResource{}),
+			resource.New[models.Tag](TagResource{}),
+			resource.New[models.User](AuthorResource{}),
 			resource.New[models.KitchenSink](KitchenSinkResource{}),
 			resource.New[models.Link](LinkResource{}),
 		).
@@ -74,6 +76,9 @@ func Panel() *panel.Panel[models.User] {
 		// notification" report here. Broadcasting is off by default, so
 		// the bell polls (R10).
 		DatabaseNotifications().
+		// Cmd+K or Ctrl+K searches posts, tags and authors (the
+		// global-search registry item).
+		GlobalSearch().
 		// Admins may add an authenticator app or email codes to their
 		// sign-in. The seeded mfa@example.com must set one up first.
 		MFA(mfa.App(mfa.Issuer("Blog Admin")), mfa.Email(), mfa.RequiredFor(MustUseMFA))

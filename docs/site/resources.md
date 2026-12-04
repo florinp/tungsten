@@ -53,6 +53,7 @@ func (PostResource) Configure(c *resource.Config) {
 | `RecordTitle` | The state key that titles a record in headings, such as `"title"`. Without it records are titled `#42`. |
 | `Navigation` | `resource.Nav{Group, Icon, Sort, Label, Hidden}`. |
 | `Simple` | `false`. See [Simple resources](#simple-resources). |
+| `GlobalSearch`, `GlobalSearchLimit` | None, and 5. The attributes the panel's [global search](./panels.md#global-search) looks in. |
 
 ## Authorization
 
@@ -69,7 +70,7 @@ func (PostResource) Can(_ resource.Context, a resource.Ability, p *models.Post) 
 }
 ```
 
-The abilities are `ViewAny`, `View`, `Create`, `Update`, `Delete` and `DeleteAny`, plus `Attach`, `Detach`, `Associate` and `Dissociate` for [relation managers](#relation-managers). The record is `nil` for `ViewAny` and `Create`. `resource.Context` embeds the request's context, so `auth.User[models.User](c)` returns the user, and it carries the `Operation`, `Panel` and `Page`.
+The abilities are `ViewAny`, `View`, `Create`, `Update`, `Delete`, `DeleteAny` and `Reorder` (dragging the rows of a [reorderable table](./tables.md#reordering)), plus `Attach`, `Detach`, `Associate` and `Dissociate` for [relation managers](#relation-managers). The record is `nil` for `ViewAny` and `Create`. `resource.Context` embeds the request's context, so `auth.User[models.User](c)` returns the user, and it carries the `Operation`, `Panel` and `Page`.
 
 `Can` is the one place a resource authorizes. Pages, actions, bulk actions and the navigation all ask it, and hidden actions are refused even when a request names them directly.
 

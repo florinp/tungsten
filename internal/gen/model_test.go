@@ -82,6 +82,7 @@ type User struct {
 	src2 := string(plan.Source)
 	for _, want := range []string{
 		`c.RecordTitle = "subject"`,
+		`// c.GlobalSearch = []string{"subject"}`,
 		`form.TextInput("email").Email().MaxLength(255).Required()`,
 		`form.TextInput("hits").Integer(),`,
 		`form.Select("owner_id").Label("Owner").Relationship("owner", "name").Searchable(),`,

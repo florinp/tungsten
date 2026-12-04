@@ -119,7 +119,11 @@ var _ data.Capabilities = (*HTTPSource[struct{}])(nil)
 func (s *HTTPSource[T]) Capabilities() data.Supports { return s.Supports }
 ```
 
-`data.Supports` lists `Sorts`, `Searches` (state keys), `Filters` (filter names) and `Scopes` (tab IDs). At startup the panel checks the resource's table against it: a sortable column or a filter the source lacks stops the app, such as "the table declares the sort created_at, which its source does not support". A source without `Capabilities` is trusted to support whatever the table declares. `data.Slice` reports what it was given.
+`data.Supports` lists `Sorts`, `Searches` (state keys), `Filters` (filter names), `Scopes` (tab IDs), `Groups` and `Summaries` (column names). At startup the panel checks the resource's table against it: a sortable column or a filter the source lacks stops the app, such as "the table declares the sort created_at, which its source does not support". A source without `Capabilities` is trusted to support whatever the table declares. `data.Slice` reports what it was given.
+
+## Summaries and reordering
+
+A table with summaries needs a source that implements `data.Summarizer`: `Summarize(ctx, q, keys, aggs)` returns one value per aggregate, over the records `q` matches, or only those with `keys` when keys are given. A reorderable table needs `data.Reorderer`: `Reorder(ctx, q, column, keys)` puts the records in that order, all or nothing. Without them the app stops at startup. `data.Slice` summarizes the columns named in `Summarizable(...)` and groups by those in `Groupable(...)`. Grouping works with any source that sorts by the group's column; the groups' counts stay unknown.
 
 ## What needs a model
 

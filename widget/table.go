@@ -88,16 +88,22 @@ func (w *TableWidget[T]) render(c Context, query url.Values, s *settings) (wire.
 	node.Children = []wire.Node{tableNode}
 	rows := s.data(func(ctx context.Context) (any, error) {
 		wc := c.with(ctx)
-		b := t.Apply(table.Context{Context: ctx, Panel: c.Panel}, fields, q, w.source.Builder(ctx))
-		if w.query != nil {
-			b = w.query(wc, b)
+		matching := func() *model.Builder[T] {
+			b := t.Apply(table.Context{Context: ctx, Panel: c.Panel}, fields, q, w.source.Builder(ctx))
+			if w.query != nil {
+				b = w.query(wc, b)
+			}
+			return b
 		}
-		records, err := w.source.ListFrom(ctx, b, q)
+		records, err := w.source.ListFrom(ctx, matching(), q)
 		if err != nil {
 			return nil, err
 		}
 		data, err := t.Rows(ctx, env, w.source.Key, records, state)
 		if err != nil {
+			return nil, err
+		}
+		if err := t.AddModelExtras(ctx, w.source, matching, records, &data); err != nil {
 			return nil, err
 		}
 		return lang.Localize(ctx, data), nil

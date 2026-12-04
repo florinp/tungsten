@@ -15,9 +15,11 @@
 | List tabs (`?tab=`) with counts | v1 | ADR-006 reserves `tab` / `data.Query.Scopes`. Not named in 00's row (flagged in the hand-back) |
 | Row click to a URL or action; striped rows | v1 | Cheap |
 | `PersistInSession()` | v1 | ADR-006 §4 |
-| Summaries, grouping, drag reorder, inline-editable columns | later | 00 |
+| Summaries, grouping, drag reorder | M12 | 00 |
+| Inline-editable columns | later | 00 |
 | Column resizing, pinning, virtualization (TanStack Table in manual mode) | later | ADR-006 "revisit trigger" |
-| Query builder filter, infinite scroll | later | 00 |
+| Query builder filter | M12 | 00 |
+| Infinite scroll | later | 00 |
 | Cursor pagination | later | The paginator exists (https://laravel.com/go/docs/pagination), but cursor URLs complicate the URL-state contract |
 | `contentGrid` (card layout) | later | A layout variant |
 | `ViewColumn` (Blade) | dropped | `t.Custom(key, name)` with a React component |
@@ -307,4 +309,12 @@ Built as sketched, with these decisions:
 
 - `t.Text(name).Markdown()` and `t.Text(name).HTML()` render the cell as sanitized HTML, as the entries do (`infolists.md`). The cell's `text` is the plain text, and `Limit(n)` shortens it and drops the HTML, so a list shows a one-line excerpt. Search still matches the stored value.
 - `ListTester.AssertCellHTML(record, column, html)`.
-- Still to build in M12's second half: the `QueryBuilder` filter, grouping, summaries and reorder.
+
+## As built (M12, second half)
+
+Each feature is an opt-in registry item: `query-builder`, `table-grouping`, `table-summaries` and `table-reorder`. The table node's `ColumnNodes()` reports pseudo types (`filter.query-builder`, `table.groups`, `table.summaries`, `table.reorder`), so `tungsten:doctor` and the missing-item note name the item. The base `table.tsx` resolves the parts through the registry and passes them `TableParts`; without the items it renders as before.
+
+- **Query builder.** `t.QueryBuilderFilter(name).Constraints(...)` with `TextConstraint`, `NumberConstraint`, `DateConstraint`, `BooleanConstraint`, `SelectConstraint` and `RelationshipConstraint`. The state is JSON text in `filters[<name>]` (at most 8 KB), decoded strictly. Every group type, constraint, operator and value is checked against the declared constraints; anything else is 400. Rules without a value are dropped. Each rule may be negated (`not`), `Nullable()` adds `filled`. `MaxDepth` defaults to 1 nested level and `MaxRules` to 20. Text constraints may name a belongs_to field (`author.name`, through `WhereRelation`); relationship constraints count with `HasCount` and match related values with `RelatedBy(column)`. LIKE values are not escaped, the same as the table search. The indicator is one chip that reads the tree out.
+- **Grouping.** `t.Groups(t.Group(column)...)`, `DefaultGroup`, `Label`, `Date()` (by day), `TitleUsing` and `DescriptionUsing`. The URL carries `group` (`-col` descending, `none` for no default group). Rows are ordered by the group, then the sort, and paged as usual; `TableData.Groups` describes the page's groups with their full counts (one grouped count query). Custom sources group when they support the sort; their counts are -1 (unknown) and `data.Supports.Groups` is checked at startup.
+- **Summaries.** `Summarize(table.Sum(), table.Average(), table.Count(), table.Range())` with `Label`, `Decimals` and `Money`. Computed in SQL over the matching query (search, filters, tab), for the page when there is more than one page, and per group on every page that shows the group. Custom sources need `data.Summarizer`; `data.Slice` has `Summarizable`.
+- **Reorder.** `t.Reorderable(column)` on an integer field. `reorder=1` shows the rows by that column and refuses search, filters, sort or a group (`reorder-view`, 400); a tab still applies. The resource's `Reorder` ability gates the toggle, the view (403) and `POST /{panel}/-/reorder` (403). The POST takes 1 to 500 distinct keys, parses the list's query with `reorder=1` and calls `Reorder` on the scoped query plus the tab. The records' existing positions are shuffled into the new order in one transaction with `LockForUpdate`; a key outside the scope is 404 and nothing changes. Relation managers can't be reorderable. The browser saves on each drop (dnd-kit, keyboard sensor included) and reloads the table.

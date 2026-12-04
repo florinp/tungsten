@@ -69,7 +69,7 @@ func (m *Models[T]) Builder(ctx context.Context) *model.Builder[T] {
 // ListFrom returns one page of the records query matches, sorted and paged
 // as q asks.
 func (m *Models[T]) ListFrom(ctx context.Context, query *model.Builder[T], q Query) (Page[T], error) {
-	for _, s := range q.Sort {
+	for _, s := range groupFirst(q) {
 		var err error
 		if query, err = m.sort(query, s); err != nil {
 			return Page[T]{}, err

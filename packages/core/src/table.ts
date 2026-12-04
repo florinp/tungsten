@@ -33,6 +33,13 @@ export interface TableChange {
   tab?: string;
   /** columns replaces the column visibility changes, such as ["body", "-status"]. */
   columns?: string[];
+  /**
+   * group groups the rows by a group name, "-name" for descending groups;
+   * "" goes back to the default and "none" turns a default group off.
+   */
+  group?: string;
+  /** reordering shows the rows in their order column's order, to drag them. */
+  reordering?: boolean;
 }
 
 export interface TableDefaults {
@@ -85,8 +92,35 @@ export function stateParams(state: TableState, defaults: TableDefaults): [string
   if (state.page > 1) params.push(['page', String(state.page)]);
   if (state.perPage !== defaults.perPage) params.push(['per_page', String(state.perPage)]);
   if (state.columns?.length) params.push(['cols', state.columns.join(',')]);
+  if (state.group) params.push(['group', state.group]);
+  if (state.reordering) params.push(['reorder', '1']);
 
   return params;
+}
+
+/**
+ * reorderChange is the change that starts or stops reordering. The server
+ * shows the rows in their order column's order and refuses a searched,
+ * filtered, sorted or grouped view, so starting clears those; the tab
+ * stays.
+ */
+export function reorderChange(reordering: boolean, defaultGroup?: string): TableChange {
+  if (!reordering) return { reordering: false };
+
+  return { reordering: true, search: '', searchColumns: {}, filters: {}, sort: '', group: defaultGroup ? 'none' : '' };
+}
+
+/**
+ * moveKey returns keys with the key at from moved to to, as dropping a
+ * dragged row does.
+ */
+export function moveKey(keys: string[], from: number, to: number): string[] {
+  if (from === to || from < 0 || to < 0 || from >= keys.length || to >= keys.length) return keys;
+  const next = [...keys];
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved!);
+
+  return next;
 }
 
 function filterParams(key: string, value: unknown): [string, string][] {
@@ -123,7 +157,7 @@ export function prefixedQuery(current: string, prefix: string, query: string): s
 
 /** matchingQuery is the query string of the records the state matches, whatever page or order. */
 export function matchingQuery(state: TableState, defaults: TableDefaults): string {
-  return encodeQuery(stateParams({ ...state, page: 1, sort: '', perPage: defaults.perPage, columns: [] }, defaults));
+  return encodeQuery(stateParams({ ...state, page: 1, sort: '', perPage: defaults.perPage, columns: [], group: '', reordering: false }, defaults));
 }
 
 /**
@@ -132,7 +166,7 @@ export function matchingQuery(state: TableState, defaults: TableDefaults): strin
  * with the table's sort, so the file lists the records in the order shown.
  */
 export function querySelection(state: TableState, defaults: TableDefaults): WireSelection {
-  return { all: true, except: [], query: encodeQuery(stateParams({ ...state, page: 1, perPage: defaults.perPage, columns: [] }, defaults)) };
+  return { all: true, except: [], query: encodeQuery(stateParams({ ...state, page: 1, perPage: defaults.perPage, columns: [], group: '', reordering: false }, defaults)) };
 }
 
 /**

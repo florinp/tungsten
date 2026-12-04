@@ -78,6 +78,9 @@ const (
 	Update    Ability = "update"
 	Delete    Ability = "delete"
 	DeleteAny Ability = "deleteAny"
+	// Reorder lets the user drag a reorderable table's rows into a new
+	// order (table.Reorderable).
+	Reorder Ability = "reorder"
 )
 
 // PageKind names the kind of page a request is for.
@@ -120,6 +123,13 @@ type Config struct {
 	// by the panel's foreign key by default, TenantColumn, TenantVia or
 	// TenantNone.
 	Tenancy Tenancy
+	// GlobalSearch lists the state keys the panel's global search looks
+	// in, such as "title" or "author.name"; empty leaves the resource out
+	// of it. It needs RecordTitle.
+	GlobalSearch []string
+	// GlobalSearchLimit is the most results the resource adds to the
+	// global search; the default is 5.
+	GlobalSearchLimit int
 }
 
 // Nav places the resource in the panel's navigation.
@@ -238,6 +248,12 @@ func (r *Resource[T]) checkSource() []error {
 	if t.HasQuery() {
 		errs = append(errs, fmt.Errorf("resource %s: the table's tab and filter Query callbacks need a model; the source gets their IDs and states in data.Query", r.config.Slug))
 	}
+	if _, ok := r.custom.(data.Summarizer); !ok && t.HasSummaries() {
+		errs = append(errs, fmt.Errorf("resource %s: the table has summaries, but its source does not implement data.Summarizer", r.config.Slug))
+	}
+	if _, ok := r.custom.(data.Reorderer); !ok && t.ReorderColumn() != "" {
+		errs = append(errs, fmt.Errorf("resource %s: the table is reorderable, but its source does not implement data.Reorderer", r.config.Slug))
+	}
 	if c, ok := r.custom.(data.Capabilities); ok {
 		for _, m := range c.Capabilities().Missing(t.Requires()) {
 			errs = append(errs, fmt.Errorf("resource %s: the table declares the %s, which its source does not support", r.config.Slug, m))
@@ -284,6 +300,10 @@ func (r *Resource[T]) Check() error {
 	}
 	if err := r.table().Check(fields); err != nil {
 		errs = append(errs, fmt.Errorf("resource %s: %w", r.config.Slug, err))
+	}
+	errs = append(errs, r.checkGlobalSearch()...)
+	if r.relation != nil && r.table().ReorderColumn() != "" {
+		errs = append(errs, fmt.Errorf("resource %s: a relation manager's table can't be reorderable yet", r.config.Slug))
 	}
 	for _, kind := range []PageKind{ListPage, CreatePage, EditPage, ViewPage} {
 		names := map[string]bool{}

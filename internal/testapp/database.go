@@ -94,6 +94,7 @@ var Migrations = []db.Migration{
 	{Name: "0006_create_jobs_table", Run: queue.CreateTables},
 	TenantMigration,
 	PagesMigration,
+	OrdersMigration,
 }
 
 // Users makes users; Admin makes them admins.

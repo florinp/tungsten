@@ -70,3 +70,14 @@ func TestGermanTranslatesTheMFAChallenge(t *testing.T) {
 	}
 	admin.CompleteMFA("000000").AssertErrorMessage("code", "Der Code ist ungültig.")
 }
+
+func TestGermanTranslatesTheTableFeatures(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User, factories.Admin)
+	client.Create(factories.Post)
+	admin := tungstentest.Panel(t, client, "admin").ActingAs(&user).WithLocale("de-DE,de;q=0.9")
+
+	admin.List("posts").AssertSummary("views", "Summe", admin.List("posts").Table().Summaries.All["views"][0].Text).
+		QueryBuilder("advanced", tungstentest.All(tungstentest.Rule("views", "at_least", "0"))).
+		AssertFilterIndicators("Advanced: Views ist mindestens 0")
+}

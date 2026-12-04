@@ -50,7 +50,7 @@ type InstallCommand struct {
 // with --with, because they bring large libraries (ADR-003). Each item
 // adds a module to components/tungsten/extras that registers its
 // renderers, and loads its library lazily.
-var OptInItems = []string{"builder", "code-editor", "markdown-editor", "rich-editor"}
+var OptInItems = []string{"builder", "code-editor", "global-search", "markdown-editor", "query-builder", "rich-editor", "table-grouping", "table-reorder", "table-summaries"}
 
 // optInTypes maps the node types that opt-in items render to the items.
 var optInTypes = map[string]string{
@@ -59,6 +59,11 @@ var optInTypes = map[string]string{
 	"field.code-editor":     "code-editor",
 	"field.markdown-editor": "markdown-editor",
 	"field.rich-editor":     "rich-editor",
+	"filter.query-builder":  "query-builder",
+	"shell.global-search":   "global-search",
+	"table.groups":          "table-grouping",
+	"table.summaries":       "table-summaries",
+	"table.reorder":         "table-reorder",
 }
 
 // optInList parses --with: item names separated by commas, with or

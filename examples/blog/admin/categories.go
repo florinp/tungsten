@@ -44,10 +44,14 @@ func (CategoryResource) Table(t *table.Table[models.Category]) *table.Table[mode
 	return t.
 		Columns(
 			t.Text("name").Sortable().Searchable(),
+			t.Text("sort_order").Label("Order").Sortable().Toggleable(true),
 			t.Text("slug"),
 			t.Text("description").Limit(60).Toggleable(true),
 		).
-		DefaultSort("name").
+		// Admins with the Reorder ability drag rows to change sort_order
+		// (the table-reorder registry item).
+		DefaultSort("sort_order").
+		Reorderable("sort_order").
 		EmptyState("No categories yet", "Create one to group posts by topic.", icon.Tag).
 		RecordActions(t.ViewAction(), t.EditAction(), t.DeleteAction())
 }

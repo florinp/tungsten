@@ -172,6 +172,55 @@ type Shared struct {
 	Unread int `json:"unread,omitzero"`
 	// Tenant is set in a panel with tenancy, on pages inside a tenant.
 	Tenant *TenantShared `json:"tenant,omitzero"`
+	// Search is set when the panel has global search, which renders with
+	// the global-search item.
+	Search *SearchConfig `json:"search,omitzero"`
+}
+
+// SearchConfig configures the shell's global search.
+type SearchConfig struct {
+	// URL is the search endpoint, /{panel}/-/search, asked with ?q=.
+	URL string `json:"url"`
+	// Keys are the keyboard shortcuts that open the search, such as
+	// "mod+k", where mod is Cmd on a Mac and Ctrl elsewhere.
+	Keys []string `json:"keys"`
+}
+
+// SearchResults is the answer of the global search endpoint: the matching
+// records, grouped by resource, in the panel's navigation order.
+type SearchResults struct {
+	Groups []SearchGroup `json:"groups"`
+}
+
+// SearchGroup is one resource's matching records.
+type SearchGroup struct {
+	// Resource is the resource's slug.
+	Resource string         `json:"resource"`
+	Label    string         `json:"label"`
+	Results  []SearchResult `json:"results"`
+}
+
+// SearchResult is one matching record.
+type SearchResult struct {
+	Title   string         `json:"title"`
+	Details []SearchDetail `json:"details,omitzero"`
+	URL     string         `json:"url"`
+}
+
+// SearchDetail is a labelled value shown under a result's title.
+type SearchDetail struct {
+	Label string `json:"label"`
+	Value string `json:"value"`
+}
+
+// ReorderRequest is the body of POST /{panel}/-/reorder: the keys of the
+// rows of a reorderable table, in their new order. Query is the table's
+// query string, which names its tab.
+type ReorderRequest struct {
+	PageRef `json:",inline"`
+	Table   string   `json:"table"`
+	Query   string   `json:"query"`
+	Keys    []string `json:"keys"`
 }
 
 // TenantShared is the tenant a page is in, and the tenant switcher.
@@ -866,6 +915,25 @@ type TableProps struct {
 	// "comments_" for comments_page, so a relation manager's table keeps
 	// its state apart from the page's other tables.
 	ParamPrefix string `json:"paramPrefix,omitzero"`
+	// Groups are the columns the user may group the rows by, sent in the
+	// "group" parameter. They render with the table-grouping item.
+	Groups []TableGroupOption `json:"groups,omitzero"`
+	// DefaultGroup is the group used when the URL names none; "none" in
+	// the URL turns it off.
+	DefaultGroup string `json:"defaultGroup,omitzero"`
+	// Summaries is set when a column summarizes its values; they arrive in
+	// TableData.Summaries and render with the table-summaries item.
+	Summaries bool `json:"summaries,omitzero"`
+	// Reorderable is set when the user may drag rows into a new order,
+	// with the table-reorder item: the table has an order column and the
+	// user has the Reorder ability.
+	Reorderable bool `json:"reorderable,omitzero"`
+}
+
+// TableGroupOption is a column a table's rows can be grouped by.
+type TableGroupOption struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
 }
 
 // Pagination is how a table pages its records.
@@ -997,6 +1065,65 @@ type DateRangeFilterProps struct {
 	FilterProps `json:",inline"`
 }
 
+// QueryBuilderFilterProps are the props of a "filter.query-builder" node.
+// Its state is a QueryNode group as JSON text: groups of rules joined by
+// "and" or "or", nested up to MaxDepth groups deep.
+type QueryBuilderFilterProps struct {
+	FilterProps `json:",inline"`
+	Constraints []QueryConstraint `json:"constraints"`
+	// MaxDepth is how many groups deep rules may be nested, the outer
+	// group not counted.
+	MaxDepth int `json:"maxDepth"`
+	// MaxRules is the most rules the filter takes, in every group.
+	MaxRules int `json:"maxRules"`
+}
+
+// QueryConstraint is a column a query builder's rules can test.
+type QueryConstraint struct {
+	Name      string          `json:"name"`
+	Label     string          `json:"label"`
+	Operators []QueryOperator `json:"operators"`
+}
+
+// QueryOperator is one test a constraint offers, such as "contains".
+type QueryOperator struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	// NotLabel is the label of the test turned around, such as "does not
+	// contain".
+	NotLabel string `json:"notLabel"`
+	// Input is the value the test takes: "text", "number", "date",
+	// "month", "year", "select", "multiselect" or "none".
+	Input   QueryInput `json:"input"`
+	Options []Option   `json:"options,omitzero"`
+}
+
+// QueryInput is the kind of value a query operator takes.
+type QueryInput string
+
+const (
+	QueryInputText        QueryInput = "text"
+	QueryInputNumber      QueryInput = "number"
+	QueryInputDate        QueryInput = "date"
+	QueryInputMonth       QueryInput = "month"
+	QueryInputYear        QueryInput = "year"
+	QueryInputSelect      QueryInput = "select"
+	QueryInputMultiselect QueryInput = "multiselect"
+	QueryInputNone        QueryInput = "none"
+)
+
+// QueryNode is a query builder group or rule. A group has a Type, "and"
+// or "or", and Rules; a rule has a Constraint, an Operator, a Value (text,
+// or a list of text for a multiselect) and Not to turn it around.
+type QueryNode struct {
+	Type       string      `json:"type,omitzero"`
+	Rules      []QueryNode `json:"rules,omitzero"`
+	Constraint string      `json:"constraint,omitzero"`
+	Operator   string      `json:"operator,omitzero"`
+	Not        bool        `json:"not,omitzero"`
+	Value      any         `json:"value,omitzero"`
+}
+
 // FormFilterProps are the props of a "filter.form" node. Its children are
 // form fields whose paths start with the filter's name, and its state is an
 // object of their values.
@@ -1059,11 +1186,49 @@ type TableData struct {
 	Rows  []Row      `json:"rows"`
 	Meta  TableMeta  `json:"meta"`
 	State TableState `json:"state"`
+	// Groups describes the groups of the page's rows, in order, when the
+	// rows are grouped. A group may go on from the page before or onto
+	// the next. Like Summaries, it is always sent, null when unused:
+	// Inertia merges a partial reload into the props it has, so a missing
+	// key would keep its old value.
+	Groups []RowGroup `json:"groups"`
+	// Summaries holds the columns' summaries, when any column has them.
+	Summaries *TableSummaries `json:"summaries"`
+}
+
+// RowGroup is a group of rows with the same value in the grouped column.
+type RowGroup struct {
+	// Key is the group's value, as rows name it in Row.Group.
+	Key         string `json:"key"`
+	Title       string `json:"title"`
+	Description string `json:"description,omitzero"`
+	// Count is the number of records in the group, on every page, or -1
+	// when the table's source can't count them.
+	Count int `json:"count"`
+	// Summaries are the group's summaries by column name, over all its
+	// records.
+	Summaries map[string][]SummaryValue `json:"summaries,omitzero"`
+}
+
+// TableSummaries are the columns' summaries by column name: over the rows
+// of the page, when there is more than one page, and over every matching
+// record.
+type TableSummaries struct {
+	Page map[string][]SummaryValue `json:"page,omitzero"`
+	All  map[string][]SummaryValue `json:"all"`
+}
+
+// SummaryValue is one formatted summary, such as {Sum, 1,204}.
+type SummaryValue struct {
+	Label string `json:"label"`
+	Text  string `json:"text"`
 }
 
 // Row is one record in a table, already formatted on the server.
 type Row struct {
 	Key string `json:"key"`
+	// Group is the key of the row's group, when the rows are grouped.
+	Group string `json:"group,omitzero"`
 	// Cells holds the visible columns' cells by column name.
 	Cells map[string]Cell `json:"cells"`
 	// Actions holds the row's visible record actions by action name.
@@ -1132,6 +1297,13 @@ type TableState struct {
 	Hidden []string `json:"hidden"`
 	// Indicators describe the active filters, for chips that remove them.
 	Indicators []FilterIndicator `json:"indicators"`
+	// Group is the grouped column, prefixed with "-" for descending
+	// groups, "none" when the default group is turned off, or "" for the
+	// default.
+	Group string `json:"group"`
+	// Reordering is set while the rows are shown for dragging into a new
+	// order: by the order column, without search or filters.
+	Reordering bool `json:"reordering"`
 }
 
 // FilterIndicator is a removable description of an active filter.

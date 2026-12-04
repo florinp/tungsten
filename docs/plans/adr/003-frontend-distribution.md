@@ -267,3 +267,7 @@ Opt-in items as built. The plan named `field-rich-editor`, `field-code-editor` a
 - **Lazy libraries.** Each field component is a thin shell; the part that imports the library (`rich-editor-view.tsx`, `code-editor-view.tsx`, `markdown-preview.tsx`) loads through `React.lazy`, and CodeMirror loads each language with a dynamic import. Measurements are in the roadmap's M12 status and R12.
 - **Missing items.** A node whose type belongs to an opt-in item (`optInItems` in the core) and has no renderer renders a short note naming `laravel tungsten:install --with <item>`, not the `npx shadcn add` command the plan named. `tungsten:doctor` also reads the `extras/` modules and reports a panel's missing items in one row with the `--with` command, apart from missing built-in renderers.
 - **CI.** `scripts/fixture.sh` takes `WITH`, and the fixture matrix adds base-nova and radix-nova runs with all four items.
+
+## Milestone 12 result, second half (2026-12-04)
+
+Five more opt-in items: `query-builder`, `table-grouping`, `table-summaries`, `table-reorder` (dnd-kit) and `global-search` (cmdk, shadcn `command`). They use the same mechanism: an `extras/<item>.ts` module of renderers, keyed by pseudo node types that the table and the panel report to the inventory. dnd-kit and cmdk load with `React.lazy`. Without the items the blog's tungsten chunk grows 1.7 kB (0.5 kB gzipped) over 69ed602 and the fixture's page chunk 1.7 kB; the numbers are in the roadmap's M12 status.

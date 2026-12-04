@@ -41,6 +41,7 @@ type Project struct {
 	TeamID    int64     `json:"team_id"`
 	Name      string    `json:"name"`
 	Logo      *string   `json:"logo"`
+	Position  int       `json:"position"`
 	Tasks     []Task    `json:"tasks,omitzero" model:"has_many"`
 	Tags      []Tag     `json:"tags,omitzero" model:"belongs_to_many,table=project_tag"`
 	CreatedAt time.Time `json:"created_at"`
@@ -108,6 +109,7 @@ var TenantMigration = db.Migration{Name: "0007_create_tenant_tables", Run: func(
 				t.ForeignID("team_id")
 				t.String("name")
 				t.String("logo").Nullable()
+				t.Integer("position").Default(0)
 				t.Timestamps()
 			})
 		},
@@ -235,6 +237,7 @@ func TenantPanel(domain string, plugins ...panel.Plugin) *panel.Panel[User] {
 	return panel.New[User]("app").
 		UseAppLogin("login").
 		Tenancy(TeamTenancy(domain)).
+		GlobalSearch().
 		Resources(
 			resource.New[Project](ProjectResource{}),
 			resource.New[Note](NoteResource{}),
@@ -271,7 +274,10 @@ func (TagsPlugin) Register(r panel.Registrar) error {
 // ProjectResource is scoped by team_id.
 type ProjectResource struct{}
 
-func (ProjectResource) Configure(c *resource.Config) { c.RecordTitle = "name" }
+func (ProjectResource) Configure(c *resource.Config) {
+	c.RecordTitle = "name"
+	c.GlobalSearch = []string{"name"}
+}
 
 func (ProjectResource) Form(s *tschema.Schema) *tschema.Schema {
 	return s.Components(
@@ -290,6 +296,7 @@ func (ProjectResource) Form(s *tschema.Schema) *tschema.Schema {
 func (ProjectResource) Table(t *table.Table[Project]) *table.Table[Project] {
 	return t.
 		Columns(t.Text("name").Searchable().Sortable()).
+		Reorderable("position").
 		RecordActions(t.ViewAction(), t.EditAction(), t.DeleteAction(),
 			t.Action("rename").
 				Schema(form.TextInput("name").Required()).

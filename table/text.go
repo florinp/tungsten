@@ -221,4 +221,5 @@ var (
 	text      = format.Text
 	since     = format.Since
 	parseTime = format.ParseTime
+	pluck     = format.Pluck
 )
