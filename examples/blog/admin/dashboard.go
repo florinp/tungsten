@@ -72,10 +72,32 @@ func overview(c widget.Context) ([]widget.Stat, error) {
 	return []widget.Stat{
 		{Label: "Posts", Value: number.Format(float64(len(posts)), 0), Description: lang.Text(number.Format(sum(week), 0) + " this week"),
 			DescriptionIcon: icon.TrendingUp, Color: theme.Success, Chart: week, Icon: icon.FileText, URL: "/admin/posts"},
-		{Label: "Published", Value: number.Format(float64(published), 0), Icon: icon.Send, Color: theme.Info},
-		{Label: "Drafts", Value: number.Format(float64(drafts), 0), Icon: icon.Pencil, Color: theme.Warning},
-		{Label: "Comments", Value: number.Format(float64(comments), 0), Icon: icon.MessageSquare},
+		// Every card says something under its number, so the row reads evenly.
+		{Label: "Published", Value: number.Format(float64(published), 0), Description: lang.Text(share(published, len(posts)) + " of posts"),
+			Icon: icon.Send, Color: theme.Info},
+		{Label: "Drafts", Value: number.Format(float64(drafts), 0), Description: lang.Text(share(drafts, len(posts)) + " of posts"),
+			Icon: icon.Pencil, Color: theme.Warning},
+		{Label: "Comments", Value: number.Format(float64(comments), 0), Description: lang.Text(perPost(comments, len(posts)) + " per post"),
+			Icon: icon.MessageSquare},
 	}, nil
+}
+
+// share is part as a whole percentage of total, such as "71%".
+func share(part, total int) string {
+	if total == 0 {
+		return "0%"
+	}
+
+	return number.Format(float64(part)*100/float64(total), 0) + "%"
+}
+
+// perPost is count over posts with one decimal, such as "1.5".
+func perPost(count, posts int) string {
+	if posts == 0 {
+		return "0"
+	}
+
+	return number.Format(float64(count)/float64(posts), 1)
 }
 
 func sum(values []float64) float64 {
