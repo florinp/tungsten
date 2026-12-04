@@ -171,7 +171,7 @@ func TestANewAddressNeedsVerifyingAgain(t *testing.T) {
 	writer := writerIn(t, client, &acme)
 	app := tungstentest.Panel(t, client, "app").ActingAs(&writer).Tenant("acme")
 
-	app.Profile().Fill(tungstentest.State{"email": "new@example.com"}).Submit().AssertHasNoErrors()
+	app.Profile().Fill(tungstentest.State{"email": "new@example.com", "current_password": "password"}).Submit().AssertHasNoErrors()
 
 	user, _ := model.Find[models.User](client.Context(), writer.ID)
 	if user.Email != "new@example.com" || user.EmailVerifiedAt != nil {

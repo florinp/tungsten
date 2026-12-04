@@ -63,7 +63,7 @@ Laravel for Go builds every reset link from the app's route named `password.rese
 panel.New[models.User]("admin").Profile()
 ```
 
-`Profile()` adds a page at `/{panel}/profile` where users change their name, email and password. The user type needs `name` and `email` fields. The shell shows the user's name and email from the same fields; `UserDisplay(fn)` changes that:
+`Profile()` adds a page at `/{panel}/profile` where users change their name, email and password. Changing the email or the password needs the current password. The user type needs `name` and `email` fields. The shell shows the user's name and email from the same fields; `UserDisplay(fn)` changes that:
 
 ```go
 panel.New[models.User]("admin").UserDisplay(func(u *models.User) panel.UserInfo {

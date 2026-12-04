@@ -417,8 +417,9 @@ func (p *Panel[U]) profilePage(r *web.Request) *web.Response {
 		p.profileForm(), p.base(r)+"/profile", "put", lang.Key("auth.profile.submit"), p.profileState(auth.User[U](r)), links...)
 }
 
-// updateProfile handles PUT /{panel}/profile: the name and email, and the
-// password when a new one is given with the current one.
+// updateProfile handles PUT /{panel}/profile: the name, and the email and
+// password, which change only with the current password, so somebody at
+// an unlocked screen can't take the account over.
 func (p *Panel[U]) updateProfile(r *web.Request) *web.Response {
 	u := auth.User[U](r)
 	state, err := r.Bind[map[string]any]()
@@ -445,13 +446,14 @@ func (p *Panel[U]) updateProfile(r *web.Request) *web.Response {
 		return web.Invalid("email", lang.T(r, "auth.profile.email-taken"))
 	}
 	password := text(state, "password")
-	if password != "" && !auth.CheckPassword(r, text(state, "current_password")) {
+	emailChanged := email != fmt.Sprint(reflect.ValueOf(u).Elem().FieldByIndex(emailColumn.Index).Interface())
+	if (password != "" || emailChanged) && !auth.CheckPassword(r, text(state, "current_password")) {
 		return web.Invalid("current_password", lang.T(r, "auth.profile.current-password-wrong"))
 	}
 
 	values := db.Values{nameColumn.Column: text(state, "name"), emailColumn.Column: email}
 	// A new address is unverified until the user opens the link sent to it.
-	changed := p.verification && email != fmt.Sprint(reflect.ValueOf(u).Elem().FieldByIndex(emailColumn.Index).Interface())
+	changed := p.verification && emailChanged
 	if changed {
 		column, unverified, _ := verifiedColumn[U]()
 		values[column] = unverified

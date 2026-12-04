@@ -133,6 +133,26 @@ func TestEditingTheProfile(t *testing.T) {
 	admin.Login("admin@example.com", "new-password").AssertHasNoErrors()
 }
 
+func TestChangingTheEmailNeedsTheCurrentPassword(t *testing.T) {
+	client := tests.New(t)
+	user := client.Create(factories.User, factories.Admin, func(u *models.User) { u.Email = "admin@example.com" })
+	admin := tungstentest.Panel(t, client, "admin")
+	admin.Login("admin@example.com", "password")
+
+	// Somebody at an unlocked screen can't take the account over by
+	// changing its address.
+	admin.Profile().Fill(tungstentest.State{"email": "thief@example.com"}).Submit().
+		AssertErrorMessage("current_password", "The password is incorrect.")
+	admin.Profile().Fill(tungstentest.State{"email": "thief@example.com", "current_password": "wrong"}).Submit().
+		AssertHasErrors("current_password")
+	client.AssertDatabaseHas("users", map[string]any{"id": user.ID, "email": "admin@example.com"})
+
+	admin.Profile().Fill(tungstentest.State{"email": "ada@example.com", "current_password": "password"}).Submit().AssertHasNoErrors()
+	client.AssertDatabaseHas("users", map[string]any{"id": user.ID, "email": "ada@example.com"})
+	// The name alone needs no password.
+	admin.Profile().Fill(tungstentest.State{"name": "Ada"}).Submit().AssertHasNoErrors()
+}
+
 func TestTwoPanelsHaveTheirOwnUsersAndThemes(t *testing.T) {
 	client := tests.New(t)
 	writer := client.Create(factories.User)

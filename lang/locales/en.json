@@ -311,7 +311,7 @@
   "auth.profile.title": "Profile",
   "auth.profile.details": "Details",
   "auth.profile.password": "Password",
-  "auth.profile.password-description": "Leave these blank to keep your current password.",
+  "auth.profile.password-description": "Enter your current password to change your email address or password. Leave the new password blank to keep it.",
   "auth.profile.submit": "Save changes",
   "auth.profile.saved": "Profile saved",
   "auth.profile.email-taken": "The email address is already in use.",
