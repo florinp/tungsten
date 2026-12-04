@@ -19,7 +19,7 @@ import {
   type TableMeta,
 } from '@tungsten-admin/core';
 import { ArrowDownIcon, ArrowUpIcon, ChevronsUpDownIcon, Columns3Icon, FilterIcon, SearchIcon, SearchXIcon, XIcon } from 'lucide-react';
-import { useState, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -146,6 +146,7 @@ export function DataTable({ node }: { node: Node }) {
   const filters = useTableFilters(table, node);
   const registry = useRegistry();
   const t = useT();
+  const top = useRef<HTMLDivElement>(null);
   const data = table.data;
   if (!data) return null;
 
@@ -207,7 +208,7 @@ export function DataTable({ node }: { node: Node }) {
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={top} className="flex flex-col gap-4">
       {props.tabs && props.tabs.length > 1 && (
         <Tabs {...tabsProps(data.state.tab ?? props.tabs[0]!.id, table.setTab)}>
           {/* On a narrow screen the tabs scroll sideways instead of widening the page. */}
@@ -370,7 +371,7 @@ export function DataTable({ node }: { node: Node }) {
         </Table>
       </div>
 
-      <Footer table={table} meta={data.meta} />
+      <Footer table={table} meta={data.meta} top={top} />
     </div>
   );
 }
@@ -484,14 +485,26 @@ function ColumnsMenu({ table }: { table: TableHandle }) {
   );
 }
 
-function Footer({ table, meta }: { table: TableHandle; meta: TableMeta }) {
+function Footer({ table, meta, top }: { table: TableHandle; meta: TableMeta; top: RefObject<HTMLDivElement | null> }) {
   const t = useT();
+  // A page picked here at the end of the table opens at its start, once its
+  // rows arrive, if the start is above the screen.
+  const paged = useRef(false);
+  useEffect(() => {
+    if (table.loading || !paged.current) return;
+    paged.current = false;
+    const el = top.current;
+    if (!el || el.getBoundingClientRect().top >= 0) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView({ block: 'start', behavior: reduced ? 'auto' : 'smooth' });
+  }, [table.loading, top]);
   const simple = table.props.pagination === 'simple';
   const range = { first: meta.from, last: meta.to, total: meta.total };
   const summary = meta.from === 0 ? t('tables.pagination.none') : simple ? t('tables.pagination.simple', range) : t('tables.pagination.overview', range);
   const hasNext = simple ? meta.hasMore : meta.page < meta.lastPage;
   const go = (page: number) => (event: { preventDefault(): void }) => {
     event.preventDefault();
+    paged.current = true;
     table.goToPage(page);
   };
 
