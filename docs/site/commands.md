@@ -16,7 +16,7 @@ The steps, in order:
 2. Runs `npx -y shadcn@4.24.0 init --base <base> --preset <preset> --yes` when the app has no `components.json`.
 3. Adds the `@tungsten` registry URL to `components.json`, keeping its other settings and key order.
 4. Runs `npm install --save-exact @tungsten-admin/core@<version>`.
-5. Runs `npx tungsten sync @tungsten/panel`. The `tungsten` bin comes with `@tungsten-admin/core`; it installs registry items with shadcn's API and never overwrites a file that exists.
+5. Runs `npx tungsten sync @tungsten/panel`. The `tungsten` bin comes with `@tungsten-admin/core`; it installs registry items with shadcn's API and never overwrites a file that exists. `resources/js/tungsten.tsx` is created once and is yours after that: a reinstall keeps it as it is. shadcn adds a dependency the registry pins to one version, such as `recharts@3.8.0`, as `^3.8.0`; the sync writes the exact version back to `package.json` and runs `npm install` to update the lock file. A version you changed to something else is left alone.
 6. Writes `resources/js/components/tungsten/.tungsten-lock.json`, with the version and the SHA-256 of each installed file.
 7. Prints how to register a panel and the [head script](./installation.md#add-the-head-script).
 

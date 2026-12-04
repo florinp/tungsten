@@ -182,8 +182,19 @@ func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
 	if old, err := readLock(dir); err == nil {
 		with = slices.Compact(slices.Sorted(slices.Values(append(with, old.Items...))))
 	}
+	// resources/js/tungsten.tsx is the developer's once it exists: the sync
+	// never overwrites files, and the installer makes sure of it.
+	owned := filepath.Join(dir, filepath.FromSlash(ownedFile))
+	mine, ownedErr := os.ReadFile(owned)
 	if err := run("Installing the admin UI", "npx", syncArgs(with)...); err != nil {
 		return err
+	}
+	if ownedErr == nil && !c.dryRun {
+		if now, err := os.ReadFile(owned); err != nil || !bytes.Equal(now, mine) {
+			if err := os.WriteFile(owned, mine, 0o644); err != nil {
+				return fmt.Errorf("tungsten:install: restoring %s: %w", ownedFile, err)
+			}
+		}
 	}
 
 	if !c.dryRun {

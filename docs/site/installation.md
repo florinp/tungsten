@@ -58,7 +58,7 @@ The command asks no questions. It:
 1. Runs `shadcn init` if the app has no `components.json`.
 2. Adds the `@tungsten` registry to `components.json`.
 3. Installs `@tungsten-admin/core` at the framework's exact version.
-4. Runs `npx tungsten sync @tungsten/panel`, which installs the registry items and never overwrites a file that exists.
+4. Runs `npx tungsten sync @tungsten/panel`, which installs the registry items and never overwrites a file that exists. It keeps the exact versions the registry pins its npm dependencies to, such as `recharts@3.8.0`. `resources/js/tungsten.tsx` is written on the first install only.
 5. Writes `resources/js/components/tungsten/.tungsten-lock.json`.
 
 Its flags:

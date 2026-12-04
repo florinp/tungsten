@@ -137,3 +137,31 @@ func TestDoctorNamesTheTableAndSearchItems(t *testing.T) {
 	client.Command("tungsten:doctor").AssertExitCode(1).
 		AssertOutputContains("global-search, query-builder, table-grouping, table-reorder, table-summaries, which is not installed")
 }
+
+func TestInstallNeverOverwritesTheDevelopersConfig(t *testing.T) {
+	dir := installedApp(t)
+	config := filepath.Join(dir, "resources", "js", "tungsten.tsx")
+	mine := "export default { components: { 'app.rating': Rating } };\n"
+	if err := os.WriteFile(config, []byte(mine), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	client := laraveltest.New(t, testapp.OptionsWith(panel.New[testapp.User]("admin")), testEnv, laraveltest.Env(map[string]string{"APP_BASE_PATH": dir}))
+	// A sync that writes every file of the registry, as an overwriting
+	// shadcn would.
+	sync := processtest.AnswerFunc(func(cmd *process.Command) processtest.Answer {
+		for _, rel := range []string{"resources/js/pages/tungsten/Page.tsx", "resources/js/components/tungsten/renderers.tsx", "resources/js/tungsten.tsx"} {
+			p := filepath.Join(cmd.Dir, filepath.FromSlash(rel))
+			_ = os.MkdirAll(filepath.Dir(p), 0o755)
+			_ = os.WriteFile(p, []byte("// "+rel+" from the registry\n"), 0o644)
+		}
+		return processtest.Result{Output: "tungsten: installed"}
+	})
+	processtest.New(client).PreventStrayProcesses().
+		Respond("npm install *", processtest.Result{}).
+		Respond("npx tungsten sync *", sync)
+
+	client.Command("tungsten:install --registry http://registry.test/{style}/{name}.json").AssertSuccessful()
+	if got, _ := os.ReadFile(config); string(got) != mine {
+		t.Errorf("after the install resources/js/tungsten.tsx is %q, want the developer's", got)
+	}
+}
