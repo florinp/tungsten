@@ -4,7 +4,7 @@ Tungsten is an admin panel framework for [Laravel for Go](https://go.laravel.com
 
 The name comes from the metal light-bulb filaments are made of.
 
-The version is `0.2.0`, for Laravel for Go v0.2: Tungsten's major and minor version follow Laravel for Go's, and the patch is its own. Nothing is published yet. The npm package lives in [tungsten-core](https://github.com/florinp/tungsten-core) and the component registry in [tungsten-registry](https://github.com/florinp/tungsten-registry); until they're published you build them from checkouts next to this one (see [Running the sample app](#running-the-sample-app)).
+The version is `0.2.0`, for Laravel for Go v0.2: Tungsten's major and minor version follow Laravel for Go's, and the patch is its own. The Go module is this repository, the npm package [`@tungsten-admin/core`](https://www.npmjs.com/package/@tungsten-admin/core) is published from [tungsten-core](https://github.com/florinp/tungsten-core), and the component registry is [tungsten-registry](https://github.com/florinp/tungsten-registry), read straight from GitHub. See [Getting started](#getting-started).
 
 ## What it looks like
 
@@ -94,21 +94,76 @@ The [roadmap](docs/plans/90-roadmap.md) lists what each milestone shipped and, a
 - Node.js and npm
 - A Laravel for Go app with the React starter (`laravel new --go`)
 
-## Running the sample app
+## Getting started
 
-`examples/blog` is a Laravel for Go app with two panels: an admin panel at `/admin` and a writers' panel at `/app`. It uses every field, column, entry and widget type, a custom data source, custom pages and an example plugin. Since the npm package and the registry aren't published, build both from checkouts of [tungsten-core](https://github.com/florinp/tungsten-core) and [tungsten-registry](https://github.com/florinp/tungsten-registry) next to this repository.
+Start from a Laravel for Go app with the React starter, and add the Go module:
 
 ```sh
-# From the directory that holds tungsten, tungsten-core and tungsten-registry
-(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-0.2.0.tgz
-node tungsten-registry/scripts/build-local.mjs        # writes tungsten-registry/dist
+laravel new --go myapp
+cd myapp
+go get github.com/florinp/tungsten
+```
 
-cd tungsten/examples/blog
+The `make:tungsten-*` and `tungsten:*` commands come with the package, so register it first, with no panels yet, in `Packages` in `bootstrap/app.go`:
+
+```go
+import "github.com/florinp/tungsten"
+
+func Options() laravel.Options {
+	return laravel.Options{
+		// ...
+		Packages: []laravel.Package{
+			tungsten.New(),
+		},
+	}
+}
+```
+
+Generate a panel, then pass it to `tungsten.New` (and import `app/admin`):
+
+```sh
+laravel make:tungsten-panel admin    # writes admin/admin_panel.go and admin/resources.go
+```
+
+```go
+tungsten.New(admin.AdminPanel()),
+```
+
+Install the admin UI. The command asks no questions: it adds `@tungsten-admin/core` from npm and copies the React components from the registry at this version's tag into `resources/js/components/tungsten/`.
+
+```sh
+laravel tungsten:install
+```
+
+It ends by printing a short script. Paste it into `resources/views/app.html`, right after `{{.Head}}`, so a dark panel doesn't flash white on reload.
+
+Add a resource, migrate, create a user and run the app. The starter's database is Postgres, so the `DATABASE_URL` in `.env` must point at a running server.
+
+```sh
+laravel make:tungsten-resource User --register    # admin/users.go and a smoke test
+laravel migrate
+laravel make:tungsten-user
+laravel dev
+```
+
+Open `/admin` and sign in with the user you just created. Until you give the panel an Access gate, every signed-in user may use it; `admin/admin_panel.go` has a commented example.
+
+From here:
+
+- Generate resources for your other models with `make:tungsten-resource <Model> --register`. It reads the model's fields and writes a form, a table and a smoke test you run with `go test ./...`.
+- Add pages and dashboard widgets with `make:tungsten-page` and `make:tungsten-widget`.
+- Run `laravel tungsten:doctor` when something looks wrong, and `laravel tungsten:upgrade` after you upgrade the Go module.
+
+[docs/site/installation.md](docs/site/installation.md) covers each step in detail, and [docs/site/commands.md](docs/site/commands.md) every command.
+
+## Running the sample app
+
+`examples/blog` is a Laravel for Go app with two panels: an admin panel at `/admin` and a writers' panel at `/app`. It uses every field, column, entry and widget type, a custom data source, custom pages and an example plugin. Its admin UI is already installed and committed, and `@tungsten-admin/core` comes from npm.
+
+```sh
+cd examples/blog
 cp .env.example .env && laravel key:generate
 npm install
-laravel tungsten:install \
-  --registry ../../../tungsten-registry/dist \
-  --core ../../../tungsten-core/tungsten-admin-core-0.2.0.tgz
 npm run build
 laravel migrate:fresh --seed
 laravel serve
@@ -116,19 +171,20 @@ laravel serve
 
 Sign in at `/admin` as `test@example.com` with the password `password`.
 
-## Using it in your own app
+To try unreleased changes to the components or the core package, build them from checkouts of [tungsten-core](https://github.com/florinp/tungsten-core) and [tungsten-registry](https://github.com/florinp/tungsten-registry) next to this repository and reinstall from those:
 
 ```sh
-go get github.com/florinp/tungsten
-laravel tungsten:install
-laravel make:tungsten-user
-laravel migrate
-laravel dev
+# From the directory that holds tungsten, tungsten-core and tungsten-registry
+(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-0.2.0.tgz
+node tungsten-registry/scripts/build-local.mjs        # writes tungsten-registry/dist
+
+cd tungsten/examples/blog
+laravel tungsten:upgrade \
+  --registry ../../../tungsten-registry/dist \
+  --core ../../../tungsten-core/tungsten-admin-core-0.2.0.tgz
 ```
 
-Until the registry is tagged on GitHub and the npm package is published, pass `--registry` and `--core` to `tungsten:install` as in the sample app. [docs/site/installation.md](docs/site/installation.md) covers the rest, including the head script that stops dark panels from flashing white on reload.
-
-Other commands generate code: `make:tungsten-panel`, `make:tungsten-resource`, `make:tungsten-page` and `make:tungsten-widget`. `laravel tungsten:doctor` checks an installed app for problems. See [docs/site/commands.md](docs/site/commands.md).
+That points the blog's `package.json` and lock file at the local builds, so don't commit those two changes.
 
 ## Documentation
 

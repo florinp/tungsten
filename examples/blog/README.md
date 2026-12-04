@@ -7,24 +7,20 @@ A Laravel for Go app with one admin panel at `/admin` and a `PostResource`
 
 ## Running it
 
-Until `@tungsten-admin/core` and the registry are published, both are built
-from checkouts of tungsten-core and tungsten-registry next to this repository:
+The admin UI is installed and committed, and `@tungsten-admin/core` comes
+from npm:
 
 ```sh
-# from the directory that holds tungsten, tungsten-core and tungsten-registry
-(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-0.2.0.tgz
-node tungsten-registry/scripts/build-local.mjs        # tungsten-registry/dist/<item>.json
-
-cd tungsten/examples/blog
 cp .env.example .env && laravel key:generate
 npm install
-laravel tungsten:install \
-  --registry ../../../tungsten-registry/dist \
-  --core ../../../tungsten-core/tungsten-admin-core-0.2.0.tgz
 npm run build
 laravel migrate:fresh --seed                          # test@example.com / password is an admin
 laravel serve
 ```
+
+To run it against unreleased builds of tungsten-core and tungsten-registry,
+see [Running the sample app](../../README.md#running-the-sample-app) in the
+main README.
 
 The admin panel is at `/admin` (its own login, password reset, English and German) and the writers' panel at `/app` (the app's `/login`).
 

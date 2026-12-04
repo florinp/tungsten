@@ -107,6 +107,14 @@ Paste the script `tungsten:install` prints into `resources/views/app.html`, righ
 
 The same script is the Go constant `tungsten.HeadScript`.
 
+## Migrate
+
+```sh
+laravel migrate
+```
+
+Run it before creating a user, and again after turning on a panel feature that brings its own tables, such as database notifications or MFA.
+
 ## Create an admin user
 
 ```sh
@@ -118,7 +126,6 @@ See [Commands](./commands.md#make-tungsten-user) for its options. Any existing u
 ## Run the app
 
 ```sh
-laravel migrate
 laravel dev
 ```
 
