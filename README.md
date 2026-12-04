@@ -4,7 +4,7 @@ Tungsten is an admin panel framework for [Laravel for Go](https://go.laravel.com
 
 The name comes from the metal light-bulb filaments are made of.
 
-The version is `0.2.2`, for Laravel for Go v0.2: Tungsten's major and minor version follow Laravel for Go's, and the patch is its own. The Go module is this repository, the npm package [`@tungsten-admin/core`](https://www.npmjs.com/package/@tungsten-admin/core) is published from [tungsten-core](https://github.com/florinp/tungsten-core), and the component registry is [tungsten-registry](https://github.com/florinp/tungsten-registry), read straight from GitHub. See [Getting started](#getting-started).
+The version is `0.2.2`, for Laravel for Go v0.2: Tungsten's major and minor version follow Laravel for Go's, and the patch is its own. The Go module is this repository, the npm package [`@tungsten-admin/core`](https://www.npmjs.com/package/@tungsten-admin/core) is published from [tungsten-core](https://github.com/florinp/tungsten-core), and the component registry is [tungsten-registry](https://github.com/florinp/tungsten-registry), read straight from GitHub. See [Getting started](#getting-started), or read the [documentation](https://florinp.github.io/tungsten/).
 
 ## What it looks like
 
@@ -188,7 +188,7 @@ That points the blog's `package.json` and lock file at the local builds, so don'
 
 ## Documentation
 
-The user docs are in [`docs/site`](docs/site/index.md), as a VitePress site:
+The user docs are published at **https://florinp.github.io/tungsten/**. Their source is in [`docs/site`](docs/site/index.md), as a VitePress site that deploys to GitHub Pages on every push to `main` that changes it. To run it locally (it serves at `http://localhost:5173/tungsten/`):
 
 ```sh
 cd docs/site && npm install && npm run dev
