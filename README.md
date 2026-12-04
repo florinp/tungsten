@@ -1,5 +1,8 @@
 # Tungsten
 
+[![Tests](https://github.com/florinp/tungsten/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/florinp/tungsten/actions/workflows/ci.yml)
+[![Docs](https://github.com/florinp/tungsten/actions/workflows/docs.yml/badge.svg?branch=main)](https://florinp.github.io/tungsten/)
+
 Tungsten is an admin panel framework for [Laravel for Go](https://go.laravel.com), modelled on Filament. You write panels, resources, forms, tables, actions and widgets in Go. The browser draws them with Inertia, React and shadcn/ui, and the React components are copied into your app, so you can edit them like any other shadcn component.
 
 The name comes from the metal light-bulb filaments are made of.
