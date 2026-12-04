@@ -1231,6 +1231,9 @@ type SummaryValue struct {
 // Row is one record in a table, already formatted on the server.
 type Row struct {
 	Key string `json:"key"`
+	// Title names the record, as its page does, for a confirmation that
+	// should say which record it is about.
+	Title string `json:"title,omitzero"`
 	// Group is the key of the row's group, when the rows are grouped.
 	Group string `json:"group,omitzero"`
 	// Cells holds the visible columns' cells by column name.

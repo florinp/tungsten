@@ -706,6 +706,9 @@ func (t *Table[T]) Rows(ctx context.Context, env action.Env[T], key func(T) stri
 			return wire.TableData{}, err
 		}
 		row := wire.Row{Key: key(rec), Cells: map[string]wire.Cell{}, Actions: map[string]wire.RowAction{}}
+		if env != nil {
+			row.Title = env.RecordTitle(rec)
+		}
 		if grouped && !state.Reordering {
 			pg := group.groupOf(raw)
 			row.Group = groupKey(pg)

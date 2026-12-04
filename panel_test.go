@@ -175,6 +175,17 @@ func TestEditingARecordThatDoesNotExistIsNotFound(t *testing.T) {
 	admin.Client().Get("/admin/posts/abc/edit").AssertNotFound()
 }
 
+// A row names its record, so a confirmation can say which one it is about.
+func TestARowNamesItsRecord(t *testing.T) {
+	client := newClient(t)
+	post := client.Create(testapp.Posts, func(p *testapp.Post) { p.Title = "Hello" })
+
+	rows := adminPanel(t, client).List("posts").Table().Rows
+	if len(rows) != 1 || rows[0].Key != fmt.Sprint(post.ID) || rows[0].Title != "Hello" {
+		t.Errorf("the rows are %+v, want one titled Hello", rows)
+	}
+}
+
 func TestTheDeleteRecordActionDeletesTheRecord(t *testing.T) {
 	client := newClient(t)
 	posts := client.CreateMany(2, testapp.Posts)
