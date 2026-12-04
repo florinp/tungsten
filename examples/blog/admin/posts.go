@@ -108,10 +108,11 @@ var postStatuses = []form.Option{
 func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post] {
 	return t.
 		Tabs(
-			t.Tab("all", "All"),
+			// Every tab counts its posts, so the counts read alike.
+			t.Tab("all", "All").CountBadge(),
 			t.Tab("drafts", "Drafts").Icon(icon.Pencil).CountBadge().Query(withStatus(models.PostDraft)),
 			t.Tab("published", "Published").Icon(icon.Send).CountBadge().Query(withStatus(models.PostPublished)),
-			t.Tab("featured", "Featured").Icon(icon.Star).Query(func(_ table.Context, q *model.Builder[models.Post]) *model.Builder[models.Post] {
+			t.Tab("featured", "Featured").Icon(icon.Star).CountBadge().Query(func(_ table.Context, q *model.Builder[models.Post]) *model.Builder[models.Post] {
 				return q.WhereEq("featured", true)
 			}),
 		).
