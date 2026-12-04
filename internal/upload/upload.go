@@ -21,6 +21,7 @@ import (
 	"strings"
 	"time"
 
+	"go.laravel.com/cache"
 	"go.laravel.com/date"
 	"go.laravel.com/storage"
 	"go.laravel.com/validation"
@@ -141,6 +142,31 @@ func (s *Stage) Verify(ctx context.Context, field, token string) (Claims, error)
 	}
 
 	return c, nil
+}
+
+// Available reports whether the staged file of c is still on the staging
+// disk. A save moves it away, so a token can't be saved twice in a row.
+func (s *Stage) Available(ctx context.Context, c Claims) bool {
+	ok, err := s.Disk(ctx).Exists(ctx, c.Path)
+
+	return err == nil && ok
+}
+
+// Claim marks the staged file of c as taken by a save, and returns
+// ErrInvalid when another save took it first. The mark is atomic in the
+// app's cache and lasts as long as a token, so two saves running at once
+// can't both move the file to their records.
+func (s *Stage) Claim(ctx context.Context, c Claims) error {
+	sum := sha256.Sum256([]byte(c.Path))
+	added, err := cache.Add(ctx, "tungsten:upload-claimed:"+hex.EncodeToString(sum[:16]), true, Lifetime)
+	if err != nil {
+		return err
+	}
+	if !added {
+		return ErrInvalid
+	}
+
+	return nil
 }
 
 // Discard deletes the staged file of token, which this user made for any

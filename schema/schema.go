@@ -451,9 +451,9 @@ func slug(text string) string {
 }
 
 // Check reports mistakes in the schema: two components with the same ID,
-// such as two sections with the same heading in one parent, Unique on a
-// field inside a repeater item, and a builder with two blocks of one name
-// or none at all.
+// such as two sections with the same heading in one parent, Unique or a
+// file upload on a field inside a repeater item or builder block, and a
+// builder with two blocks of one name or none at all.
 func (s *Schema) Check() error {
 	var errs []error
 	seen := map[string]bool{}
@@ -478,6 +478,11 @@ func (s *Schema) Check() error {
 		}
 		if f, ok := component.(Field); ok && at.Prefix != "" && f.FieldInfo(Context{Context: context.Background()}).Unique {
 			errs = append(errs, fmt.Errorf("schema %s: %s: Unique is not supported inside repeater items", s.id, id))
+		}
+		if _, ok := component.(Uploader); ok && at.Prefix != "" {
+			// Its files would stay staged, and its saved paths aren't
+			// checked against the record's.
+			errs = append(errs, fmt.Errorf("schema %s: %s: a file upload is not supported inside repeater items or builder blocks", s.id, id))
 		}
 	})
 

@@ -238,4 +238,4 @@ form.FileUpload("cover").Image().Directory("covers").MaxSize(2048).Openable().Co
 
 Each file is uploaded as soon as it is picked, validated and staged on the panel's upload disk, so it survives a failed submit. Saving the form moves it to `Directory` on `Disk` (the `public` disk by default) and saves its path. With `Multiple()` the column holds a list of paths, such as `db.JSON[[]string]`.
 
-Other methods: `Disk`, `MinFiles`, `MaxFiles`, `AcceptedTypes`, `MinSize`, `Reorderable`, `Downloadable`, `PreserveFilenames` and `DeleteReplaced`. Staged files no form saved are deleted after a day by the `tungsten:prune-uploads` task.
+Other methods: `Disk`, `MinFiles`, `MaxFiles`, `AcceptedTypes`, `MinSize`, `Reorderable`, `Downloadable`, `PreserveFilenames` and `DeleteReplaced`. `PreserveFilenames` keeps the name the file was uploaded with, cleaned, but its extension always comes from the type detected from the file's contents. A file upload can't sit inside a repeater item or a builder block; the schema check refuses it. Staged files no form saved are deleted after a day by the `tungsten:prune-uploads` task.

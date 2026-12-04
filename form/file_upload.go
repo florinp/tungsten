@@ -8,6 +8,7 @@ import (
 	"path"
 	"slices"
 	"strings"
+	"unicode"
 
 	"go.laravel.com/db"
 	"go.laravel.com/validation"
@@ -264,10 +265,11 @@ func pathsOf(value any) []string {
 	return nil
 }
 
-// filesRule checks each file in the state: a staged file's token must be
-// valid for this field and user, and its type and size allowed; a saved
-// file's path must be one the record already has, so a browser cannot
-// point the record at another file.
+// filesRule checks each file in the state. An item is a staged file or a
+// saved one, never both. A staged file's token must be valid for this
+// field and user, its file still staged, and its type and size allowed. A
+// saved file's path must be one the record already has, so a browser
+// cannot point the record at another file.
 type filesRule struct {
 	f     *FileUploadField
 	saved []string
@@ -281,9 +283,11 @@ func (r filesRule) Validate(ctx context.Context, field validation.Field) error {
 		token, _ := m["token"].(string)
 		saved, _ := m["path"].(string)
 		switch {
+		case token != "" && saved != "":
+			return r.fail(ctx, field)
 		case token != "" && staged:
 			claims, err := stage.Verify(ctx, r.f.name, token)
-			if err != nil || !r.f.allows(claims) {
+			if err != nil || !r.f.allows(claims) || !stage.Available(ctx, claims) {
 				return r.fail(ctx, field)
 			}
 		case saved != "" && slices.Contains(r.saved, saved):
@@ -360,29 +364,37 @@ func (f *FileUploadField) FormatState(c schema.Context, value any) (any, error) 
 func (f *FileUploadField) DehydrateState(c schema.Context, value any) (any, error) {
 	list, _ := value.([]any)
 	disk := upload.DiskNamed(c, f.disk)
+	before := f.savedPaths(c)
 	var paths []string
 	for _, item := range list {
 		m, _ := item.(map[string]any)
-		if saved, _ := m["path"].(string); saved != "" {
+		token, _ := m["token"].(string)
+		saved, _ := m["path"].(string)
+		if saved != "" {
+			// Validation checked this already; a save that skipped it
+			// must not claim another file either.
+			if token != "" || !slices.Contains(before, saved) {
+				return nil, f.invalid(c)
+			}
 			paths = append(paths, saved)
 			continue
 		}
-		token, _ := m["token"].(string)
 		stage, ok := upload.From(c)
 		if !ok {
 			return nil, errNoStage
 		}
 		claims, err := stage.Verify(c, f.name, token)
 		if err != nil {
+			return nil, f.invalid(c)
+		}
+		if err := stage.Claim(c, claims); errors.Is(err, upload.ErrInvalid) {
+			return nil, f.invalid(c)
+		} else if err != nil {
 			return nil, err
 		}
-		name := path.Base(claims.Path)
-		if f.preserveFilenames {
-			name = path.Base(strings.ReplaceAll(claims.Name, "\\", "/"))
-		}
-		final := name
+		final := f.storedName(claims)
 		if f.directory != "" {
-			final = f.directory + "/" + name
+			final = f.directory + "/" + final
 		}
 		if t, ok := tenancy.From(c); ok {
 			// In a panel with tenancy, each tenant's files have their
@@ -401,7 +413,7 @@ func (f *FileUploadField) DehydrateState(c schema.Context, value any) (any, erro
 	}
 
 	if f.deleteReplaced {
-		for _, old := range f.savedPaths(c) {
+		for _, old := range before {
 			if slices.Contains(paths, old) {
 				continue
 			}
@@ -425,6 +437,42 @@ func (f *FileUploadField) DehydrateState(c schema.Context, value any) (any, erro
 	}
 
 	return paths[0], nil
+}
+
+// invalid is the error of a file the save can't take.
+func (f *FileUploadField) invalid(c schema.Context) error {
+	var errs validation.Errors
+	errs.Add(f.name, lang.T(c, "forms.file-upload.invalid"))
+
+	return &web.InputError{Fields: errs}
+}
+
+// storedName is the name a staged file is saved under: its random staged
+// name, or with PreserveFilenames the client's name, cleaned, with the
+// extension of the type detected from the file's contents. The client's
+// extension is never used, so a file can't be saved as, say, page.html.
+func (f *FileUploadField) storedName(c upload.Claims) string {
+	staged := path.Base(c.Path)
+	if !f.preserveFilenames {
+		return staged
+	}
+	ext := path.Ext(staged)
+	client := path.Base(strings.ReplaceAll(c.Name, "\\", "/"))
+	stem := strings.Map(func(r rune) rune {
+		switch {
+		case unicode.IsLetter(r) || unicode.IsDigit(r) || r == '-' || r == '_':
+			return r
+		case r == ' ' || r == '.':
+			return '-'
+		}
+		return -1
+	}, strings.TrimSuffix(client, path.Ext(client)))
+	stem = strings.Trim(stem, "-")
+	if stem == "" {
+		return staged
+	}
+
+	return stem + ext
 }
 
 // Node renders the field.

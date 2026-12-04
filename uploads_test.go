@@ -13,7 +13,9 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
 
+	"github.com/florinp/tungsten/form"
 	"github.com/florinp/tungsten/internal/testapp"
+	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/tungstentest"
 	"github.com/florinp/tungsten/wire"
 )
@@ -234,5 +236,79 @@ func TestMultipartRequestsCanSpoofTheirMethod(t *testing.T) {
 	}
 	if got := staged(t, client); len(got) != 0 {
 		t.Errorf("the staged files are %v, want none", got)
+	}
+}
+
+// articleWithCover creates an article with an uploaded cover and returns it.
+func articleWithCover(t *testing.T, client *laraveltest.Client, admin *tungstentest.PanelTester, title string) testapp.Article {
+	t.Helper()
+
+	admin.Create("articles").Fill(tungstentest.State{"title": title}).
+		Upload("cover", tungstentest.Image(title+".png", 2, 2)).Submit().AssertHasNoErrors()
+	article, err := model.Query[testapp.Article]().WhereEq("title", title).First(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if article.Cover == nil {
+		t.Fatalf("%s has no cover", title)
+	}
+
+	return article
+}
+
+func TestAPathCannotRideOnAValidToken(t *testing.T) {
+	client := newUploadClient(t)
+	admin := adminPanel(t, client)
+	victim := articleWithCover(t, client, admin, "Victim")
+	mine := articleWithCover(t, client, admin, "Mine")
+
+	// A valid token of the user's own, with another record's path, must not
+	// claim that path: an item is a token or a path, never both.
+	edit := admin.Edit("articles", mine).Upload("cover", tungstentest.Image("new.png", 2, 2))
+	cover, _ := edit.State()["cover"].([]any)
+	item := cover[0].(map[string]any)
+	item["path"] = *victim.Cover
+	edit.Set("cover", []any{item}).Submit().AssertHasErrors("cover")
+	client.AssertDatabaseHas("articles", db.Values{"id": mine.ID, "cover": *mine.Cover})
+
+	// The same on create.
+	f := admin.Create("articles").Fill(tungstentest.State{"title": "Thief"}).Upload("cover", tungstentest.Image("t.png", 2, 2))
+	cover, _ = f.State()["cover"].([]any)
+	item = cover[0].(map[string]any)
+	item["path"] = *victim.Cover
+	f.Set("cover", []any{item}).Submit().AssertHasErrors("cover")
+	client.AssertDatabaseMissing("articles", db.Values{"title": "Thief"})
+
+	// Removing the claimed file later can't delete the victim's file.
+	admin.Edit("articles", mine).Set("cover", []any{}).Submit().AssertHasNoErrors()
+	client.Disk("public").AssertExists(*victim.Cover)
+}
+
+func TestAnUploadTokenWorksOnce(t *testing.T) {
+	client := newUploadClient(t)
+	admin := adminPanel(t, client)
+
+	f := admin.Create("articles").Upload("gallery", tungstentest.NewFile("a.txt", []byte("a")))
+	gallery, _ := f.State()["gallery"].([]any)
+	f.Set("title", "First").Submit().AssertHasNoErrors()
+
+	// The token's file was moved by the first save: a second record can't
+	// point at the same file.
+	admin.Create("articles").Fill(tungstentest.State{"title": "Second", "gallery": gallery}).
+		Submit().AssertHasErrors("gallery")
+	client.AssertDatabaseMissing("articles", db.Values{"title": "Second"})
+}
+
+func TestAFileUploadInsideItemsFailsItsCheck(t *testing.T) {
+	// Files inside repeater or builder items are never moved off the
+	// staging disk nor checked against the record's saved paths, so the
+	// schema refuses them.
+	repeater := schema.New("form").Components(form.Repeater("items").Schema(form.FileUpload("doc")))
+	if err := repeater.Check(); err == nil || !strings.Contains(err.Error(), "file upload") {
+		t.Errorf("Check() = %v, want an error about a file upload inside items", err)
+	}
+	builder := schema.New("form").Components(form.Builder("content").Blocks(form.Block("image").Schema(form.FileUpload("src"))))
+	if err := builder.Check(); err == nil || !strings.Contains(err.Error(), "file upload") {
+		t.Errorf("Check() = %v, want an error about a file upload inside a block", err)
 	}
 }
