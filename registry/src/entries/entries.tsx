@@ -20,6 +20,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { gridClasses, gridItem } from '@/components/tungsten/lib/grid';
 import { Icon } from '@/components/tungsten/lib/icons';
+import { prose } from '@/components/tungsten/lib/prose';
 import { slot } from '@/components/tungsten/lib/slot';
 import { badgeColor, textColor } from '@/components/tungsten/lib/theme';
 import { cn } from '@/lib/utils';
@@ -137,6 +138,9 @@ export function TextEntry({ node }: { node: Node }) {
         {props.badge ? shown : shown.flatMap((item, i) => (i === 0 ? [item] : [<span key={`sep${i}`}>,</span>, item]))}
       </span>
     );
+  } else if (value.html) {
+    // Rendered Markdown or rich text, sanitized on the server.
+    content = <div className={prose} dangerouslySetInnerHTML={{ __html: value.html }} />;
   } else {
     content = withTooltip(value, <TextValue value={value} badge={props.badge} />);
   }

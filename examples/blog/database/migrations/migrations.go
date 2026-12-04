@@ -12,4 +12,5 @@ var All = []db.Migration{
 	{Name: "2026_12_05_000000_create_categories_table", Run: createCategoriesTable},
 	{Name: "2026_12_06_000000_create_tags_and_comments_tables", Run: createTagsAndCommentsTables},
 	{Name: "2026_12_07_000000_create_teams_and_pitches_tables", Run: createTeamsAndPitchesTables},
+	{Name: "2026_12_08_000000_add_content_to_kitchen_sinks_table", Run: addContentToKitchenSinksTable},
 }

@@ -38,8 +38,18 @@ type KitchenSink struct {
 	Variants    db.JSON[[]KitchenSinkVariant] `json:"variants"`
 	Aliases     db.JSON[[]string]             `json:"aliases"`
 	Rating      int64                         `json:"rating"`
+	Notes       string                        `json:"notes"`
+	Config      string                        `json:"config"`
+	Content     db.JSON[[]KitchenSinkBlock]   `json:"content"`
 	CreatedAt   time.Time                     `json:"created_at"`
 	UpdatedAt   time.Time                     `json:"updated_at"`
+}
+
+// KitchenSinkBlock is one block of the kitchen sink's content builder: its
+// kind and the values of the kind's fields.
+type KitchenSinkBlock struct {
+	Type string         `json:"type"`
+	Data map[string]any `json:"data"`
 }
 
 // KitchenSinkVariant is one item of the kitchen sink's variants repeater.

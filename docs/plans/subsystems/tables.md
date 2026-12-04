@@ -302,3 +302,9 @@ Built as sketched, with these decisions:
 - **`data.Slice[T](items, key)`** is an in-memory source for tests, prototypes and small lists. `Sortable`, `Searchable`, `Filter(name, match)`, `Scope(id, match)` and `NewKey(fn)` configure it, and `Capabilities` reports what was configured. Sorts and searches use the records' JSON names.
 - **HTTP source.** The blog's `admin.HTTPSource[T]` (`examples/blog/admin/httpsource.go`) is the worked example: it maps `data.Query` to `page`, `per_page`, `sort`, `search` and filter parameters, maps 404 to `db.NotFoundError` and declares its `Supports`. The links resource reads the demo API at `/api/demo/links` (`services/linkapi`).
 - `Table.ExposeToWidgets()` and `wire.TableProps.Reloads` are described in `widgets.md`.
+
+## As built (M12, first half)
+
+- `t.Text(name).Markdown()` and `t.Text(name).HTML()` render the cell as sanitized HTML, as the entries do (`infolists.md`). The cell's `text` is the plain text, and `Limit(n)` shortens it and drops the HTML, so a list shows a one-line excerpt. Search still matches the stored value.
+- `ListTester.AssertCellHTML(record, column, html)`.
+- Still to build in M12's second half: the `QueryBuilder` filter, grouping, summaries and reorder.

@@ -10,6 +10,7 @@ import (
 
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/internal/format"
+	"github.com/florinp/tungsten/richtext"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/theme"
 	"github.com/florinp/tungsten/wire"
@@ -32,6 +33,9 @@ type TextEntry struct {
 	decimals  int
 	currency  string
 	listLimit int
+	// markup is "markdown" or "html" when the value is shown as sanitized
+	// HTML.
+	markup string
 	// whole formats the record as a whole, as TextOf does, so a list
 	// value is not split into items.
 	whole bool
@@ -116,6 +120,24 @@ func (e *TextEntry) IconUsing(fn func(c schema.Context, value any) icon.Icon) *T
 // full text shows as the tooltip.
 func (e *TextEntry) Limit(chars int) *TextEntry {
 	e.limit = chars
+
+	return e
+}
+
+// Markdown renders the value as Markdown, to HTML sanitized on the server
+// (richtext.Markdown). With Limit, the text is cut and shown without
+// formatting.
+func (e *TextEntry) Markdown() *TextEntry {
+	e.markup = "markdown"
+
+	return e
+}
+
+// HTML shows the value as HTML, such as a rich editor's, sanitized on the
+// server with the rich editor's allowlist (richtext.Sanitize). With Limit,
+// the text is cut and shown without formatting.
+func (e *TextEntry) HTML() *TextEntry {
+	e.markup = "html"
 
 	return e
 }
@@ -224,9 +246,14 @@ func (e *TextEntry) value(c schema.Context, raw any) wire.EntryValue {
 		v.Text = format.Text(c, raw)
 	}
 	v.Copy = format.Text(context.Background(), raw)
+	if e.markup != "" {
+		v.HTML = markup(e.markup, v.Text)
+		v.Text = richtext.Text(v.HTML)
+	}
 	if e.limit > 0 && utf8.RuneCountInString(v.Text) > e.limit {
 		v.Tooltip = v.Text
 		v.Text = strings.TrimSpace(string([]rune(v.Text)[:e.limit])) + "…"
+		v.HTML = ""
 	}
 	v.Color = string(e.color)
 	if e.colorFn != nil {
@@ -238,6 +265,15 @@ func (e *TextEntry) value(c schema.Context, raw any) wire.EntryValue {
 	}
 
 	return v
+}
+
+// markup renders text as the sanitized HTML of kind: "markdown" or "html".
+func markup(kind, text string) string {
+	if kind == "markdown" {
+		return richtext.Markdown(text)
+	}
+
+	return richtext.Sanitize(text)
 }
 
 func timeValue(ctx context.Context, raw any, layout string, since bool) wire.EntryValue {

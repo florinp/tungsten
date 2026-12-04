@@ -97,6 +97,37 @@ type Repeating interface {
 	ItemComponents() []Component
 }
 
+// Block is one kind of item a Blocks field holds.
+type Block struct {
+	// Name is the block's type, stored in each item's "type".
+	Name string
+	// Components edit the item's "data".
+	Components []Component
+}
+
+// Blocks is a field whose value is a list of items that each pick their
+// components by type, such as a builder. An item is {"type": <block name>,
+// "data": {...}}; a block's components' paths, and their conditions' paths,
+// are relative to the item's "data".
+type Blocks interface {
+	Field
+	ItemBlocks() []Block
+}
+
+// BlockOf returns the block of an item, by its "type", or false for an item
+// of no known block.
+func BlockOf(blocks []Block, item any) (Block, bool) {
+	m, _ := item.(map[string]any)
+	name, _ := m["type"].(string)
+	for _, b := range blocks {
+		if b.Name == name {
+			return b, true
+		}
+	}
+
+	return Block{}, false
+}
+
 // Itemized is a component that renders a template of components once per
 // item of a list in the state, without owning the list as a field does,
 // such as a repeatable infolist entry. Its template components' paths are
@@ -155,13 +186,26 @@ type Location struct {
 	Prefix string
 	// Index is the component's position among its siblings.
 	Index int
+	// IDPrefix, when set, replaces Prefix in field IDs. Fields of
+	// different builder blocks share template paths, such as
+	// "content.*.data.title", but not IDs.
+	IDPrefix string
 }
 
 // Path returns the template state path of a field named name.
 func (l Location) Path(name string) string { return join(l.Prefix, name) }
 
+// idPath is Path for field IDs.
+func (l Location) idPath(name string) string {
+	if l.IDPrefix == "" {
+		return l.Path(name)
+	}
+
+	return join(l.IDPrefix, name)
+}
+
 // FieldID returns the node ID of a field named name.
-func (l Location) FieldID(name string) string { return l.Schema + "." + l.Path(name) }
+func (l Location) FieldID(name string) string { return l.Schema + "." + l.idPath(name) }
 
 // LayoutID returns the node ID of a layout of kind, such as "section",
 // named after label, or after its position when label has no letters or
@@ -177,14 +221,36 @@ func (l Location) LayoutID(kind, label string) string {
 
 // Inside returns the location of a container's children, given its ID.
 func (l Location) Inside(id string) Location {
-	return Location{Schema: l.Schema, Parent: id, Prefix: l.Prefix}
+	return Location{Schema: l.Schema, Parent: id, Prefix: l.Prefix, IDPrefix: l.IDPrefix}
 }
 
 // Item returns the location of a repeater's item template, given the
-// repeater's ID and template path.
-func (l Location) Item(id, path string) Location {
-	return Location{Schema: l.Schema, Parent: id, Prefix: path + ".*"}
+// repeater's ID and its path relative to l, such as "items".
+func (l Location) Item(id, name string) Location {
+	out := Location{Schema: l.Schema, Parent: id, Prefix: l.Path(name) + ".*"}
+	if l.IDPrefix != "" {
+		out.IDPrefix = l.idPath(name) + ".*"
+	}
+
+	return out
 }
+
+// Block returns the location of the components of the block named block
+// in a builder, given the builder's ID and its path relative to l, such as
+// "content". Their paths are inside each item's data, such as
+// "content.*.data.title", and their IDs carry the block's name.
+func (l Location) Block(id, name, block string) Location {
+	return Location{
+		Schema:   l.Schema,
+		Parent:   BlockID(id, block),
+		Prefix:   l.Path(name) + ".*.data",
+		IDPrefix: l.idPath(name) + ".*." + block,
+	}
+}
+
+// BlockID returns the node ID of the block named block in the builder with
+// the ID id.
+func BlockID(id, block string) string { return id + ".block." + block }
 
 // Schema is an ordered list of components.
 type Schema struct {
@@ -329,9 +395,14 @@ func walkTemplate(at Location, components []Component, visit func(Component, Loc
 		switch x := component.(type) {
 		case Repeating:
 			name := x.FieldInfo(Context{Context: context.Background()}).Name
-			walkTemplate(at.Item(x.ID(at), at.Path(name)), x.ItemComponents(), visit)
+			walkTemplate(at.Item(x.ID(at), name), x.ItemComponents(), visit)
+		case Blocks:
+			name := x.FieldInfo(Context{Context: context.Background()}).Name
+			for _, b := range x.ItemBlocks() {
+				walkTemplate(at.Block(x.ID(at), name, b.Name), b.Components, visit)
+			}
 		case Itemized:
-			walkTemplate(at.Item(x.ID(at), at.Path(x.ItemsPath())), x.ItemTemplate(), visit)
+			walkTemplate(at.Item(x.ID(at), x.ItemsPath()), x.ItemTemplate(), visit)
 		case Container:
 			walkTemplate(at.Inside(x.ID(at)), x.Components(), visit)
 		}
@@ -380,8 +451,9 @@ func slug(text string) string {
 }
 
 // Check reports mistakes in the schema: two components with the same ID,
-// such as two sections with the same heading in one parent, and Unique on a
-// field inside a repeater item.
+// such as two sections with the same heading in one parent, Unique on a
+// field inside a repeater item, and a builder with two blocks of one name
+// or none at all.
 func (s *Schema) Check() error {
 	var errs []error
 	seen := map[string]bool{}
@@ -391,6 +463,19 @@ func (s *Schema) Check() error {
 			errs = append(errs, fmt.Errorf("schema %s: two components have the ID %q; give one a different label or name", s.id, id))
 		}
 		seen[id] = true
+		if b, ok := component.(Blocks); ok {
+			names := map[string]bool{}
+			blocks := b.ItemBlocks()
+			if len(blocks) == 0 {
+				errs = append(errs, fmt.Errorf("schema %s: %s: a builder needs at least one block", s.id, id))
+			}
+			for _, block := range blocks {
+				if block.Name == "" || names[block.Name] {
+					errs = append(errs, fmt.Errorf("schema %s: %s: two blocks are named %q; block names must be unique and not empty", s.id, id, block.Name))
+				}
+				names[block.Name] = true
+			}
+		}
 		if f, ok := component.(Field); ok && at.Prefix != "" && f.FieldInfo(Context{Context: context.Background()}).Unique {
 			errs = append(errs, fmt.Errorf("schema %s: %s: Unique is not supported inside repeater items", s.id, id))
 		}

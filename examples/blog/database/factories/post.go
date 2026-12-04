@@ -14,9 +14,10 @@ var Post = factory.New(func(fake *factory.Faker) models.Post {
 	title := fake.Sentence()
 
 	return models.Post{
-		Title:  title,
-		Slug:   str.Slug(title) + "-" + strconv.Itoa(fake.Unique().Number(1000, 9999999)),
-		Body:   fake.Paragraph(),
+		Title: title,
+		Slug:  str.Slug(title) + "-" + strconv.Itoa(fake.Unique().Number(1000, 9999999)),
+		// Markdown, as the admin's markdown editor writes it.
+		Body:   fake.Paragraph() + "\n\n- **" + fake.Word() + "**: " + fake.Sentence() + "\n- " + fake.Sentence(),
 		Status: models.PostDraft,
 	}
 })

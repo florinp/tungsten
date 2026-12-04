@@ -4,8 +4,10 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json/v2"
+	"maps"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,6 +15,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"github.com/florinp/tungsten/cond"
+	"github.com/florinp/tungsten/richtext"
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/wire"
 )
@@ -82,6 +85,97 @@ func (f *FormTester) RemoveItem(path string, index int) *FormTester {
 	}
 
 	return f.Set(path, append(list[:index:index], list[index+1:]...))
+}
+
+// MoveItem moves the item at from to the index to in the repeater or
+// builder at path, as the move buttons do.
+func (f *FormTester) MoveItem(path string, from, to int) *FormTester {
+	f.p.t.Helper()
+
+	current, _ := schema.State(f.state).Path(path)
+	list, _ := current.([]any)
+	if from < 0 || from >= len(list) || to < 0 || to >= len(list) {
+		f.p.t.Fatalf("tungstentest: %s has %d items; can't move %d to %d", path, len(list), from, to)
+	}
+	moved := slices.Clone(list)
+	item := moved[from]
+	moved = slices.Delete(moved, from, from+1)
+	moved = slices.Insert(moved, to, item)
+
+	return f.Set(path, moved)
+}
+
+// AddBlock appends a block of the kind named block to the builder at path,
+// as picking it in the builder's menu does: its data starts with the
+// block's fields' defaults, then data is filled in over them, with keys
+// that are paths inside the block's data, such as "title". Filled fields
+// that are live send their changes to the server.
+func (f *FormTester) AddBlock(path, block string, data State) *FormTester {
+	f.p.t.Helper()
+
+	p, ok := f.place(path)
+	if !ok || p.node.Type != "field.builder" {
+		f.p.t.Fatalf("tungstentest: the form has no builder %q", path)
+	}
+	var template *wire.Node
+	for i, child := range p.node.Children {
+		if propString(child, "name") == block {
+			template = &p.node.Children[i]
+		}
+	}
+	if template == nil {
+		f.p.t.Fatalf("tungstentest: the builder %q has no block %q", path, block)
+	}
+	item := map[string]any{}
+	prefix := p.node.Path + ".*.data."
+	walkNodes(template.Children, func(n wire.Node) {
+		rest, ok := strings.CutPrefix(n.Path, prefix)
+		if !ok || strings.Contains(rest, "*") {
+			return
+		}
+		var props struct {
+			Default any `json:"default"`
+		}
+		DecodeProps(f.p.t, n, &props)
+		value := props.Default
+		if value == nil && (n.Type == "field.repeater" || n.Type == "field.builder") {
+			value = []any{}
+		}
+		schema.State(item).Set(rest, value)
+	})
+
+	current, _ := schema.State(f.state).Path(path)
+	list, _ := current.([]any)
+	schema.State(f.state).Set(path, append(slices.Clip(list), map[string]any{"type": block, "data": item}))
+	index := len(list)
+	for _, key := range slices.Sorted(maps.Keys(data)) {
+		f.Set(path+"."+strconv.Itoa(index)+".data."+key, data[key])
+	}
+
+	return f
+}
+
+// FillEditor sets the content of the rich, markdown or code editor at
+// path, as typing into it does. An empty rich editor document, such as
+// "<p></p>", is sent as "", as the browser sends it.
+func (f *FormTester) FillEditor(path, content string) *FormTester {
+	f.p.t.Helper()
+
+	p, ok := f.place(path)
+	if !ok {
+		f.p.t.Fatalf("tungstentest: the form has no field %q", path)
+	}
+	switch p.node.Type {
+	case "field.rich-editor":
+		if richtext.Text(content) == "" {
+			content = ""
+		}
+	case "field.markdown-editor", "field.code-editor":
+	default:
+		f.p.t.Fatalf("tungstentest: the field %q is a %s, not an editor", path, p.node.Type)
+	}
+
+	return f.Set(path, content)
 }
 
 // ValidateStep checks the wizard step labelled step, or with that node ID,
@@ -337,6 +431,21 @@ func (f *FormTester) place(path string) (placed, bool) {
 				if depth <= len(segments) {
 					childScope = strings.Join(segments[:depth], ".")
 				}
+			}
+			if n.Type == "field.builder" && n.Path != "" {
+				// Only the block of the item's type holds the path.
+				depth := strings.Count(n.Path, ".") + 2
+				if depth >= len(segments) {
+					continue
+				}
+				item := strings.Join(segments[:depth], ".")
+				kind := schema.State(f.state).String(item + ".type")
+				for _, block := range n.Children {
+					if propString(block, "name") == kind {
+						visit(block.Children, item+".data", append(inner[:len(inner):len(inner)], placed{node: block, scope: scope}))
+					}
+				}
+				continue
 			}
 			visit(n.Children, childScope, inner)
 		}

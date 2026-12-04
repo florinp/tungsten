@@ -70,6 +70,7 @@ func TestTheKitchenSinkUsesEveryFieldAndLayout(t *testing.T) {
 		"field.text-input", "field.textarea", "field.select", "field.toggle", "field.checkbox", "field.radio", "field.checkbox-list",
 		"field.toggle-buttons", "field.date-time-picker", "field.tags-input", "field.key-value", "field.color-picker", "field.hidden",
 		"field.text", "field.repeater", "custom", "app.rating",
+		"field.rich-editor", "field.code-editor", "field.builder", "builder.block",
 	} {
 		if !types[want] {
 			t.Errorf("the kitchen sink has no %s", want)

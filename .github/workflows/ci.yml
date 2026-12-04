@@ -120,7 +120,7 @@ jobs:
       - run: npm run build
 
   fixture:
-    name: Fixture (${{ matrix.base }}-${{ matrix.preset }})
+    name: Fixture (${{ matrix.base }}-${{ matrix.preset }}${{ matrix.with && ', opt-in items' || '' }})
     needs: [core, registry]
     runs-on: ubuntu-latest
     strategy:
@@ -131,9 +131,17 @@ jobs:
         # the CLI rewrites icon imports at install time.
         base: [base, radix]
         preset: [nova]
+        with: ['']
         include:
           - base: base
             preset: maia
+          # The opt-in items (tungsten:install --with) on both bases.
+          - base: base
+            preset: nova
+            with: rich-editor,markdown-editor,code-editor,builder
+          - base: radix
+            preset: nova
+            with: rich-editor,markdown-editor,code-editor,builder
     steps:
       # scripts/fixture.sh reads the starter's files from an older commit.
       - uses: actions/checkout@v7
@@ -156,5 +164,5 @@ jobs:
           path: ${{ runner.temp }}/core
       - name: Install the admin UI into a fresh starter, then types:check and build
         run: |
-          CORE=$(ls "$RUNNER_TEMP"/core/tungsten-admin-core-*.tgz) PRESET="${{ matrix.preset }}" \
+          CORE=$(ls "$RUNNER_TEMP"/core/tungsten-admin-core-*.tgz) PRESET="${{ matrix.preset }}" WITH="${{ matrix.with }}" \
             scripts/fixture.sh "${{ matrix.base }}" "$RUNNER_TEMP/fixture"

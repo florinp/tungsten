@@ -502,6 +502,25 @@ func (l *ListTester) AssertCell(rec any, column, text string) *ListTester {
 	return l
 }
 
+// AssertCellHTML fails the test unless the record's cell in column shows
+// html: the sanitized HTML of a column with Markdown or HTML.
+func (l *ListTester) AssertCellHTML(rec any, column, html string) *ListTester {
+	l.p.t.Helper()
+
+	key := keyOf(l.p.t, rec)
+	for _, row := range l.Table().Rows {
+		if row.Key == key {
+			if got := row.Cells[column].HTML; got != html {
+				l.p.t.Errorf("tungstentest: record %s shows the HTML\n%s\nin column %q, want\n%s", key, got, column, html)
+			}
+			return l
+		}
+	}
+	l.p.t.Errorf("tungstentest: record %s is not in the table", key)
+
+	return l
+}
+
 // CallRecordAction runs the record action name on rec through the panel's
 // action endpoint, as confirming its dialog does, and follows the redirect.
 func (l *ListTester) CallRecordAction(name string, rec any) *ListTester {

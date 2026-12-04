@@ -14,8 +14,8 @@ import (
 	"app/models"
 )
 
-// Infolist shows a post on its view page. The body is shown as plain text:
-// markdown rendering comes with the markdown editor (S14).
+// Infolist shows a post on its view page. The body is Markdown, rendered
+// and sanitized on the server (S14).
 func (PostResource) Infolist(s *schema.Schema) *schema.Schema {
 	return s.Components(
 		layout.Section("Post").Columns(2).Schema(
@@ -36,7 +36,7 @@ func (PostResource) Infolist(s *schema.Schema) *schema.Schema {
 			entry.Boolean("featured"),
 			entry.Text("comments_count").Label("Comments"),
 			entry.Image("cover").Disk("public").Height(200).Placeholder("No cover").ColumnSpanFull(),
-			entry.Text("body").ColumnSpanFull(),
+			entry.Text("body").Markdown().ColumnSpanFull(),
 		),
 		layout.Section("Comments").Collapsible().Schema(
 			entry.Repeatable("comments").HiddenLabel().Grid(2).Placeholder("No comments yet").Schema(

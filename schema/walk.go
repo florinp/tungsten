@@ -70,7 +70,23 @@ func walk(c Context, at Location, scope string, within []string, components []Co
 			list, _ := items.([]any)
 			for item := range list {
 				itemScope := path + "." + strconv.Itoa(item)
-				walk(c, at.Item(p.ID(), at.Path(name)), itemScope, inner, x.ItemComponents(), p.Visible, p.Disabled, visit)
+				walk(c, at.Item(p.ID(), name), itemScope, inner, x.ItemComponents(), p.Visible, p.Disabled, visit)
+			}
+		case Blocks:
+			name := x.FieldInfo(cs).Name
+			path := join(scope, name)
+			items, _ := c.State.Path(path)
+			list, _ := items.([]any)
+			blocks := x.ItemBlocks()
+			for i, item := range list {
+				// Validation rejects items of no known block; until then
+				// they have no fields.
+				b, ok := BlockOf(blocks, item)
+				if !ok {
+					continue
+				}
+				itemScope := path + "." + strconv.Itoa(i) + ".data"
+				walk(c, at.Block(p.ID(), name, b.Name), itemScope, inner, b.Components, p.Visible, p.Disabled, visit)
 			}
 		case Container:
 			walk(c, at.Inside(p.ID()), scope, inner, x.Components(), p.Visible, p.Disabled, visit)
@@ -130,6 +146,18 @@ func Dehydrate(entries []Entry, state State) State {
 		if !e.Active() || e.Info.Virtual {
 			continue
 		}
+		if _, ok := e.Field.(Blocks); ok {
+			// Each item keeps its type; its fields fill its data.
+			items, _ := state.Path(e.Path)
+			list, _ := items.([]any)
+			value := make([]any, len(list))
+			for i, item := range list {
+				m, _ := item.(map[string]any)
+				value[i] = map[string]any{"type": m["type"], "data": map[string]any{}}
+			}
+			out.Set(e.Path, value)
+			continue
+		}
 		if r, ok := e.Field.(Repeating); ok {
 			items, _ := state.Path(e.Path)
 			list, _ := items.([]any)
@@ -153,11 +181,43 @@ func Dehydrate(entries []Entry, state State) State {
 			continue
 		}
 		if value, ok := state.Path(e.Path); ok {
+			if s, ok := e.Field.(Sanitizer); ok {
+				value = s.SanitizeState(value)
+			}
 			out.Set(e.Path, value)
 		}
 	}
 
 	return out
+}
+
+// Sanitizer is a field that cleans its value, such as a rich editor that
+// removes unsafe HTML. Dehydrate cleans the values it saves, at any depth;
+// Schema.Sanitize cleans a record's state before a form shows it.
+type Sanitizer interface {
+	SanitizeState(value any) any
+}
+
+// Sanitize cleans the values of the schema's sanitizing fields in c.State,
+// in place, at any depth. A schema without such fields is not walked.
+func (s *Schema) Sanitize(c Context) {
+	found := false
+	walkTemplate(s.root(), s.components, func(component Component, _ Location) {
+		_, ok := component.(Sanitizer)
+		found = found || ok
+	})
+	if !found {
+		return
+	}
+	for _, e := range s.Entries(c) {
+		f, ok := e.Field.(Sanitizer)
+		if !ok {
+			continue
+		}
+		if value, ok := c.State.Path(e.Path); ok {
+			c.State.Set(e.Path, f.SanitizeState(value))
+		}
+	}
 }
 
 // ItemKeeper is a repeater whose items keep one key that no item field
@@ -192,7 +252,8 @@ func (s *Schema) Inspect(c Context) ([]wire.Node, []error) {
 			if v := recover(); v != nil {
 				_, container := component.(Container)
 				_, repeating := component.(Repeating)
-				if !container && !repeating {
+				_, blocks := component.(Blocks)
+				if !container && !repeating && !blocks {
 					errs = append(errs, fmt.Errorf("%s panicked: %v", component.ID(at), v))
 				}
 			}

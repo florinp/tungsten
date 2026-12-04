@@ -747,6 +747,95 @@ type RepeaterProps struct {
 	Columns Grid `json:"columns"`
 }
 
+// BuilderProps are the props of a "field.builder" node. Its value is a list
+// of blocks, each {"type": <block name>, "data": {...}}; its children are
+// "builder.block" nodes, one per kind of block, whose children are the
+// block's fields with paths such as "content.*.data.title".
+type BuilderProps struct {
+	FieldProps  `json:",inline"`
+	MinItems    int  `json:"minItems,omitzero"`
+	MaxItems    int  `json:"maxItems,omitzero"`
+	Addable     bool `json:"addable"`
+	Deletable   bool `json:"deletable"`
+	Reorderable bool `json:"reorderable"`
+	Cloneable   bool `json:"cloneable"`
+	Collapsible bool `json:"collapsible"`
+	// Collapsed starts existing blocks folded away.
+	Collapsed bool   `json:"collapsed,omitzero"`
+	AddLabel  string `json:"addLabel"`
+}
+
+// BuilderBlockProps are the props of a "builder.block" node: one kind of
+// block a builder holds.
+type BuilderBlockProps struct {
+	// Name is the block's type, stored in each item's "type".
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	Icon  string `json:"icon,omitzero"`
+	// ItemLabel is the path, inside the block's data, of the value that
+	// titles an item.
+	ItemLabel string `json:"itemLabel,omitzero"`
+	// MaxItems allows at most that many blocks of this kind.
+	MaxItems int `json:"maxItems,omitzero"`
+	// Columns is the grid of the block's fields.
+	Columns Grid `json:"columns"`
+}
+
+// RichEditorProps are the props of a "field.rich-editor" node. Its value is
+// HTML, sanitized on the server; an empty document is "".
+type RichEditorProps struct {
+	FieldProps  `json:",inline"`
+	Placeholder string `json:"placeholder,omitzero"`
+	// Toolbar lists the buttons shown, in order; "|" separates groups.
+	Toolbar   []string `json:"toolbar"`
+	MaxLength int      `json:"maxLength,omitzero"`
+}
+
+// MarkdownEditorProps are the props of a "field.markdown-editor" node. Its
+// value is Markdown text.
+type MarkdownEditorProps struct {
+	FieldProps  `json:",inline"`
+	Placeholder string `json:"placeholder,omitzero"`
+	// Toolbar lists the buttons shown, in order; "|" separates groups.
+	Toolbar   []string `json:"toolbar"`
+	Rows      int      `json:"rows"`
+	MaxLength int      `json:"maxLength,omitzero"`
+}
+
+// CodeEditorProps are the props of a "field.code-editor" node. Its value is
+// the code as text.
+type CodeEditorProps struct {
+	FieldProps `json:",inline"`
+	// Language picks the syntax highlighting, such as "json" or "go"; ""
+	// is plain text.
+	Language CodeLanguage `json:"language,omitzero"`
+	// Wrap wraps long lines instead of scrolling.
+	Wrap bool `json:"wrap,omitzero"`
+	// LineNumbers shows the gutter with line numbers.
+	LineNumbers bool `json:"lineNumbers"`
+	// MinHeight and MaxHeight bound the editor's height in pixels.
+	MinHeight int `json:"minHeight,omitzero"`
+	MaxHeight int `json:"maxHeight,omitzero"`
+}
+
+// CodeLanguage is a code editor's language.
+type CodeLanguage string
+
+const (
+	CodeCSS        CodeLanguage = "css"
+	CodeGo         CodeLanguage = "go"
+	CodeHTML       CodeLanguage = "html"
+	CodeJavaScript CodeLanguage = "javascript"
+	CodeJSON       CodeLanguage = "json"
+	CodeMarkdown   CodeLanguage = "markdown"
+	CodePHP        CodeLanguage = "php"
+	CodePython     CodeLanguage = "python"
+	CodeSQL        CodeLanguage = "sql"
+	CodeTypeScript CodeLanguage = "typescript"
+	CodeXML        CodeLanguage = "xml"
+	CodeYAML       CodeLanguage = "yaml"
+)
+
 // TableProps are the props of a "table" node. Its children are the columns.
 // Its slots hold the "filters", the "recordActions" of each row, the
 // "headerActions" above the table and the "bulkActions" for selected rows.
@@ -984,7 +1073,10 @@ type Row struct {
 // Cell is one formatted table cell.
 type Cell struct {
 	// Text is the formatted value; for a colour column, the colour.
-	Text        string `json:"text"`
+	Text string `json:"text"`
+	// HTML, when set, is shown instead of Text: rendered Markdown or rich
+	// editor content, sanitized on the server.
+	HTML        string `json:"html,omitzero"`
 	Description string `json:"description,omitzero"`
 	// Color is a theme colour name, such as "success".
 	Color   string `json:"color,omitzero"`
@@ -1274,6 +1366,9 @@ type EntryProps struct {
 // EntryValue is an entry's formatted value.
 type EntryValue struct {
 	Text string `json:"text,omitzero"`
+	// HTML, when set, is shown instead of Text: rendered Markdown or rich
+	// editor content, sanitized on the server.
+	HTML string `json:"html,omitzero"`
 	// Items holds the values of a list, such as the names of a post's
 	// tags, when the entry shows one.
 	Items []EntryValue `json:"items,omitzero"`

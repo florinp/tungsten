@@ -28,10 +28,11 @@ The steps, in order:
 | `--preset` | `nova` | The shadcn preset `shadcn init` uses when the app has none. |
 | `--registry` | `https://registry.tungsten-admin.dev/v<version>/{style}/{name}.json` | The `@tungsten` registry URL, with `{style}` and `{name}` placeholders. |
 | `--core` | `@tungsten-admin/core@<version>` | The npm package spec of the core package, such as a path to a packed `.tgz`. |
+| `--with` | none | Opt-in items to install too, separated by commas: `rich-editor`, `markdown-editor`, `code-editor`, `builder` ([Editors](./forms.md#editors)). |
 
 `<version>` is `panel.Version`, currently `1.0.0-rc.1`. The shadcn CLI version is pinned too, since its commands are not a public API.
 
-Running the command again keeps the plugin records in the lock file. Files that exist are left alone; use [`tungsten:upgrade`](#tungsten-upgrade) to update them.
+The lock records the opt-in items; running the command again keeps them, and `tungsten:upgrade` updates them with the panel. Running the command again also keeps the plugin records in the lock file. Files that exist are left alone; use [`tungsten:upgrade`](#tungsten-upgrade) to update them.
 
 ## tungsten:plugin
 
@@ -82,7 +83,8 @@ Prints a table of checks, each OK, WARN or FAIL, with the fix:
 | `@tungsten-admin/core` | `node_modules/@tungsten-admin/core/package.json` against the Go module's version |
 | `@tungsten` registry | `components.json` has the namespace, with `{style}`, for this version |
 | Theme tokens | `resources/css/app.css` defines `--primary`, `--destructive`, `--success`, `--warning` and `--info` |
-| Panel UI | every node type the panel's resources, pages, dashboard and render hooks render has an entry in the installed `renderers.tsx` |
+| Panel UI | every node type the panel's resources, pages, dashboard and render hooks render has an entry in the installed `renderers.tsx` or in an opt-in item's `components/tungsten/extras/*.ts` |
+| Panel opt-in items | the opt-in items the panel's fields need are installed; the fix names `laravel tungsten:install --with <items>` |
 | Custom components | every custom key used in Go is a string key in `resources/js/tungsten.tsx` or in a plugin's installed files |
 | Plugins | the panel's plugins and the plugin registries in the lock |
 

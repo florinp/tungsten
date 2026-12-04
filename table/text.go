@@ -9,6 +9,7 @@ import (
 
 	"github.com/florinp/tungsten/data"
 	"github.com/florinp/tungsten/internal/format"
+	"github.com/florinp/tungsten/richtext"
 
 	"github.com/florinp/tungsten/icon"
 	"github.com/florinp/tungsten/theme"
@@ -64,6 +65,9 @@ type TextColumn[T any] struct {
 	limit       int
 	layout      string
 	since       bool
+	// markup is "markdown" or "html" when the value is shown as sanitized
+	// HTML.
+	markup string
 }
 
 func (c *TextColumn[T]) badge() *TextColumn[T] {
@@ -106,6 +110,24 @@ func (c *TextColumn[T]) IconUsing(fn func(rec T) icon.Icon) *TextColumn[T] {
 // full text shows as the cell's tooltip.
 func (c *TextColumn[T]) Limit(chars int) *TextColumn[T] {
 	c.limit = chars
+
+	return c
+}
+
+// Markdown renders the value as Markdown, to HTML sanitized on the server
+// (richtext.Markdown). With Limit, the text is cut and shown without
+// formatting.
+func (c *TextColumn[T]) Markdown() *TextColumn[T] {
+	c.markup = "markdown"
+
+	return c
+}
+
+// HTML shows the value as HTML, such as a rich editor's, sanitized on the
+// server with the rich editor's allowlist (richtext.Sanitize). With Limit,
+// the text is cut and shown without formatting.
+func (c *TextColumn[T]) HTML() *TextColumn[T] {
+	c.markup = "html"
 
 	return c
 }
@@ -154,9 +176,19 @@ func (c *TextColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wir
 	default:
 		cell.Text = text(ctx, value)
 	}
+	switch c.markup {
+	case "markdown":
+		cell.HTML = richtext.Markdown(cell.Text)
+	case "html":
+		cell.HTML = richtext.Sanitize(cell.Text)
+	}
+	if cell.HTML != "" {
+		cell.Text = richtext.Text(cell.HTML)
+	}
 	if c.limit > 0 && utf8.RuneCountInString(cell.Text) > c.limit {
 		cell.Tooltip = cell.Text
 		cell.Text = strings.TrimSpace(string([]rune(cell.Text)[:c.limit])) + "…"
+		cell.HTML = ""
 	}
 	if c.description != nil {
 		cell.Description = c.description(rec)

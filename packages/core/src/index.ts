@@ -26,7 +26,7 @@ export {
   type TableSelection,
 } from './table.js';
 export { normalizeErrors, type Errors } from './errors.js';
-export { createRegistry, defineAdmin, type AdminConfig, type AnyComponent, type ComponentEntry, type ComponentKind, type Registry } from './registry.js';
+export { createRegistry, defineAdmin, optInItems, type AdminConfig, type AnyComponent, type ComponentEntry, type ComponentKind, type Registry } from './registry.js';
 export { AdminProvider, RenderNode, RenderNodes, useRegistry, type RenderNodeProps, type Wrap } from './context.js';
 export { useAdminPage, useRecordState, useShared, useTableData, useTenant, useWirePage, type AdminPageProps } from './page.js';
 export { conditionPaths, evaluate } from './conditions.js';
@@ -50,6 +50,8 @@ export {
 } from './schema-form.js';
 export { CustomField, useCondition, useErrorCount, useFieldProps, type FieldProps } from './field.js';
 export { newItem, useRepeater, type RepeaterItem } from './repeater.js';
+export { blocksOf, newBlockItem, useBuilder, type BuilderItem } from './builder.js';
+export { applyMarkdown, type MarkdownEdit } from './markdown.js';
 export { useWizard } from './wizard.js';
 export { useUnsavedChanges } from './unsaved.js';
 export { useTable, useTableSelection, type TableHandle } from './table-hooks.js';

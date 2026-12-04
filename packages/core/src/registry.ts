@@ -17,6 +17,19 @@ export interface AdminConfig {
   overrides?: Record<string, AnyComponent>;
 }
 
+/**
+ * optInItems maps the node types whose renderers come in opt-in registry
+ * items to those items, which `laravel tungsten:install --with <item>`
+ * installs (ADR-003).
+ */
+export const optInItems: Record<string, string> = {
+  'field.rich-editor': 'rich-editor',
+  'field.markdown-editor': 'markdown-editor',
+  'field.code-editor': 'code-editor',
+  'field.builder': 'builder',
+  'builder.block': 'builder',
+};
+
 /** defineAdmin declares the app's custom components, in resources/js/tungsten.tsx. */
 export function defineAdmin(config: AdminConfig): AdminConfig {
   return config;

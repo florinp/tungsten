@@ -75,4 +75,6 @@ Infolists render once on the server. `VisibleWhen` and the other conditions are 
 
 `layout.Actions(...)` places actions in an infolist; they run on the page's record. A view page shows the resource's [relation managers](./resources.md#relation-managers) read-only, and the resource's [header and footer widgets](./widgets.md#resource-page-widgets).
 
-Markdown is not rendered yet: a text entry shows the value as stored.
+## Markdown and HTML
+
+`entry.Text("body").Markdown()` renders Markdown (with GitHub's tables, strikethrough, task lists and autolinks) to HTML on the server and sanitizes it; raw HTML in the source is dropped. `entry.Text("notes").HTML()` shows HTML from a [rich editor](./forms.md#editors), sanitized the same way. Without either, a text entry shows the value as stored.

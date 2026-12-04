@@ -66,7 +66,7 @@ func (e *RepeatableEntry) Node(c schema.Context, at schema.Location) (wire.Node,
 	for i := range list {
 		ic := c
 		ic.Scope = path + "." + strconv.Itoa(i)
-		nodes, err := schema.RenderAll(ic, at.Item(id, at.Path(e.name)), e.template)
+		nodes, err := schema.RenderAll(ic, at.Item(id, e.name), e.template)
 		if err != nil {
 			return wire.Node{}, err
 		}

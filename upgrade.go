@@ -142,7 +142,7 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 		out.Step("Would run")
 		out.Line("  @tungsten = " + c.registry)
 		out.Line("  npm install --save-exact --no-audit --no-fund " + c.core)
-		out.Line("  npx tungsten sync @tungsten/panel")
+		out.Line("  npx " + strings.Join(syncArgs(l.Items), " "))
 		return nil
 	}
 
@@ -202,7 +202,7 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 			_ = os.WriteFile(filepath.Join(dir, filepath.FromSlash(rel)), data, 0o644)
 		}
 	}
-	if err := run("Installing the admin UI "+target, "npx", "tungsten", "sync", "@tungsten/panel"); err != nil {
+	if err := run("Installing the admin UI "+target, "npx", syncArgs(l.Items)...); err != nil {
 		restoreLocal()
 		return err
 	}

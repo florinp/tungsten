@@ -47,14 +47,14 @@ Every field file renders inside the shared field wrapper (first row of section 1
 | `FileUpload` (multiple, previews, reorder, open and download, size and type rules) | `form.FileUpload(name).Disk("public").Directory("posts").Multiple().Image().MaxSize(kb)` | `field.file-upload` | `fields/file-upload.tsx` (opt-in item `@tungsten/field-file-upload`; ADR-003) | Button, Progress, Card, Item, Empty (drop zone) | `react-dropzone` (optional; ADR-015); `@dnd-kit/sortable` for reordering | framework-built | v1 |
 | `FileUpload::avatar()` | `.Avatar()` | `field.file-upload` | `fields/file-upload.tsx` | Avatar, Button | — | framework-built | v1 |
 | `FileUpload::imageEditor()` (crop, aspect ratios) | `.ImageEditor(...)` | `field.file-upload` | `fields/image-editor.tsx` | Dialog, Slider, Button | `react-easy-crop` (ADR-015) | third-party | later |
-| `RichEditor` (Tiptap) | `form.RichEditor(name).Toolbar(...)` | `field.rich-editor` | `fields/rich-editor.tsx` (opt-in `@tungsten/field-rich-editor`) | Toggle Group (toolbar), Toggle, Separator, Popover, Dropdown Menu | `@tiptap/react` + starter kit | third-party | later |
-| `MarkdownEditor` | `form.MarkdownEditor(name)` | `field.markdown-editor` | `fields/markdown-editor.tsx` | Textarea, Tabs (write and preview), Toggle Group | `react-markdown` for the preview (UNVERIFIED choice) | third-party | later |
-| `CodeEditor` (language, wrap) | `form.CodeEditor(name).Language("json")` | `field.code-editor` | `fields/code-editor.tsx` (opt-in `@tungsten/field-code-editor`) | Card | CodeMirror 6 (`@uiw/react-codemirror` or the core packages; UNVERIFIED choice) | third-party | later |
+| `RichEditor` (Tiptap) | `form.RichEditor(name).Toolbar(...)` | `field.rich-editor` | `fields/rich-editor.tsx` + lazy `rich-editor-view.tsx` (opt-in `@tungsten/rich-editor`) | Toggle, Separator, Popover, Input, Button, Skeleton | `@tiptap/react`, `starter-kit`, `extensions` 3.35.1 | third-party | M12 |
+| `MarkdownEditor` | `form.MarkdownEditor(name)` | `field.markdown-editor` | `fields/markdown-editor.tsx` + lazy `markdown-preview.tsx` (opt-in `@tungsten/markdown-editor`) | Textarea, Tabs (write and preview), Toggle, Popover | `react-markdown` 10.1.0 + `remark-gfm` for the preview | third-party | M12 |
+| `CodeEditor` (language, wrap) | `form.CodeEditor(name).Language("json")` | `field.code-editor` | `fields/code-editor.tsx` + lazy `code-editor-view.tsx` (opt-in `@tungsten/code-editor`) | Skeleton | CodeMirror 6 core packages (`codemirror`, `@codemirror/*`), no React wrapper | third-party | M12 |
 | `Repeater` (schema, add, delete, reorder, clone, collapsible, item label, min and max items) | `form.Repeater(name).Schema(...).Reorderable().Collapsible().ItemLabel(...)` | `field.repeater` | `fields/repeater.tsx` | Card, Button, Collapsible, Dropdown Menu (item actions), Alert Dialog (delete confirmation) | `@dnd-kit/sortable` for drag reordering; buttons work without it | framework-built | v1 |
 | `Repeater::simple(Field)` | `form.Repeater(name).Simple(form.TextInput("value"))` | `field.repeater` | `fields/repeater.tsx` | Input Group, Button | — | framework-built | v1 |
 | `Repeater::table([...])` (table repeater) | `.Table(...)` | `field.repeater` | `fields/repeater-table.tsx` | Table, Button | — | framework-built | later |
 | `Repeater::relationship()` (has-many) | `.RelationshipOf[models.Comment]("comments")` (ADR-005, ADR-006) | `field.repeater` | `fields/repeater.tsx` | as above | — | framework-built | v1 |
-| `Builder` (blocks, block picker, previews) | `form.Builder(name).Blocks(form.Block("heading").Schema(...))` | `field.builder` | `fields/builder.tsx` | Card, Dropdown Menu or Command (block picker), Collapsible, Button | `@dnd-kit/sortable` | framework-built | later |
+| `Builder` (blocks, block picker, previews) | `form.Builder(name).Blocks(form.Block("heading").Schema(...))` | `field.builder` | `fields/builder.tsx` (opt-in `@tungsten/builder`) | Dropdown Menu (block picker), Collapsible, Button, Field | — (move buttons, no drag and drop yet) | framework-built | M12 |
 | `TagsInput` (suggestions, separator, split keys, reorder) | `form.TagsInput(name).Suggestions(...).Separator(",")` | `field.tags-input` | `fields/tags-input.tsx` | Combobox (chips, multiple). Creatable values in Base UI Combobox are UNVERIFIED, so the fallback is Input Group + Badge | — | composed recipe | v1 |
 | `KeyValue` (key and value labels, add, delete, reorder) | `form.KeyValue(name).KeyLabel(...).ValueLabel(...)` | `field.key-value` | `fields/key-value.tsx` | Table, Input, Button | — | framework-built | v1 |
 | `ColorPicker` (hex, rgb, hsl) | `form.ColorPicker(name).Format(form.Hex)` | `field.color-picker` | `fields/color-picker.tsx` | Popover, Input Group, Button | `react-colorful` (UNVERIFIED choice; the fallback is native `<input type="color">`) | third-party | v1 |
@@ -242,9 +242,10 @@ Every library outside stock shadcn items and their declared dependencies. Licenc
 | `react-colorful` | Colour picker | `fields/color-picker.tsx` | MIT (UNVERIFIED) | v1 |
 | `react-dropzone` | Drag-and-drop for uploads (optional) | `fields/file-upload.tsx` (ADR-015) | MIT (UNVERIFIED) | v1 |
 | `react-easy-crop` | Image crop editor | opt-in item (ADR-015) | MIT (UNVERIFIED) | later |
-| `@tiptap/react` + extensions | Rich editor | opt-in `@tungsten/field-rich-editor` (ADR-003) | MIT core; some Tiptap extensions are commercial (UNVERIFIED) | later |
-| CodeMirror 6 | Code editor | opt-in `@tungsten/field-code-editor` (ADR-003) | MIT (UNVERIFIED) | later |
-| `react-markdown` | Markdown preview | `fields/markdown-editor.tsx` | MIT (UNVERIFIED) | later |
+| `@tiptap/react` + extensions | Rich editor | opt-in `@tungsten/rich-editor` (ADR-003) | MIT (M12: checked, 3.35.1; only the open-source StarterKit and Placeholder are used) | M12 |
+| CodeMirror 6 | Code editor | opt-in `@tungsten/code-editor` (ADR-003) | MIT (M12: checked, `codemirror` 6.0.2, `@codemirror/view` 6.44.2) | M12 |
+| `react-markdown`, `remark-gfm` | Markdown preview | opt-in `@tungsten/markdown-editor` | MIT (M12: checked, 10.1.0 and 4.0.1) | M12 |
+| `goldmark`, `bluemonday` (Go) | Markdown rendering and HTML sanitizing on the server | package `richtext` | MIT and BSD-3-Clause (M12: checked, v1.8.7 and v1.0.27) | M12 |
 | `rsc.io/qr` (Go) | TOTP setup: the QR code as SVG, drawn on the server | `mfa/qr.go` | BSD-3-Clause (M11: checked, v0.2.0) | M11 |
 | `@tanstack/react-table` | **Not used in v1**; revisit for resizing, pinning or virtualization (ADR-006 §4) | — | MIT (UNVERIFIED) | later, if triggered |
 

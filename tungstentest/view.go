@@ -53,6 +53,18 @@ func (v *ViewTester) AssertEntry(path, text string) *ViewTester {
 	return v
 }
 
+// AssertEntryHTML fails the test unless the entry at path shows html: the
+// sanitized HTML of an entry with Markdown or HTML.
+func (v *ViewTester) AssertEntryHTML(path, html string) *ViewTester {
+	v.f.p.t.Helper()
+
+	if got := entryPropsOf(mustEntry(v.f.p.t, v.f.page.Body, path)).Value.HTML; got != html {
+		v.f.p.t.Errorf("tungstentest: the entry %q shows the HTML\n%s\nwant\n%s", path, got, html)
+	}
+
+	return v
+}
+
 // AssertEntryVisible fails the test unless the page shows the entry at
 // path.
 func (v *ViewTester) AssertEntryVisible(path string) *ViewTester {

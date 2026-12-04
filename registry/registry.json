@@ -41,6 +41,11 @@
           "path": "src/lib/theme.ts",
           "type": "registry:component",
           "target": "@components/tungsten/lib/theme.ts"
+        },
+        {
+          "path": "src/lib/prose.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/lib/prose.ts"
         }
       ],
       "registryDependencies": [
@@ -497,6 +502,171 @@
           "path": "src/error.tsx",
           "type": "registry:component",
           "target": "@components/tungsten/error.tsx"
+        }
+      ]
+    },
+    {
+      "name": "editor-toolbar",
+      "type": "registry:component",
+      "title": "Tungsten editor toolbar",
+      "description": "The formatting toolbar and link popover the rich and markdown editors share.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "input",
+        "popover",
+        "separator",
+        "toggle",
+        "@tungsten/lib"
+      ],
+      "files": [
+        {
+          "path": "src/fields/editor-toolbar.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/fields/editor-toolbar.tsx"
+        }
+      ]
+    },
+    {
+      "name": "rich-editor",
+      "type": "registry:component",
+      "title": "Tungsten rich editor",
+      "description": "Opt-in: form.RichEditor, a Tiptap editor whose HTML the server sanitizes. Tiptap loads lazily, only where the field renders.",
+      "dependencies": [
+        "@tiptap/react@3.35.1",
+        "@tiptap/pm@3.35.1",
+        "@tiptap/starter-kit@3.35.1",
+        "@tiptap/extensions@3.35.1"
+      ],
+      "registryDependencies": [
+        "skeleton",
+        "@tungsten/lib",
+        "@tungsten/editor-toolbar"
+      ],
+      "files": [
+        {
+          "path": "src/fields/rich-editor.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/fields/rich-editor.tsx"
+        },
+        {
+          "path": "src/fields/rich-editor-view.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/fields/rich-editor-view.tsx"
+        },
+        {
+          "path": "src/extras/rich-editor.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/extras/rich-editor.ts"
+        }
+      ]
+    },
+    {
+      "name": "markdown-editor",
+      "type": "registry:component",
+      "title": "Tungsten markdown editor",
+      "description": "Opt-in: form.MarkdownEditor, a textarea with a formatting toolbar and a preview tab. The preview's renderer loads lazily.",
+      "dependencies": [
+        "react-markdown@10.1.0",
+        "remark-gfm@4.0.1"
+      ],
+      "registryDependencies": [
+        "skeleton",
+        "tabs",
+        "textarea",
+        "@tungsten/lib",
+        "@tungsten/editor-toolbar"
+      ],
+      "files": [
+        {
+          "path": "src/fields/markdown-editor.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/fields/markdown-editor.tsx"
+        },
+        {
+          "path": "src/fields/markdown-preview.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/fields/markdown-preview.tsx"
+        },
+        {
+          "path": "src/extras/markdown-editor.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/extras/markdown-editor.ts"
+        }
+      ]
+    },
+    {
+      "name": "code-editor",
+      "type": "registry:component",
+      "title": "Tungsten code editor",
+      "description": "Opt-in: form.CodeEditor, a CodeMirror 6 editor with syntax highlighting. CodeMirror and each language load lazily.",
+      "dependencies": [
+        "codemirror@6.0.2",
+        "@codemirror/view@6.44.2",
+        "@codemirror/state@6.7.6",
+        "@codemirror/language@6.13.1",
+        "@codemirror/theme-one-dark@6.1.3",
+        "@codemirror/lang-css@6.3.1",
+        "@codemirror/lang-go@6.0.1",
+        "@codemirror/lang-html@6.4.12",
+        "@codemirror/lang-javascript@6.2.5",
+        "@codemirror/lang-json@6.0.2",
+        "@codemirror/lang-markdown@6.5.3",
+        "@codemirror/lang-php@6.0.2",
+        "@codemirror/lang-python@6.2.1",
+        "@codemirror/lang-sql@6.10.0",
+        "@codemirror/lang-xml@6.1.0",
+        "@codemirror/lang-yaml@6.1.3"
+      ],
+      "registryDependencies": [
+        "skeleton",
+        "@tungsten/lib"
+      ],
+      "files": [
+        {
+          "path": "src/fields/code-editor.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/fields/code-editor.tsx"
+        },
+        {
+          "path": "src/fields/code-editor-view.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/fields/code-editor-view.tsx"
+        },
+        {
+          "path": "src/extras/code-editor.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/extras/code-editor.ts"
+        }
+      ]
+    },
+    {
+      "name": "builder",
+      "type": "registry:component",
+      "title": "Tungsten builder",
+      "description": "Opt-in: form.Builder, a list of content blocks, each with its own fields, added from a menu, moved, cloned and collapsed.",
+      "dependencies": [
+        "lucide-react"
+      ],
+      "registryDependencies": [
+        "button",
+        "collapsible",
+        "dropdown-menu",
+        "field",
+        "@tungsten/lib"
+      ],
+      "files": [
+        {
+          "path": "src/fields/builder.tsx",
+          "type": "registry:component",
+          "target": "@components/tungsten/fields/builder.tsx"
+        },
+        {
+          "path": "src/extras/builder.ts",
+          "type": "registry:component",
+          "target": "@components/tungsten/extras/builder.ts"
         }
       ]
     },

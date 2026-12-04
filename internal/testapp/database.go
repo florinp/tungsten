@@ -93,6 +93,7 @@ var Migrations = []db.Migration{
 	// Queued actions run as job batches, tracked in the batch tables.
 	{Name: "0006_create_jobs_table", Run: queue.CreateTables},
 	TenantMigration,
+	PagesMigration,
 }
 
 // Users makes users; Admin makes them admins.

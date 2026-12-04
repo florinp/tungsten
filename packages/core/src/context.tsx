@@ -3,7 +3,8 @@ import { CustomField, useCondition } from './field.js';
 import { patchKey, useSchemaFormState } from './schema-form.js';
 import { ScopeProvider, useScope } from './scope.js';
 import type { Node } from './wire.gen.js';
-import type { Registry } from './registry.js';
+import { useT } from './i18n.js';
+import { optInItems, type Registry } from './registry.js';
 
 const RegistryContext = createContext<Registry | null>(null);
 
@@ -50,7 +51,22 @@ export function RenderNode({ node: original, ...rest }: RenderNodeProps) {
   return <Gate key={patched === original ? 'original' : 'patched'} node={patched} {...rest} />;
 }
 
-function Gate({ node, fallback = null, wrap, ...rest }: RenderNodeProps) {
+/**
+ * MissingItem stands in for a field whose opt-in registry item isn't
+ * installed, and names the command that installs it. It is unstyled, since
+ * core ships no CSS.
+ */
+function MissingItem({ type, item }: { type: string; item: string }) {
+  const t = useT();
+
+  return (
+    <p role="note" data-tungsten-missing={item} style={{ border: '1px dashed currentColor', borderRadius: '0.5rem', padding: '0.75rem', opacity: 0.7, fontSize: '0.875rem' }}>
+      {t('forms.missing-item', { type, item })}
+    </p>
+  );
+}
+
+function Gate({ node, fallback, wrap, ...rest }: RenderNodeProps) {
   const scope = useScope();
   const visible = useCondition(node.visible, true);
   const disabled = useCondition(node.disabled, false);
@@ -60,11 +76,16 @@ function Gate({ node, fallback = null, wrap, ...rest }: RenderNodeProps) {
   let element: ReactNode;
   if (!Component) {
     const key = node.component ?? node.type;
+    const item = node.component ? undefined : optInItems[node.type];
     if (!warned.has(key)) {
       warned.add(key);
-      console.warn(`Tungsten: no component renders "${key}". Install its registry item or register it in resources/js/tungsten.tsx.`);
+      console.warn(
+        item
+          ? `Tungsten: no component renders "${key}". Install it with: laravel tungsten:install --with ${item}`
+          : `Tungsten: no component renders "${key}". Install its registry item or register it in resources/js/tungsten.tsx.`,
+      );
     }
-    element = <>{fallback}</>;
+    element = fallback ?? (item ? <MissingItem type={node.type} item={item} /> : null);
   } else if (node.component && node.path) {
     element = <CustomField node={node} component={Component} />;
   } else {

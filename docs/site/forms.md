@@ -44,6 +44,8 @@ A field whose name is not a field of the model is a startup error, unless it is 
 | `form.KeyValue(name)` | `KeyLabel`, `ValueLabel`, `KeyPlaceholder`, `ValuePlaceholder`, `AddLabel`, `Addable`, `Deletable`, `EditableKeys` |
 | `form.Repeater(name)` | See [Repeaters](#repeaters). |
 | `form.FileUpload(name)` | See [File uploads](#file-uploads). |
+| `form.RichEditor(name)`, `form.MarkdownEditor(name)`, `form.CodeEditor(name)` | See [Editors](#editors). Opt-in. |
+| `form.Builder(name)` | See [Builder](#builder). Opt-in. |
 | `form.Hidden(name)` | |
 | `form.Text(name)` | Read-only text: `Content`, `ContentUsing(fn)`. Not saved. |
 | `form.Custom(key, name)` | A React field of your own ([Custom components](./custom-components.md)). |
@@ -179,6 +181,54 @@ form.Repeater("comments").RelationshipOf[models.Comment]("comments").OrderColumn
 ```
 
 Other methods: `MinItems`, `Addable`, `Deletable`, `Reorderable`.
+
+## Editors
+
+The rich, markdown and code editors and the builder are opt-in: their UI isn't in a plain install, because the editors bring large libraries. Install the ones you use:
+
+```sh
+laravel tungsten:install --with rich-editor,markdown-editor,code-editor,builder
+```
+
+Each editor's library loads only on pages that show it. A field whose UI is not installed shows a note with the command, and [`tungsten:doctor`](./commands.md#tungsten-doctor) lists what a panel is missing.
+
+```go
+form.RichEditor("notes").MaxLength(2000).Placeholder("Write something…"),
+form.MarkdownEditor("body").Rows(12),
+form.CodeEditor("config").Language(wire.CodeJSON).Height(120, 320),
+```
+
+- **Rich editor** (Tiptap). The value is HTML. The server sanitizes it before saving and before showing a saved value, keeping only what the toolbar can make: paragraphs, headings, bold, italic, underline, strike, code, lists, quotes, code blocks and links. `Toolbar(...)` and `DisableToolbarButtons(...)` choose the buttons (`"bold"`, `"italic"`, `"underline"`, `"strike"`, `"code"`, `"h2"`, `"h3"`, `"bulletList"`, `"orderedList"`, `"blockquote"`, `"codeBlock"`, `"link"`, `"undo"`, `"redo"`, with `form.ToolbarSeparator` between groups). `Required`, `MinLength` and `MaxLength` count the text, not the markup, so an empty paragraph is empty.
+- **Markdown editor**. A textarea with a formatting toolbar and a preview tab. The value is the Markdown. Show it with `entry.Text(name).Markdown()` or `t.Text(name).Markdown()`, which render it to sanitized HTML on the server.
+- **Code editor** (CodeMirror). `Language` takes `wire.CodeCSS`, `CodeGo`, `CodeHTML`, `CodeJavaScript`, `CodeJSON`, `CodeMarkdown`, `CodePHP`, `CodePython`, `CodeSQL`, `CodeTypeScript`, `CodeXML` or `CodeYAML`; JSON must also parse. Other methods: `Wrap`, `LineNumbers(false)`, `Height(min, max)`.
+
+Show rich editor HTML with `entry.Text(name).HTML()` or `t.Text(name).HTML()`.
+
+## Builder
+
+A builder edits a list of blocks, each kind with its own fields. It saves to a JSON column as a list of `{"type": ..., "data": {...}}`:
+
+```go
+form.Builder("content").Collapsible().Cloneable().AddLabel("Add block").Blocks(
+	form.Block("heading").Icon(icon.Pencil).ItemLabel("text").Grid(2).Schema(
+		form.TextInput("text").Required(),
+		form.Select("level").Options(form.Option{Value: "h2", Label: "Heading 2"}, form.Option{Value: "h3", Label: "Heading 3"}).Default("h2"),
+	),
+	form.Block("paragraph").Schema(form.RichEditor("text").Required()),
+	form.Block("callout").MaxItems(1).Schema(form.Textarea("message").Required()),
+)
+```
+
+```go
+type Block struct {
+	Type string         `json:"type"`
+	Data map[string]any `json:"data"`
+}
+
+Content db.JSON[[]Block] `json:"content"`
+```
+
+The user adds blocks from a menu and moves, clones, deletes and folds them; `ItemLabel` names a field whose value titles the block. Fields in a block behave as in a repeater item: conditions and live fields read their own block, and errors show at the field (`content.2.data.text`). The server keeps only the fields of known blocks, and refuses an unknown block type or more blocks of a kind than its `MaxItems`. Other methods: `MinItems`, `MaxItems`, `Addable`, `Deletable`, `Reorderable`, `Collapsed`.
 
 ## File uploads
 

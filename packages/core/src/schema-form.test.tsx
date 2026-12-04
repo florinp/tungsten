@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useBuilder } from './builder.js';
 import { AdminProvider, RenderNodes } from './context.js';
 import { useErrorCount, useFieldProps, type FieldProps } from './field.js';
 import { createRegistry } from './registry.js';
@@ -62,6 +63,27 @@ function Repeater({ node }: { node: Node }) {
   );
 }
 
+function Builder({ node }: { node: Node }) {
+  const builder = useBuilder(node);
+  return (
+    <div>
+      {builder.items.map((item) => (
+        <ScopeProvider key={item.key} scope={item.scope}>
+          <h3>{builder.label(item.index)}</h3>
+          {item.block && <RenderNodes nodes={item.block.children} />}
+          <button onClick={() => builder.move(item.index, 0)}>first {item.index + 1}</button>
+          {builder.canClone(item.index) && <button onClick={() => builder.clone(item.index)}>clone {item.index + 1}</button>}
+        </ScopeProvider>
+      ))}
+      {builder.addable.map((block) => (
+        <button key={block.props.name} onClick={() => builder.add(block.props.name)}>
+          add {block.props.name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 function Rating(props: FieldProps<{ label: string; max: number }, number | null>) {
   return (
     <div>
@@ -85,7 +107,7 @@ function Tab({ node }: { node: Node }) {
 }
 
 const registry = createRegistry(
-  { 'field.text-input': TextInput, 'field.repeater': Repeater, 'layout.tab': Tab },
+  { 'field.text-input': TextInput, 'field.repeater': Repeater, 'field.builder': Builder, 'layout.tab': Tab },
   { components: { 'app.rating': Rating } },
 );
 
@@ -276,6 +298,76 @@ describe('schema forms', () => {
     expect(screen.getAllByLabelText(/icon/).map((el) => el.getAttribute('aria-label'))).toEqual(['Note icon', 'Web icon']);
     fireEvent.click(screen.getByText('remove 1'));
     expect(screen.getAllByLabelText(/icon/).map((el) => el.getAttribute('aria-label'))).toEqual(['Web icon']);
+  });
+
+  const builderNode = (): Node => ({
+    id: 'form.content',
+    type: 'field.builder',
+    path: 'content',
+    props: { label: 'Content', required: false, addable: true, deletable: true, reorderable: true, cloneable: true, collapsible: false, addLabel: 'Add' },
+    children: [
+      {
+        id: 'form.content.block.heading',
+        type: 'builder.block',
+        props: { name: 'heading', label: 'Heading', itemLabel: 'text', columns: { default: 1 } },
+        children: [
+          text('content.*.data.text', 'Heading text', { id: 'form.content.*.heading.text' }),
+          text('content.*.data.level', 'Level', { id: 'form.content.*.heading.level', props: { label: 'Level', required: false, default: 'h2' } }),
+          text('content.*.data.anchor', 'Anchor', { id: 'form.content.*.heading.anchor', visible: { op: 'eq', path: 'level', arg: 'h2' } }),
+        ],
+      },
+      {
+        id: 'form.content.block.quote',
+        type: 'builder.block',
+        props: { name: 'quote', label: 'Quote', maxItems: 1, columns: { default: 1 } },
+        children: [text('content.*.data.text', 'Quote text', { id: 'form.content.*.quote.text' })],
+      },
+    ],
+  });
+
+  it('adds blocks with their defaults and renders each with its own fields', () => {
+    render(<Form nodes={[builderNode()]} record={{ content: [{ type: 'quote', data: { text: 'Be brief.' } }] }} />);
+
+    expect((screen.getByLabelText('Quote text') as HTMLInputElement).value).toBe('Be brief.');
+    // Quote allows one block, so only the heading can be added.
+    expect(screen.queryByText('add quote')).toBeNull();
+    expect(screen.queryByText('clone 1')).toBeNull();
+    fireEvent.click(screen.getByText('add heading'));
+    expect(state!.state()).toEqual({
+      content: [
+        { type: 'quote', data: { text: 'Be brief.' } },
+        { type: 'heading', data: { text: null, level: 'h2', anchor: null } },
+      ],
+    });
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Quote', 'Heading']);
+
+    fireEvent.change(screen.getByLabelText('Heading text'), { target: { value: 'Intro' } });
+    expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Quote', 'Heading: Intro']);
+  });
+
+  it('evaluates conditions inside a block against its own data', () => {
+    render(
+      <Form
+        nodes={[builderNode()]}
+        record={{ content: [{ type: 'heading', data: { text: 'A', level: 'h3' } }, { type: 'heading', data: { text: 'B', level: 'h2' } }] }}
+      />,
+    );
+    expect(screen.getAllByLabelText('Anchor')).toHaveLength(1);
+    fireEvent.change(screen.getAllByLabelText('Level')[0]!, { target: { value: 'h2' } });
+    expect(screen.getAllByLabelText('Anchor')).toHaveLength(2);
+
+    fireEvent.click(screen.getByText('clone 2'));
+    fireEvent.click(screen.getByText('first 3'));
+    expect(screen.getAllByLabelText('Heading text').map((el) => (el as HTMLInputElement).value)).toEqual(['B', 'A', 'B']);
+  });
+
+  it('names the install command for a field whose opt-in item is missing', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    render(<Form nodes={[{ id: 'form.body', type: 'field.rich-editor', path: 'body', props: { label: 'Body', required: false } }]} record={{ body: '' }} />);
+
+    expect(screen.getByRole('note').getAttribute('data-tungsten-missing')).toBe('rich-editor');
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('laravel tungsten:install --with rich-editor'));
+    warn.mockRestore();
   });
 
   it('replaces a node the server re-rendered', async () => {

@@ -43,6 +43,54 @@ type InstallCommand struct {
 	preset   string
 	registry string
 	core     string
+	with     string
+}
+
+// OptInItems are the registry items tungsten:install adds only when asked
+// with --with, because they bring large libraries (ADR-003). Each item
+// adds a module to components/tungsten/extras that registers its
+// renderers, and loads its library lazily.
+var OptInItems = []string{"builder", "code-editor", "markdown-editor", "rich-editor"}
+
+// optInTypes maps the node types that opt-in items render to the items.
+var optInTypes = map[string]string{
+	"field.builder":         "builder",
+	"builder.block":         "builder",
+	"field.code-editor":     "code-editor",
+	"field.markdown-editor": "markdown-editor",
+	"field.rich-editor":     "rich-editor",
+}
+
+// optInList parses --with: item names separated by commas, with or
+// without the @tungsten/ prefix.
+func optInList(with string) ([]string, error) {
+	var items []string
+	for part := range strings.SplitSeq(with, ",") {
+		name := strings.TrimPrefix(strings.TrimSpace(part), "@tungsten/")
+		if name == "" {
+			continue
+		}
+		if !slices.Contains(OptInItems, name) {
+			return nil, console.Usagef("--with: %q is not an opt-in item; choose from %s", name, strings.Join(OptInItems, ", "))
+		}
+		if !slices.Contains(items, name) {
+			items = append(items, name)
+		}
+	}
+	slices.Sort(items)
+
+	return items, nil
+}
+
+// syncArgs are the arguments of the sync that installs the panel and the
+// opt-in items.
+func syncArgs(items []string) []string {
+	args := []string{"tungsten", "sync", "@tungsten/panel"}
+	for _, item := range items {
+		args = append(args, "@tungsten/"+item)
+	}
+
+	return args
 }
 
 func (*InstallCommand) Name() string { return "tungsten:install" }
@@ -58,11 +106,16 @@ func (c *InstallCommand) Flags(flags *flag.FlagSet) {
 	flags.StringVar(&c.preset, "preset", "nova", "the shadcn preset shadcn init uses when the app has none")
 	flags.StringVar(&c.registry, "registry", defaultRegistry, "the @tungsten registry URL, with {style} and {name} placeholders")
 	flags.StringVar(&c.core, "core", defaultCore, "the npm package spec of @tungsten-admin/core, such as a path to a packed .tgz")
+	flags.StringVar(&c.with, "with", "", "opt-in items to install too, separated by commas: "+strings.Join(OptInItems, ", "))
 }
 
 func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
 	if c.base != "base" && c.base != "radix" {
 		return console.Usagef("--base must be base or radix, not %q", c.base)
+	}
+	with, err := optInList(c.with)
+	if err != nil {
+		return err
 	}
 
 	dir := config.From(ctx).App.BasePath
@@ -120,13 +173,17 @@ func (c *InstallCommand) Run(ctx context.Context, out *console.Console) error {
 	if err := run("Installing @tungsten-admin/core", "npm", "install", "--save-exact", "--no-audit", "--no-fund", c.core); err != nil {
 		return err
 	}
-	if err := run("Installing the admin UI", "npx", "tungsten", "sync", "@tungsten/panel"); err != nil {
+	// Items installed before stay installed, and are kept up to date.
+	if old, err := readLock(dir); err == nil {
+		with = slices.Compact(slices.Sorted(slices.Values(append(with, old.Items...))))
+	}
+	if err := run("Installing the admin UI", "npx", syncArgs(with)...); err != nil {
 		return err
 	}
 
 	if !c.dryRun {
 		out.Step("Writing " + lockPath)
-		if err := writeLock(dir); err != nil {
+		if err := writeLock(dir, with); err != nil {
 			return err
 		}
 	}
@@ -245,12 +302,15 @@ type lock struct {
 	// Protocol is the wire protocol of the installed files (ADR-001).
 	Protocol int               `json:"protocol,omitzero"`
 	Files    map[string]string `json:"files"`
+	// Items are the opt-in items installed with --with, such as
+	// "rich-editor"; tungsten:upgrade installs them again.
+	Items []string `json:"items,omitzero"`
 	// Plugins holds what tungsten:plugin installed, by registry namespace.
 	Plugins map[string]pluginLock `json:"plugins,omitzero"`
 }
 
-func writeLock(dir string) error {
-	l := lock{Version: panel.Version, Protocol: wire.Protocol, Files: map[string]string{}}
+func writeLock(dir string, items []string) error {
+	l := lock{Version: panel.Version, Protocol: wire.Protocol, Files: map[string]string{}, Items: items}
 	// Installing again keeps the plugins' records.
 	if old, err := readLock(dir); err == nil {
 		l.Plugins = old.Plugins

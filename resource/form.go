@@ -179,6 +179,10 @@ func (r *Resource[T]) recordState(rec T, form *schema.Schema, sc schema.Context)
 		}
 		state[info.Name] = value
 	}
+	// Values written outside the form, such as by a seeder or an import,
+	// are cleaned before the browser sees them, as they are on save.
+	sc.State = state
+	form.Sanitize(sc)
 
 	return state, nil
 }

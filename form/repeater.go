@@ -148,7 +148,7 @@ func (f *RepeaterField) typeRules(schema.Context) []validation.Rule {
 // Node renders the repeater, with its item template as its children.
 func (f *RepeaterField) Node(c schema.Context, at schema.Location) (wire.Node, error) {
 	id := f.ID(at)
-	children, err := schema.RenderAll(c, at.Item(id, at.Path(f.name)), f.components)
+	children, err := schema.RenderAll(c, at.Item(id, f.name), f.components)
 	if err != nil {
 		return wire.Node{}, err
 	}

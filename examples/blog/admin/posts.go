@@ -65,7 +65,8 @@ func (PostResource) Form(s *schema.Schema) *schema.Schema {
 			form.DateTimePicker("published_at").Label("Published at").
 				VisibleWhen(form.Field("status").Eq(string(models.PostPublished))).
 				RequiredWhen(form.Field("status").Eq(string(models.PostPublished))),
-			form.Textarea("body").Rows(8).ColumnSpanFull(),
+			// Markdown, rendered and sanitized on the server where it is shown.
+			form.MarkdownEditor("body").Rows(12).ColumnSpanFull(),
 			form.Toggle("featured").HelperText("Featured posts are shown first on the home page."),
 		),
 		layout.Section("Details").Columns(2).Schema(
@@ -118,7 +119,7 @@ func (PostResource) Table(t *table.Table[models.Post]) *table.Table[models.Post]
 				}),
 			t.Boolean("featured").Alignment(table.AlignCenter).Toggleable(false),
 			t.DateTime("published_at").Label("Published").Since().Sortable().Toggleable(false),
-			t.Text("body").Limit(60).Searchable(table.Individually(), table.NotGlobal()).Toggleable(true),
+			t.Text("body").Markdown().Limit(60).Searchable(table.Individually(), table.NotGlobal()).Toggleable(true),
 			t.DateTime("created_at").Label("Created").Sortable().Toggleable(true).VisibleFrom("md"),
 		).
 		Filters(

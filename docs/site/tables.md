@@ -37,7 +37,7 @@ The table's state lives in the URL query, so a link reproduces the view. A sort,
 
 | Constructor | Notable methods |
 |---|---|
-| `t.Text(name)` | `FormatUsing`, `Description`, `Color`, `IconUsing`, `Limit`, `DateTimeFormat`, `Date`, `Time`, `Since` |
+| `t.Text(name)` | `FormatUsing`, `Description`, `Color`, `IconUsing`, `Limit`, `DateTimeFormat`, `Date`, `Time`, `Since`, `Markdown`, `HTML` |
 | `t.Badge(name)` | A text column drawn as a badge. |
 | `t.DateTime(name)` | A text column formatted as a date and time. |
 | `t.Count(relation)` | The number of related records. The model needs a field that `model:"count"` fills, such as `CommentsCount *int` tagged `json:"comments_count,omitzero" model:"count"`. |
@@ -47,6 +47,8 @@ The table's state lives in the URL query, so a link reproduces the view. A sort,
 | `t.Color(name)` | A colour swatch. |
 
 Every column has `Label`, `Sortable`, `Searchable`, `Toggleable(hiddenByDefault)`, `Alignment`, `Width`, `VisibleFrom("md")`, `Wrap`, `Tooltip`, `URL` and `OpenURLInNewTab`.
+
+`Markdown()` and `HTML()` show the value as sanitized HTML, as [entries](./infolists.md#markdown-and-html) do. With `Limit(n)` the cell shows the first `n` characters of the text instead, without markup.
 
 A dotted name such as `author.name` reads a `belongs_to` relationship and loads it eagerly. `tags.name` lists a `belongs_to_many` relationship's values. A column on a field the model does not have is a startup error.
 

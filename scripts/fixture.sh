@@ -17,6 +17,7 @@
 #   PORT    port for the local registry server (default 8781)
 #   PRESET  shadcn preset for init (default nova)
 #   INSTALLER  a prebuilt examples/blog binary to run instead of `go run .`
+#   WITH    opt-in items to install too, for tungsten:install --with
 set -euo pipefail
 
 if [ $# -ne 2 ]; then
@@ -93,7 +94,7 @@ else
   installer=(go run .)
 fi
 (cd "$repo/examples/blog" &&
-  APP_BASE_PATH="$dir" "${installer[@]}" tungsten:install --base "$base" --preset "$preset" --registry "$registry" --core "$core")
+  APP_BASE_PATH="$dir" "${installer[@]}" tungsten:install --base "$base" --preset "$preset" --registry "$registry" --core "$core" ${WITH:+--with "$WITH"})
 
 step "Checking the installed files"
 style=$(node -p "require('$dir/components.json').style")

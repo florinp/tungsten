@@ -33,8 +33,15 @@ import { DateRangeFilter, FormFilter, SelectFilter, TernaryFilter } from '@/comp
 import { DataTable } from '@/components/tungsten/table/table';
 import { ChartWidget, StatsWidget, TableWidget, WidgetsGrid } from '@/components/tungsten/widgets/widgets';
 
+// Opt-in registry items, such as the rich editor (laravel tungsten:install
+// --with rich-editor), each add a module to ./extras that exports the
+// renderers it brings. Vite finds them at build time, so an app without
+// them builds as if this line weren't here.
+const extras = import.meta.glob<{ renderers: Record<string, AnyComponent> }>('./extras/*.ts', { eager: true });
+
 /** renderers maps each node type the server sends to the component that draws it. */
 export const renderers: Record<string, AnyComponent> = {
+  ...Object.assign({}, ...Object.values(extras).map((m) => m.renderers)),
   form: SchemaForm,
   link: LinkNode,
   'mfa.qr-code': QRCodeNode,

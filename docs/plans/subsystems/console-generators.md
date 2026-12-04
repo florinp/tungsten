@@ -303,3 +303,9 @@ The user-facing reference is `docs/site/commands.md` and `docs/site/upgrading.md
 
 - `make:tungsten-user` marks the new user's email verified (an `EmailVerifiedAt` or `EmailVerified` field), so a panel with `EmailVerification()` lets them in.
 - `tungsten:doctor` checks the renderers of `field.one-time-code`, `mfa.methods`, `mfa.qr-code` and `mfa.recovery-codes` in apps with an MFA panel. No generator template changed: MFA, registration and verification are one line each on the panel.
+
+## As built (M12, first half, 2026-12-04)
+
+- `tungsten:install --with rich-editor,markdown-editor,code-editor,builder` installs opt-in items with the panel; names may carry the `@tungsten/` prefix, and unknown names fail before anything runs. The lock records them under `items`; later installs keep them, and `tungsten:upgrade` (and its dry run) syncs `@tungsten/panel` plus the recorded items.
+- `tungsten:doctor` reads the renderer keys in `components/tungsten/extras/*.ts` along with `renderers.tsx`. A missing renderer that belongs to an opt-in item is reported in a "Panel <id> opt-in items" row that names `laravel tungsten:install --with <items>`; other missing renderers keep the "restore the registry item" advice.
+- No generator template changed. `make:tungsten-resource` doesn't guess editors from column types.

@@ -19,6 +19,7 @@ import (
 	"github.com/florinp/tungsten/schema"
 	"github.com/florinp/tungsten/table"
 	"github.com/florinp/tungsten/theme"
+	"github.com/florinp/tungsten/wire"
 
 	"app/models"
 )
@@ -150,6 +151,39 @@ func (KitchenSinkResource) Form(s *schema.Schema) *schema.Schema {
 					form.Hidden("reference").Default("kitchen-sink"),
 				),
 			),
+			// The opt-in fields: laravel tungsten:install --with
+			// rich-editor,code-editor,builder installs their UI.
+			layout.Step("Content").Description("Editors and blocks").Icon(icon.FileText).Schema(
+				form.RichEditor("notes").MaxLength(2000).Placeholder("Write something…"),
+				form.CodeEditor("config").Language(wire.CodeJSON).Height(120, 320).
+					HelperText("JSON: it must parse."),
+				form.Builder("content").Collapsible().Cloneable().AddLabel("Add block").Blocks(
+					form.Block("heading").Icon(icon.Pencil).ItemLabel("text").Grid(2).Schema(
+						form.TextInput("text").Required().MaxLength(120),
+						form.Select("level").Options(
+							form.Option{Value: "h2", Label: "Heading 2"},
+							form.Option{Value: "h3", Label: "Heading 3"},
+						).Default("h2").Required(),
+					),
+					form.Block("paragraph").Icon(icon.FileText).Schema(
+						form.RichEditor("text").Required().HiddenLabel(),
+					),
+					form.Block("code").Icon(icon.Settings).Schema(
+						form.Select("language").Options(
+							form.Option{Value: string(wire.CodeGo), Label: "Go"},
+							form.Option{Value: string(wire.CodeSQL), Label: "SQL"},
+						).Default(string(wire.CodeGo)),
+						form.CodeEditor("source").Language(wire.CodeGo).Required(),
+					),
+					form.Block("callout").Icon(icon.MessageSquare).MaxItems(1).Schema(
+						form.ToggleButtons("tone").Grouped().Options(
+							form.Option{Value: "info", Label: "Info"},
+							form.Option{Value: "warning", Label: "Warning"},
+						).Default("info"),
+						form.Textarea("message").Required().VisibleWhen(form.Field("tone").Filled()),
+					),
+				),
+			),
 		),
 	)
 }
@@ -188,6 +222,7 @@ func (KitchenSinkResource) Table(t *table.Table[models.KitchenSink]) *table.Tabl
 			t.Text("price").Sortable().Alignment(table.AlignEnd).
 				FormatUsing(func(k models.KitchenSink) string { return fmt.Sprintf("$%.2f", k.Price) }),
 			t.Text("tags").Toggleable(true),
+			t.Text("notes").HTML().Limit(60).Toggleable(false),
 			t.DateTime("starts_at").Label("Starts").Date().Sortable(),
 			t.DateTime("created_at").Label("Created").Since().Toggleable(true),
 		).

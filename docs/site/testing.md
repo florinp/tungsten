@@ -64,7 +64,17 @@ if form.EvalCount() != 1 {
 }
 ```
 
-Fields can be checked with `AssertFieldVisible`, `AssertFieldHidden`, `AssertFieldDisabled`, `AssertFieldRequired` and `Field(name)`. Repeaters have `AddItem` and `RemoveItem`, wizards `ValidateStep`.
+Fields can be checked with `AssertFieldVisible`, `AssertFieldHidden`, `AssertFieldDisabled`, `AssertFieldRequired` and `Field(name)`. Repeaters have `AddItem`, `RemoveItem` and `MoveItem`, wizards `ValidateStep`. For the [editors and the builder](./forms.md#editors):
+
+```go
+admin(t, client).Create("pages").
+	FillEditor("body", "<p>Hello <script>x()</script></p>").
+	AddBlock("content", "heading", tungstentest.State{"text": "Intro"}).
+	MoveItem("content", 0, 1).
+	Submit().AssertHasNoErrors()
+```
+
+`FillEditor` sets a rich, markdown or code editor's content. `AddBlock` adds a block with its fields' defaults, then sets the given values (paths such as `content.0.data.text` work with `Set` and `AssertHasErrors`). On view pages and lists, `AssertEntryHTML` and `AssertCellHTML` check the sanitized HTML, and `AssertEntry` and `AssertCell` the plain text.
 
 Uploads and remote selects:
 

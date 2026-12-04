@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { Icon } from '@/components/tungsten/lib/icons';
+import { prose } from '@/components/tungsten/lib/prose';
 import { slot } from '@/components/tungsten/lib/slot';
 import { badgeColor, textColor } from '@/components/tungsten/lib/theme';
 import { cn } from '@/lib/utils';
@@ -40,6 +41,14 @@ function CellShell({ node, cell, children }: CellProps & { children: ReactNode }
 /** TextCell shows text, with an optional icon, colour and description. */
 export function TextCell({ node, cell }: CellProps) {
   if (!cell?.text && !cell?.description) return null;
+  if (cell.html) {
+    // Rendered Markdown or rich text, sanitized on the server.
+    return (
+      <CellShell node={node} cell={cell}>
+        <div className={cn(prose, 'max-w-prose whitespace-normal')} dangerouslySetInnerHTML={{ __html: cell.html }} />
+      </CellShell>
+    );
+  }
 
   return (
     <CellShell node={node} cell={cell}>

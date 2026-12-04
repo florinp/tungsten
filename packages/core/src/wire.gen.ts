@@ -828,6 +828,90 @@ export interface RepeaterProps extends FieldProps {
 }
 
 /**
+ * BuilderProps are the props of a "field.builder" node. Its value is a list
+ * of blocks, each {"type": <block name>, "data": {...}}; its children are
+ * "builder.block" nodes, one per kind of block, whose children are the
+ * block's fields with paths such as "content.*.data.title".
+ */
+export interface BuilderProps extends FieldProps {
+  minItems?: number;
+  maxItems?: number;
+  addable: boolean;
+  deletable: boolean;
+  reorderable: boolean;
+  cloneable: boolean;
+  collapsible: boolean;
+  /** Collapsed starts existing blocks folded away. */
+  collapsed?: boolean;
+  addLabel: string;
+}
+
+/**
+ * BuilderBlockProps are the props of a "builder.block" node: one kind of
+ * block a builder holds.
+ */
+export interface BuilderBlockProps {
+  /** Name is the block's type, stored in each item's "type". */
+  name: string;
+  label: string;
+  icon?: string;
+  /**
+   * ItemLabel is the path, inside the block's data, of the value that
+   * titles an item.
+   */
+  itemLabel?: string;
+  /** MaxItems allows at most that many blocks of this kind. */
+  maxItems?: number;
+  /** Columns is the grid of the block's fields. */
+  columns: Grid;
+}
+
+/**
+ * RichEditorProps are the props of a "field.rich-editor" node. Its value is
+ * HTML, sanitized on the server; an empty document is "".
+ */
+export interface RichEditorProps extends FieldProps {
+  placeholder?: string;
+  /** Toolbar lists the buttons shown, in order; "|" separates groups. */
+  toolbar: string[];
+  maxLength?: number;
+}
+
+/**
+ * MarkdownEditorProps are the props of a "field.markdown-editor" node. Its
+ * value is Markdown text.
+ */
+export interface MarkdownEditorProps extends FieldProps {
+  placeholder?: string;
+  /** Toolbar lists the buttons shown, in order; "|" separates groups. */
+  toolbar: string[];
+  rows: number;
+  maxLength?: number;
+}
+
+/**
+ * CodeEditorProps are the props of a "field.code-editor" node. Its value is
+ * the code as text.
+ */
+export interface CodeEditorProps extends FieldProps {
+  /**
+   * Language picks the syntax highlighting, such as "json" or "go"; ""
+   * is plain text.
+   */
+  language?: CodeLanguage;
+  /** Wrap wraps long lines instead of scrolling. */
+  wrap?: boolean;
+  /** LineNumbers shows the gutter with line numbers. */
+  lineNumbers: boolean;
+  /** MinHeight and MaxHeight bound the editor's height in pixels. */
+  minHeight?: number;
+  maxHeight?: number;
+}
+
+/** CodeLanguage is a code editor's language. */
+export type CodeLanguage = "css" | "go" | "html" | "javascript" | "json" | "markdown" | "php" | "python" | "sql" | "typescript" | "xml" | "yaml";
+
+/**
  * TableProps are the props of a "table" node. Its children are the columns.
  * Its slots hold the "filters", the "recordActions" of each row, the
  * "headerActions" above the table and the "bulkActions" for selected rows.
@@ -1088,6 +1172,11 @@ export interface Row {
 export interface Cell {
   /** Text is the formatted value; for a colour column, the colour. */
   text: string;
+  /**
+   * HTML, when set, is shown instead of Text: rendered Markdown or rich
+   * editor content, sanitized on the server.
+   */
+  html?: string;
   description?: string;
   /** Color is a theme colour name, such as "success". */
   color?: string;
@@ -1422,6 +1511,11 @@ export interface EntryProps {
 /** EntryValue is an entry's formatted value. */
 export interface EntryValue {
   text?: string;
+  /**
+   * HTML, when set, is shown instead of Text: rendered Markdown or rich
+   * editor content, sanitized on the server.
+   */
+  html?: string;
   /**
    * Items holds the values of a list, such as the names of a post's
    * tags, when the entry shows one.

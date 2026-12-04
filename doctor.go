@@ -141,6 +141,19 @@ func Diagnose(ctx context.Context, dir string, panels []panel.Any) []doctorCheck
 	add(tokensCheck(dir))
 
 	renderers, rendererErr := os.ReadFile(filepath.Join(dir, "resources", "js", "components", "tungsten", "renderers.tsx"))
+	// Opt-in items register their renderers in modules under extras/.
+	extras, _ := filepath.Glob(filepath.Join(dir, "resources", "js", "components", "tungsten", "extras", "*.ts"))
+	for _, path := range extras {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			continue
+		}
+		// They are short, with keys anywhere on a line; list each key on a
+		// line of its own, as renderers.tsx does.
+		for _, m := range stringKey.FindAllStringSubmatch(string(data), -1) {
+			renderers = append(renderers, "\n'"+m[1]+"':"...)
+		}
+	}
 	registered := registeredKeys(dir, l)
 	for _, p := range panels {
 		if err := p.Check(); err != nil {
@@ -154,7 +167,23 @@ func Diagnose(ctx context.Context, dir string, panels []panel.Any) []doctorCheck
 		if rendererErr != nil {
 			add("Panel "+p.ID()+" UI", statusFail, "resources/js/components/tungsten/renderers.tsx is missing; run laravel tungsten:install")
 		} else if missing := missingRenderers(string(renderers), inv.Types); len(missing) > 0 {
-			add("Panel "+p.ID()+" UI", statusFail, "no renderer for "+strings.Join(missing, ", ")+"; restore the registry item, or run laravel tungsten:upgrade --restore")
+			var builtIn, items []string
+			for _, t := range missing {
+				if item, ok := optInTypes[t]; ok {
+					if !slices.Contains(items, item) {
+						items = append(items, item)
+					}
+				} else {
+					builtIn = append(builtIn, t)
+				}
+			}
+			if len(items) > 0 {
+				slices.Sort(items)
+				add("Panel "+p.ID()+" opt-in items", statusFail, "the panel uses "+strings.Join(items, ", ")+", which is not installed; run laravel tungsten:install --with "+strings.Join(items, ","))
+			}
+			if len(builtIn) > 0 {
+				add("Panel "+p.ID()+" UI", statusFail, "no renderer for "+strings.Join(builtIn, ", ")+"; restore the registry item, or run laravel tungsten:upgrade --restore")
+			}
 		} else {
 			add("Panel "+p.ID()+" UI", statusOK, fmt.Sprintf("%d node types, all installed", len(inv.Types)))
 		}
