@@ -601,6 +601,8 @@ func (e env[T]) EditURL(rec T) string { return e.r.editURL(e.p.c, e.r.keyOf(rec)
 
 func (e env[T]) ViewURL(rec T) string { return e.r.viewURL(e.p.c, e.r.keyOf(rec)) }
 
+func (e env[T]) RecordTitle(rec T) string { return e.r.recordTitle(rec, nil) }
+
 func (e env[T]) HasViewPage() bool { return e.r.hasViewPage() }
 
 func (e env[T]) Infolist() *schema.Schema { return e.r.infolist() }

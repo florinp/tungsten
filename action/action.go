@@ -146,6 +146,8 @@ type Env[T any] interface {
 	EditURL(rec T) string
 	// ViewURL returns the URL of rec's view page, or "" when there is none.
 	ViewURL(rec T) string
+	// RecordTitle names rec for people, as the record's page does.
+	RecordTitle(rec T) string
 	// State returns rec's edit form state.
 	State(ctx context.Context, rec T) (schema.State, error)
 	// Update saves a validated edit form state to rec.
@@ -508,14 +510,15 @@ func (a *RecordAction[T]) Run(c Context, env Env[T], rec *T) (notify.Notificatio
 	case a.handle != nil:
 		err = a.handle(c, rec)
 	case a.builtin == remove:
+		// The record is named before it is gone.
+		fallback = notify.Success(lang.Key("notifications.deleted")).Body(lang.Text(env.RecordTitle(*rec)))
 		err = env.Delete(c, rec)
-		fallback = notify.Success(lang.Key("notifications.deleted"))
 		if err == nil && env.OnRecordPage() && c.RedirectURL() == "" {
 			c.Redirect(env.ListURL())
 		}
 	case a.builtin == edit:
 		err = env.Update(c, rec, c.Data)
-		fallback = notify.Success(lang.Key("notifications.saved"))
+		fallback = notify.Success(lang.Key("notifications.saved")).Body(lang.Text(env.RecordTitle(*rec)))
 	}
 	if err != nil {
 		return notify.Notification{}, err

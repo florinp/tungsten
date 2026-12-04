@@ -117,6 +117,9 @@ func TestCreatingARecordRedirectsToItsEditPage(t *testing.T) {
 		AssertNotified("Created").
 		AssertFormState(tungstentest.State{"title": "Hello", "status": "published", "featured": true})
 
+	if ns := form.Notifications(); len(ns) != 1 || ns[0].Body != "Hello" {
+		t.Errorf("after creating, the notifications are %+v, want one naming the post", ns)
+	}
 	if page := form.PageProps(); page.Kind != "resource.edit" || page.Title != "Edit Hello" {
 		t.Errorf("after creating, the page is %q titled %q", page.Kind, page.Title)
 	}
@@ -138,13 +141,17 @@ func TestEditingARecordSavesTheChanges(t *testing.T) {
 	client := newClient(t)
 	post := client.Create(testapp.Posts, func(p *testapp.Post) { p.Title = "Old" })
 
-	adminPanel(t, client).Edit("posts", post.ID).
+	form := adminPanel(t, client).Edit("posts", post.ID).
 		AssertFormState(tungstentest.State{"title": "Old", "status": "draft", "featured": false}).
 		Fill(tungstentest.State{"title": "New", "featured": true}).
 		Submit().
 		AssertHasNoErrors().
 		AssertNotified("Saved").
 		AssertFormState(tungstentest.State{"title": "New", "featured": true})
+
+	if ns := form.Notifications(); len(ns) != 1 || ns[0].Body != "New" {
+		t.Errorf("after saving, the notifications are %+v, want one naming the post", ns)
+	}
 
 	client.AssertDatabaseHas("posts", db.Values{"id": post.ID, "title": "New", "featured": true})
 }
@@ -176,6 +183,9 @@ func TestTheDeleteRecordActionDeletesTheRecord(t *testing.T) {
 		CallRecordAction("delete", posts[0]).
 		AssertStatus(http.StatusOK).
 		AssertNotified("Deleted")
+	if ns := list.Notifications(); len(ns) != 1 || ns[0].Body != posts[0].Title {
+		t.Errorf("after deleting, the notifications are %+v, want one naming %q", ns, posts[0].Title)
+	}
 
 	// The browser asked for a partial reload of the table, and got it.
 	list.AssertCanSeeRecords(posts[1]).AssertCanNotSeeRecords(posts[0])

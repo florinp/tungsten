@@ -365,7 +365,7 @@ func (r *Resource[T]) store(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	notify.Flash(req, notify.Success(lang.Key("notifications.created")))
+	notify.Flash(req, notify.Success(lang.Key("notifications.created")).Body(lang.Text(r.recordTitle(rec, nil))))
 
 	return web.Redirect(r.editURL(req, r.keyOf(rec)))
 }
@@ -497,7 +497,7 @@ func (r *Resource[T]) update(req *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	notify.Flash(req, notify.Success(lang.Key("notifications.saved")))
+	notify.Flash(req, notify.Success(lang.Key("notifications.saved")).Body(lang.Text(r.recordTitle(rec, nil))))
 
 	return web.Redirect(r.editURL(req, key))
 }

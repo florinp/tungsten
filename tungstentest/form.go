@@ -276,6 +276,13 @@ func relative(location string) string {
 // PageProps returns the current page's structure.
 func (f *FormTester) PageProps() wire.Page { return f.page }
 
+// Notifications returns the notifications the last response flashed.
+func (f *FormTester) Notifications() []wire.Notification {
+	f.p.t.Helper()
+
+	return notifications(f.p.t, f.res)
+}
+
 // AssertNotified fails the test unless the last response flashed a
 // notification titled title.
 func (f *FormTester) AssertNotified(title string) *FormTester {
