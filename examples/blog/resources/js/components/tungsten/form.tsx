@@ -10,7 +10,8 @@ import {
   type Node,
 } from '@tungsten-admin/core';
 import { Link } from '@inertiajs/react';
-import { createContext, useContext } from 'react';
+import { createContext, useContext, useEffect, useRef, type RefObject } from 'react';
+import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
   AlertDialog,
@@ -33,6 +34,45 @@ export function useFormChrome() {
   return useContext(FormChrome);
 }
 
+const focusable = 'input:not([type=hidden]), textarea, select, button, [contenteditable=true], [tabindex]:not([tabindex="-1"])';
+
+/**
+ * useRevealErrors shows where a submit failed: once the submit finishes
+ * with errors, it scrolls the first field marked invalid (or the errors no
+ * field shows) into view, focuses it, and says in a toast that the form
+ * was not saved. The view would otherwise stay at the submit button.
+ */
+function useRevealErrors(form: RefObject<HTMLFormElement | null>, processing: boolean, errorCount: number) {
+  const t = useT();
+  const was = useRef(false);
+  const count = useRef(errorCount);
+  count.current = errorCount;
+
+  useEffect(() => {
+    const finished = was.current && !processing;
+    was.current = processing;
+    if (!finished) return;
+    let frame = 0;
+    // The fields mark themselves invalid a render after the errors arrive.
+    frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        if (count.current === 0) return;
+        const marked = form.current?.querySelectorAll<HTMLElement>('[data-invalid="true"], [data-slot=alert]') ?? [];
+        const first = [...marked].find((el) => el.getClientRects().length > 0);
+        if (first) {
+          const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+          first.scrollIntoView({ block: 'center', behavior: still ? 'auto' : 'smooth' });
+          first.querySelector<HTMLElement>(focusable)?.focus({ preventScroll: true });
+        }
+        toast.error(t('forms.invalid'), { description: t.choice('forms.invalid.fields', count.current) });
+      });
+    });
+    return () => cancelAnimationFrame(frame);
+    // Only the end of a submit reveals errors, not each change to them.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [processing]);
+}
+
 /** SchemaForm renders a page's create or edit form. */
 export function SchemaForm({ node }: { node: Node }) {
   const props = node.props as FormProps;
@@ -53,11 +93,13 @@ export function SchemaForm({ node }: { node: Node }) {
   const unplaced = Object.values(unplacedErrors(errors, node.children));
   // A wizard draws its own buttons, ending with the submit button.
   const wizard = node.children?.some((child) => child.type === 'layout.wizard');
+  const ref = useRef<HTMLFormElement>(null);
+  useRevealErrors(ref, processing, Object.keys(errors).length);
 
   return (
     <SchemaFormProvider value={context}>
       <FormChrome.Provider value={{ submitLabel: props.submitLabel || t('forms.save'), processing }}>
-        <form onSubmit={submit} noValidate className="flex flex-col gap-6">
+        <form ref={ref} onSubmit={submit} noValidate className="flex flex-col gap-6">
           {unplaced.length > 0 && (
             <Alert variant="destructive">
               <AlertTitle>{t('forms.invalid')}</AlertTitle>

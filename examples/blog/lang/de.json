@@ -73,6 +73,7 @@
   "forms.save": "Speichern",
   "forms.cancel": "Abbrechen",
   "forms.invalid": "Das Formular konnte nicht gespeichert werden.",
+  "forms.invalid.fields": "{1} Bitte das rot markierte Feld prüfen.|[2,*] Bitte die :count rot markierten Felder prüfen.",
   "forms.unsaved.title": "Ohne Speichern verlassen?",
   "forms.unsaved.description": "Ihre Änderungen an diesem Formular gehen verloren.",
   "forms.unsaved.stay": "Bleiben",
