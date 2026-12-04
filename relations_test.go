@@ -328,3 +328,15 @@ func TestARelationManagerTheUserMayNotSeeTakesNoRequests(t *testing.T) {
 	}
 	client.AssertDatabaseMissing("comments", db.Values{"body": "New"})
 }
+
+func TestOptionsSearchTreatsLikeWildcardsAsText(t *testing.T) {
+	client := newClient(t)
+	admin := adminPanel(t, client)
+	client.Create(testapp.Users, testapp.Admin, func(u *testapp.User) { u.Name = "Ada 100%" })
+	client.Create(testapp.Users, testapp.Admin, func(u *testapp.User) { u.Name = "Alan_Turing" })
+	client.Create(testapp.Users, testapp.Admin, func(u *testapp.User) { u.Name = "Grace" })
+
+	f := admin.Create("articles")
+	f.SearchOptions("author_id", "%").AssertOptions("Ada 100%")
+	f.SearchOptions("author_id", "_").AssertOptions("Alan_Turing")
+}

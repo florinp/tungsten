@@ -30,7 +30,7 @@ type Filter[T any] interface {
 	// decode reads the filter's state from the query string, and reports
 	// false for an inactive filter. It fails with errBadFilter.
 	decode(ctx context.Context, raw any) (any, bool, error)
-	apply(q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T]
+	apply(ctx context.Context, q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T]
 	indicators(ctx context.Context, state any) []wire.FilterIndicator
 	check(fields *data.FieldMap) error
 }
@@ -170,7 +170,7 @@ func (f *SelectFilter[T]) decode(_ context.Context, raw any) (any, bool, error) 
 	return values[0], true, nil
 }
 
-func (f *SelectFilter[T]) apply(q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T] {
+func (f *SelectFilter[T]) apply(_ context.Context, q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T] {
 	if values, ok := state.([]string); ok {
 		return q.WhereIn(f.column(fields), values)
 	}
@@ -289,7 +289,7 @@ func (f *TernaryFilter[T]) decode(_ context.Context, raw any) (any, bool, error)
 	return nil, false, errBadFilter
 }
 
-func (f *TernaryFilter[T]) apply(q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T] {
+func (f *TernaryFilter[T]) apply(_ context.Context, q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T] {
 	on := state == "1"
 	column := f.column(fields)
 	switch {
@@ -374,7 +374,7 @@ func (f *DateRangeFilter[T]) decode(_ context.Context, raw any) (any, bool, erro
 	return state, len(state) > 0, nil
 }
 
-func (f *DateRangeFilter[T]) apply(q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T] {
+func (f *DateRangeFilter[T]) apply(_ context.Context, q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T] {
 	m := state.(map[string]any)
 	if from, ok := m["from"]; ok {
 		q = q.WhereDate(f.column(fields), ">=", from)
@@ -510,7 +510,7 @@ func (f *CustomFilter[T]) decode(_ context.Context, raw any) (any, bool, error) 
 	return state, len(state) > 0, nil
 }
 
-func (f *CustomFilter[T]) apply(q *model.Builder[T], state any, _ *data.FieldMap) *model.Builder[T] {
+func (f *CustomFilter[T]) apply(_ context.Context, q *model.Builder[T], state any, _ *data.FieldMap) *model.Builder[T] {
 	if f.query == nil {
 		return q
 	}

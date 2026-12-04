@@ -444,26 +444,26 @@ func (f *QueryBuilderFilter[T]) checkRule(ctx context.Context, n wire.QueryNode)
 	return n, true, nil
 }
 
-func (f *QueryBuilderFilter[T]) apply(q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T] {
+func (f *QueryBuilderFilter[T]) apply(ctx context.Context, q *model.Builder[T], state any, fields *data.FieldMap) *model.Builder[T] {
 	var root wire.QueryNode
 	if s, ok := state.(string); !ok || json.Unmarshal([]byte(s), &root) != nil {
 		return q
 	}
 
 	return q.WhereGroup(func(g *model.Builder[T]) *model.Builder[T] {
-		return f.applyGroup(g, root, fields)
+		return f.applyGroup(ctx, g, root, fields)
 	})
 }
 
 // applyGroup adds a group's rules to q, each in a group of its own,
 // joined by the group's "and" or "or".
-func (f *QueryBuilderFilter[T]) applyGroup(q *model.Builder[T], g wire.QueryNode, fields *data.FieldMap) *model.Builder[T] {
+func (f *QueryBuilderFilter[T]) applyGroup(ctx context.Context, q *model.Builder[T], g wire.QueryNode, fields *data.FieldMap) *model.Builder[T] {
 	for _, n := range g.Rules {
 		add := func(b *model.Builder[T]) *model.Builder[T] {
 			if n.Type != "" {
-				return f.applyGroup(b, n, fields)
+				return f.applyGroup(ctx, b, n, fields)
 			}
-			return f.applyRule(b, n, fields)
+			return f.applyRule(ctx, b, n, fields)
 		}
 		if g.Type == "or" {
 			q = q.OrWhereGroup(add)
@@ -476,7 +476,7 @@ func (f *QueryBuilderFilter[T]) applyGroup(q *model.Builder[T], g wire.QueryNode
 }
 
 // applyRule adds one checked rule's condition to q.
-func (f *QueryBuilderFilter[T]) applyRule(q *model.Builder[T], n wire.QueryNode, fields *data.FieldMap) *model.Builder[T] {
+func (f *QueryBuilderFilter[T]) applyRule(ctx context.Context, q *model.Builder[T], n wire.QueryNode, fields *data.FieldMap) *model.Builder[T] {
 	c, ok := f.constraint(n.Constraint)
 	if !ok {
 		return q
@@ -493,10 +493,14 @@ func (f *QueryBuilderFilter[T]) applyRule(q *model.Builder[T], n wire.QueryNode,
 	column := col.Field.Column
 	if path := col.RelationPath(); path != "" {
 		pattern, operator := likePattern(n.Operator, s)
-		if not {
-			return q.WhereDoesntHaveRelation(path, column, operator, pattern)
+		var value any = pattern
+		if operator == "like" {
+			value = data.LikeValue(pattern)
 		}
-		return q.WhereRelation(path, column, operator, pattern)
+		if not {
+			return q.WhereDoesntHaveRelation(path, column, operator, value)
+		}
+		return q.WhereRelation(path, column, operator, value)
 	}
 	switch n.Operator {
 	case "contains", "starts_with", "ends_with", "equals":
@@ -507,10 +511,8 @@ func (f *QueryBuilderFilter[T]) applyRule(q *model.Builder[T], n wire.QueryNode,
 				return q.Where(column, "!=", pattern)
 			case operator == "=":
 				return q.Where(column, "=", pattern)
-			case not:
-				return q.WhereNotLike(column, pattern, false)
 			}
-			return q.WhereLike(column, pattern, false)
+			return data.WhereLike(ctx, q, fields, column, pattern, false, not)
 		}
 		return q.Where(column, compare("=", not), numeric(s))
 	case "greater_than":
@@ -603,18 +605,16 @@ func applyRelationship[T any](q *model.Builder[T], c *Constraint, n wire.QueryNo
 	return q
 }
 
-// likePattern returns the pattern and operator of a text test. Like the
-// table's search, it leaves "%" and "_" in the value as wildcards: SQLite
-// has no default escape character.
+// likePattern returns the pattern and operator of a text test. As in the
+// table's search, "%" and "_" in the value match themselves.
 func likePattern(op, s string) (string, string) {
-	escaped := s
 	switch op {
 	case "contains":
-		return "%" + escaped + "%", "like"
+		return data.LikePattern(s, data.Contains), "like"
 	case "starts_with":
-		return escaped + "%", "like"
+		return data.LikePattern(s, data.StartsWith), "like"
 	case "ends_with":
-		return "%" + escaped, "like"
+		return data.LikePattern(s, data.EndsWith), "like"
 	}
 
 	return s, "="

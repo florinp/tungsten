@@ -61,6 +61,8 @@ t.Text("name").Searchable(table.Individually())                       // its own
 t.Text("body").Searchable(table.Individually(), table.NotGlobal())     // its own box only
 ```
 
+Each word of the search must appear in some searchable column, ignoring case. `%` and `_` in a search match themselves, here and in the query builder, the global search and a select's option search. In your own queries, `data.LikePattern(text, data.Contains)` with `data.WhereLike` or `data.LikeValue` does the same.
+
 ## Sorting and paging
 
 ```go

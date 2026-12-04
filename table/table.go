@@ -480,7 +480,7 @@ func (t *Table[T]) Apply(c Context, fields *data.FieldMap, q data.Query, b *mode
 	}
 	for _, f := range t.filters {
 		if state, ok := q.Filters[f.Name()]; ok {
-			b = b.Scope(func(b *model.Builder[T]) *model.Builder[T] { return f.apply(b, state, fields) })
+			b = b.Scope(func(b *model.Builder[T]) *model.Builder[T] { return f.apply(c, b, state, fields) })
 		}
 	}
 	if terms := strings.Fields(q.Search); len(terms) > 0 {
@@ -494,34 +494,35 @@ func (t *Table[T]) Apply(c Context, fields *data.FieldMap, q data.Query, b *mode
 		}
 		// Every term must match some searchable column.
 		for _, term := range terms {
-			pattern := "%" + term + "%"
+			pattern := data.LikePattern(term, data.Contains)
 			b = b.WhereGroup(func(g *model.Builder[T]) *model.Builder[T] {
 				for _, col := range cols {
 					if path := col.RelationPath(); path != "" {
-						g = g.OrWhereRelation(path, col.Field.Column, "like", pattern)
+						g = g.OrWhereRelation(path, col.Field.Column, "like", data.LikeValue(pattern))
 						continue
 					}
-					g = g.OrWhereLike(col.Field.Column, pattern, false)
+					g = data.WhereLike(c, g, fields, col.Field.Column, pattern, true, false)
 				}
 				return g
 			})
 		}
 	}
 	for _, col := range t.columns {
-		c := col.common()
-		term, ok := q.Columns[c.name]
+		name := col.common().name
+		term, ok := q.Columns[name]
 		if !ok {
 			continue
 		}
-		resolved, err := fields.Resolve(c.name)
+		resolved, err := fields.Resolve(name)
 		if err != nil {
 			continue
 		}
+		pattern := data.LikePattern(term, data.Contains)
 		if path := resolved.RelationPath(); path != "" {
-			b = b.WhereRelation(path, resolved.Field.Column, "like", "%"+term+"%")
+			b = b.WhereRelation(path, resolved.Field.Column, "like", data.LikeValue(pattern))
 			continue
 		}
-		b = b.WhereLike(resolved.Field.Column, "%"+term+"%", false)
+		b = data.WhereLike(c, b, fields, resolved.Field.Column, pattern, false, false)
 	}
 
 	return t.EagerLoad(b)

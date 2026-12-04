@@ -258,3 +258,34 @@ func TestGlobalSearchNeedsSignInAndASearchableResource(t *testing.T) {
 type badSearch struct{ testapp.OrderResource }
 
 func (badSearch) Configure(c *resource.Config) { c.GlobalSearch = []string{"missing"} }
+
+// TestLikeWildcardsInSearchesMatchThemselves searches for "%", "_" and the
+// escape character: each matches only values that hold it.
+func TestLikeWildcardsInSearchesMatchThemselves(t *testing.T) {
+	client, admin := ordersPanel(t)
+	owner := client.Create(testapp.Users, func(u *testapp.User) { u.Name = "100% Hopper" })
+	pct := client.Create(testapp.Orders, order("50%-OFF", "new", 1, func(o *testapp.Order) { o.OwnerID = &owner.ID }))
+	under := client.Create(testapp.Orders, order("A_1", "new", 1))
+	bang := client.Create(testapp.Orders, order("B!2", "new", 1))
+	plain := client.Create(testapp.Orders, order("500-OFF", "new", 1))
+	other := client.Create(testapp.Orders, order("AB1", "new", 1))
+
+	list := admin.List("orders")
+	list.Search("%").AssertCanSeeRecords(pct).AssertCount(1)
+	list.Search("50%").AssertCanSeeRecords(pct).AssertCanNotSeeRecords(plain).AssertCount(1)
+	list.Search("_").AssertCanSeeRecords(under).AssertCount(1)
+	list.Search("A_1").AssertCanNotSeeRecords(other).AssertCount(1)
+	list.Search("!").AssertCanSeeRecords(bang).AssertCount(1)
+	list.Search("")
+
+	list.QueryBuilder("query", tungstentest.All(tungstentest.Rule("number", "contains", "_"))).
+		AssertCanSeeRecords(under).AssertCount(1)
+	list.QueryBuilder("query", tungstentest.All(tungstentest.Rule("number", "starts_with", "50%"))).
+		AssertCanSeeRecords(pct).AssertCount(1)
+	list.QueryBuilder("query", tungstentest.All(tungstentest.Not(tungstentest.Rule("number", "contains", "%")))).
+		AssertCanSeeRecords(under, bang, plain, other).AssertCount(4)
+	list.QueryBuilder("query", tungstentest.All(tungstentest.Rule("owner.name", "contains", "%"))).
+		AssertCanSeeRecords(pct).AssertCount(1)
+
+	admin.GlobalSearch("%").AssertSees("50%-OFF").AssertDoesNotSee("A_1", "500-OFF")
+	admin.GlobalSearch("_").AssertSees("A_1").AssertDoesNotSee("50%-OFF", "500-OFF")}

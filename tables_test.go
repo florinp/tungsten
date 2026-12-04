@@ -49,6 +49,11 @@ func TestAColumnSearchesOnItsOwn(t *testing.T) {
 	// The body is searchable only on its own.
 	admin.List("posts").Search("gopher").AssertCount(0)
 	admin.Client().Get("/admin/posts?search_cols[title]=A").AssertStatus(http.StatusBadRequest)
+
+	// LIKE wildcards in the term match themselves.
+	c := client.Create(testapp.Posts, post("C", func(p *testapp.Post) { p.Body = "50% off" }))
+	admin.List("posts").SearchColumn("body", "%").AssertCanSeeRecords(c).AssertCount(1)
+	admin.List("posts").SearchColumn("body", "_").AssertCount(0)
 }
 
 func TestFiltersNarrowTheRecords(t *testing.T) {

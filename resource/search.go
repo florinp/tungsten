@@ -119,14 +119,14 @@ func (r *Resource[T]) searchQuery(ctx context.Context, term string) *model.Build
 	}
 	b := r.source.Builder(ctx)
 	for _, word := range strings.Fields(term) {
-		pattern := "%" + word + "%"
+		pattern := data.LikePattern(word, data.Contains)
 		b = b.WhereGroup(func(g *model.Builder[T]) *model.Builder[T] {
 			for _, col := range cols {
 				if path := col.RelationPath(); path != "" {
-					g = g.OrWhereRelation(path, col.Field.Column, "like", pattern)
+					g = g.OrWhereRelation(path, col.Field.Column, "like", data.LikeValue(pattern))
 					continue
 				}
-				g = g.OrWhereLike(col.Field.Column, pattern, false)
+				g = data.WhereLike(ctx, g, fields, col.Field.Column, pattern, true, false)
 			}
 			return g
 		})

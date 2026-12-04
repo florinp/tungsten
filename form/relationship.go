@@ -148,7 +148,8 @@ func (r *relationship) search(ctx context.Context, search string) (wire.OptionsR
 		if search == "" {
 			return q
 		}
-		return q.WhereLike(r.titleColumn, "%"+search+"%", false)
+		sql, args := data.LikeSQL(db.From(ctx).Dialect(), r.titleColumn, data.LikePattern(search, data.Contains), false)
+		return q.WhereRaw(sql, args...)
 	}, searchLimit)
 	if err != nil {
 		return wire.OptionsResult{}, err
