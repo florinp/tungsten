@@ -221,7 +221,8 @@ func (t *Table[T]) AddModelExtras(ctx context.Context, src *data.Models[T], matc
 			if err != nil {
 				return err
 			}
-			d.Summaries.Page = t.FormatSummaries(ctx, fields, aggs, values)
+			pageValues := t.FormatSummaries(ctx, fields, aggs, values)
+			d.Summaries.Page = &pageValues
 		}
 	}
 	if len(d.Groups) == 0 {
@@ -274,7 +275,8 @@ func (t *Table[T]) AddSourceExtras(ctx context.Context, src data.Source[T], fiel
 		if err != nil {
 			return err
 		}
-		d.Summaries.Page = t.FormatSummaries(ctx, fields, aggs, values)
+		pageValues := t.FormatSummaries(ctx, fields, aggs, values)
+		d.Summaries.Page = &pageValues
 	}
 
 	return nil

@@ -209,6 +209,19 @@ func TestSummariesAreFormattedPerColumn(t *testing.T) {
 	}
 }
 
+// A table of one page sends no page totals, and says so: a partial reload
+// merges the props it gets into the old ones, so a key it left out would
+// keep the totals of the page before.
+func TestSummariesWithoutAPageSayTheyHaveNone(t *testing.T) {
+	out, err := json.Marshal(wire.TableSummaries{All: map[string][]wire.SummaryValue{"total": {{Label: "Sum", Text: "4"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(out), `"page":null`) {
+		t.Errorf("summaries = %s, want page null", out)
+	}
+}
+
 func TestGroupsSummariesAndReorderNeedFields(t *testing.T) {
 	tb := New[order]("main")
 	tb.Columns(tb.Text("shown").FormatUsing(func(order) string { return "" }).Summarize(Sum())).

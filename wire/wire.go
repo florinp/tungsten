@@ -1215,10 +1215,11 @@ type RowGroup struct {
 
 // TableSummaries are the columns' summaries by column name: over the rows
 // of the page, when there is more than one page, and over every matching
-// record.
+// record. Page is null, not left out, when there is one page: a partial
+// reload keeps the value of a key it doesn't get.
 type TableSummaries struct {
-	Page map[string][]SummaryValue `json:"page,omitzero"`
-	All  map[string][]SummaryValue `json:"all"`
+	Page *map[string][]SummaryValue `json:"page"`
+	All  map[string][]SummaryValue  `json:"all"`
 }
 
 // SummaryValue is one formatted summary, such as {Sum, 1,204}.

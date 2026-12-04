@@ -155,7 +155,7 @@ func (l *ListTester) AssertPageSummary(column, label, text string) *ListTester {
 		l.p.t.Errorf("tungstentest: the table has no page summaries")
 		return l
 	}
-	assertSummary(l, "the page", s.Page, column, label, text)
+	assertSummary(l, "the page", *s.Page, column, label, text)
 
 	return l
 }
