@@ -308,7 +308,7 @@ export function DataTable({ node }: { node: Node }) {
                 return (
                   <TableHead key={column.id} className={cn(columnClasses(c), c.sortable ? stacked.sortHead : 'max-sm:hidden')} style={columnStyle(c)}>
                     {c.sortable ? (
-                      <Button variant="ghost" size="sm" className={cn(c.align === 'end' ? '-me-2' : '-ms-2', 'max-sm:m-0')} onClick={() => table.sortBy(c.name)} aria-label={t('tables.sort-by', { label: c.label })}>
+                      <Button variant="ghost" size="sm" className={cn(c.align === 'end' ? '-me-2' : '-ms-2', 'text-sm max-sm:m-0')} onClick={() => table.sortBy(c.name)} aria-label={t('tables.sort-by', { label: c.label })}>
                         {c.label}
                         <SortIcon direction={table.sortDirection(c.name)} />
                       </Button>
