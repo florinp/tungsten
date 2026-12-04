@@ -169,7 +169,8 @@ function PanelLayout({ alert, children }: { alert: ReactNode; children: ReactNod
       <SidebarInset className="min-w-0">
         <header className="flex h-14 shrink-0 items-center gap-2 border-b px-4">
           <SidebarTrigger className="-ms-1" aria-label={t('shell.sidebar.toggle')} title={t('shell.sidebar.toggle')} />
-          <Separator orientation="vertical" className="me-2 data-[orientation=vertical]:h-4" />
+          {/* A 16px rule, centred in the bar rather than hung from its top. */}
+          <Separator orientation="vertical" className="me-2 data-vertical:h-4 data-vertical:self-center" />
           <HookSlot name="topbar.start" />
           {/* The crumbs keep to one line in the bar: a long one, such as a record's title, is cut off with "…" and shown whole on hover. */}
           <Breadcrumb aria-label={t('shell.breadcrumbs')} className="min-w-0">
