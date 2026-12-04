@@ -106,7 +106,7 @@
   "forms.select.placeholder": "Select an option",
   "forms.date.placeholder": "Pick a date",
   "forms.date.time": ":label time (UTC)",
-  "forms.date.utc": ":value UTC",
+  "forms.date.zone": "UTC",
   "forms.password.show": "Show password",
   "forms.password.hide": "Hide password",
   "forms.yes": "Yes",
