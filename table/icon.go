@@ -96,7 +96,7 @@ func (c *IconColumn[T]) Cell(ctx context.Context, rec T, raw map[string]any) wir
 			cell = wire.Cell{Text: lang.T(ctx, "tables.yes"), Icon: string(icon.CircleCheck), Color: string(theme.Success)}
 			key = lang.T(context.Background(), "tables.yes")
 		} else {
-			cell = wire.Cell{Text: lang.T(ctx, "tables.no"), Icon: string(icon.CircleX), Color: string(theme.Danger)}
+			cell = wire.Cell{Text: lang.T(ctx, "tables.no"), Icon: string(icon.CircleX), Color: string(theme.Gray)}
 			key = lang.T(context.Background(), "tables.no")
 		}
 	}

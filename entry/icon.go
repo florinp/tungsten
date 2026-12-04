@@ -90,7 +90,7 @@ func (e *IconEntry) Node(c schema.Context, at schema.Location) (wire.Node, error
 			value = wire.EntryValue{Text: lang.T(c, "tables.yes"), Icon: string(icon.CircleCheck), Color: string(theme.Success)}
 			key = lang.T(context.Background(), "tables.yes")
 		} else {
-			value = wire.EntryValue{Text: lang.T(c, "tables.no"), Icon: string(icon.CircleX), Color: string(theme.Danger)}
+			value = wire.EntryValue{Text: lang.T(c, "tables.no"), Icon: string(icon.CircleX), Color: string(theme.Gray)}
 			key = lang.T(context.Background(), "tables.no")
 		}
 	}

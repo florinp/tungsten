@@ -99,6 +99,14 @@ func TestTextEntriesFormatOnTheServer(t *testing.T) {
 	}
 }
 
+// A false boolean is a plain "no", not an error: it is gray, not red.
+func TestAFalseBooleanIsMuted(t *testing.T) {
+	nodes := render(t, entry.Boolean("archived"))
+	if p := props[wire.IconEntryProps](t, nodes[0]); p.Value.Icon != "circle-x" || p.Value.Color != "gray" || p.Value.Text != "No" {
+		t.Errorf("the boolean is %+v", p.Value)
+	}
+}
+
 func TestIconImageColorAndKeyValueEntries(t *testing.T) {
 	nodes := render(t,
 		entry.Boolean("featured"),
