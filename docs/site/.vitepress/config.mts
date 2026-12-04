@@ -6,6 +6,9 @@ import { defineConfig } from 'vitepress';
 export default defineConfig({
   title: 'Tungsten',
   description: 'An admin panel framework for Laravel for Go, with an Inertia, React and shadcn/ui frontend.',
+  // Served from GitHub Pages at https://florinp.github.io/tungsten/
+  // (.github/workflows/docs.yml).
+  base: '/tungsten/',
   cleanUrls: true,
   themeConfig: {
     nav: [
