@@ -126,6 +126,11 @@ func (t Theme) Wire() wire.Theme {
 	if !t.Primary.IsZero() && t.Primary.Err() == nil {
 		light["--ring"], dark["--ring"] = t.Primary.Shade(400).String(), t.Primary.Shade(500).String()
 		light["--sidebar-ring"], dark["--sidebar-ring"] = light["--ring"], dark["--ring"]
+		// Charts take the primary colour, so they match the rest of the
+		// panel. Neighbouring series are shades far apart, so the two
+		// slices of a doughnut are easy to tell apart.
+		maps.Copy(light, shades(t.Primary, map[string]int{"--chart-1": 600, "--chart-2": 300, "--chart-3": 800, "--chart-4": 400, "--chart-5": 900}))
+		maps.Copy(dark, shades(t.Primary, map[string]int{"--chart-1": 500, "--chart-2": 700, "--chart-3": 300, "--chart-4": 600, "--chart-5": 200}))
 	}
 
 	if g := t.Gray; !g.IsZero() && g.Err() == nil {
