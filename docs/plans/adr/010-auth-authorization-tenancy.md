@@ -177,3 +177,5 @@ Option A holds, with the scoping one layer lower than sketched: `data.Models.que
 ## Cleanup after review (2026-12-04)
 
 - `panel.Authenticate[U]{Panel: p}` is exported, so apps can send guests on their own routes to a panel's login page. It checks sign-in only; the `Access` gate stays a separate panel middleware, so the struct has no `Access` step as sketched above.
+- Every key derived from the app key goes through `internal/keys.Derive(appKey, label)`, which is HMAC-SHA256(appKey, label): page signatures (`tungsten.page-signature.v1`), upload tokens (`tungsten.upload-token.v1`) and MFA code hashes (`tungsten.mfa.v1`). The MFA key used to be the bytes `"tungsten.mfa:" + appKey`, so recovery codes and pending email codes hashed before this change no longer match. This is pre-release, so there is no migration: users who set up MFA before it regenerate their recovery codes (or set MFA up again). App secrets are unaffected; they are encrypted with `crypt`, not with this key.
+- A user's primary key as text has one implementation, `notify.UserKey`. The panel's MFA state, page signatures, upload stages and notification ownership all call it.

@@ -22,6 +22,7 @@ import (
 	"go.laravel.com/web"
 
 	"github.com/florinp/tungsten/form"
+	"github.com/florinp/tungsten/internal/keys"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/mfa"
 	"github.com/florinp/tungsten/notify"
@@ -86,19 +87,13 @@ func (p *Panel[U]) pending(r *web.Request) (pendingLogin, bool) {
 }
 
 // mfaKey is the key recovery codes and email codes are hashed with.
-func (p *Panel[U]) mfaKey() []byte { return []byte("tungsten.mfa:" + p.appKey) }
+func (p *Panel[U]) mfaKey() []byte { return keys.Derive(p.appKey, "tungsten.mfa.v1") }
 
-// keyOf returns u's primary key as text.
+// keyOf returns u's primary key as text, or "" for nil.
 func keyOf[U any](u *U) string {
-	if u == nil {
-		return ""
-	}
-	field, err := model.KeyField(reflect.TypeFor[U]())
-	if err != nil {
-		return ""
-	}
+	key, _ := notify.UserKey(u)
 
-	return fmt.Sprint(reflect.ValueOf(u).Elem().FieldByIndex(field.Index).Interface())
+	return key
 }
 
 // secondFactor is what a signed-in user still owes the panel before

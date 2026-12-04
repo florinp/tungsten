@@ -26,6 +26,8 @@ import (
 	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/web"
+
+	"github.com/florinp/tungsten/internal/keys"
 )
 
 // Dir is the directory staged files are stored under, on the staging disk.
@@ -63,10 +65,7 @@ type Stage struct {
 // New returns the stage of the user with key user on panel, keyed by the
 // app key. disk names the staging disk; "" is the app's default disk.
 func New(appKey, panel, disk, user string) *Stage {
-	derived := hmac.New(sha256.New, []byte(appKey))
-	derived.Write([]byte("tungsten.upload-token.v1"))
-
-	return &Stage{key: derived.Sum(nil), panel: panel, disk: disk, user: user}
+	return &Stage{key: keys.Derive(appKey, "tungsten.upload-token.v1"), panel: panel, disk: disk, user: user}
 }
 
 type stageKey struct{}

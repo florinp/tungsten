@@ -7,6 +7,8 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/binary"
+
+	"github.com/florinp/tungsten/internal/keys"
 )
 
 // Page is what a signature binds: the panel, the route the page was rendered
@@ -29,10 +31,7 @@ type Signer struct {
 // derived with a fixed label so a page signature can never be confused with
 // another HMAC made from the same application key.
 func New(appKey string) Signer {
-	derived := hmac.New(sha256.New, []byte(appKey))
-	derived.Write([]byte("tungsten.page-signature.v1"))
-
-	return Signer{key: derived.Sum(nil)}
+	return Signer{key: keys.Derive(appKey, "tungsten.page-signature.v1")}
 }
 
 // Sign returns the URL-safe base64 signature of p.
