@@ -7,7 +7,7 @@ Tungsten is an admin panel framework for [Laravel for Go](https://laravel.com/go
 
 The name comes from the metal light-bulb filaments are made of.
 
-The version is `0.2.2`, for Laravel for Go v0.2: Tungsten's major and minor version follow Laravel for Go's, and the patch is its own. The Go module is this repository, the npm package [`@tungsten-admin/core`](https://www.npmjs.com/package/@tungsten-admin/core) is published from [tungsten-core](https://github.com/florinp/tungsten-core), and the component registry is [tungsten-registry](https://github.com/florinp/tungsten-registry), read straight from GitHub. See [Getting started](#getting-started), or read the [documentation](https://florinp.github.io/tungsten/).
+The version is `0.2.3`, for Laravel for Go v0.2: Tungsten's major and minor version follow Laravel for Go's, and the patch is its own. The Go module is this repository, the npm package [`@tungsten-admin/core`](https://www.npmjs.com/package/@tungsten-admin/core) is published from [tungsten-core](https://github.com/florinp/tungsten-core), and the component registry is [tungsten-registry](https://github.com/florinp/tungsten-registry), read straight from GitHub. See [Getting started](#getting-started), or read the [documentation](https://florinp.github.io/tungsten/).
 
 ## What it looks like
 
@@ -178,13 +178,13 @@ To try unreleased changes to the components or the core package, build them from
 
 ```sh
 # From the directory that holds tungsten, tungsten-core and tungsten-registry
-(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-0.2.2.tgz
+(cd tungsten-core && npm install && npm pack)         # tungsten-admin-core-0.2.3.tgz
 node tungsten-registry/scripts/build-local.mjs        # writes tungsten-registry/dist
 
 cd tungsten/examples/blog
 laravel tungsten:upgrade \
   --registry ../../../tungsten-registry/dist \
-  --core ../../../tungsten-core/tungsten-admin-core-0.2.2.tgz
+  --core ../../../tungsten-core/tungsten-admin-core-0.2.3.tgz
 ```
 
 That points the blog's `package.json` and lock file at the local builds, so don't commit those two changes.

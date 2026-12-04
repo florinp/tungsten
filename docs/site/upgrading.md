@@ -28,6 +28,20 @@ Then run `npm run types:check` and `npm run build`.
 
 The sync also installs the npm dependencies of the stock shadcn items the registry uses, as `shadcn add` does. That can turn an exact version you pinned in `package.json` back into a caret range; check the `package.json` diff.
 
+## Changes in 0.2.3
+
+0.2.3 changes some defaults an app may notice:
+
+- **Actions denied with a reason are shown disabled.** An action whose `Can` or `Authorize` returns `auth.Deny("...")` with a message is now shown disabled, with the message as its tooltip, where it used to be hidden. Return `auth.Deny("")` to keep hiding it. The server refuses to run it either way. In tests, `AssertActionHidden` still passes for a disabled action, and `AssertActionDisabled(name, reason)` checks the reason.
+- **`PersistInSession` no longer keeps the search.** Filters, sort and tab are still restored. Add `PersistSearchInSession()` to keep the search too.
+- **The edit page's default header actions are Delete, then View.** They were View, then Delete.
+- **A view page's heading is the record's title.** It was "View <title>". The key is `resources.view.title`, now `:title`; override it in your translations to keep the old wording.
+- **A false boolean is gray, not red,** in tables and infolists.
+- **A theme with a primary colour sets `--chart-1` to `--chart-5`** to its shades, so charts follow the panel's colour instead of the app's CSS.
+- **Translation keys:** `forms.date.utc` (":value UTC") is now `forms.date.zone` ("UTC"); `forms.characters` and `shell.skip` are new.
+
+The components need `@tungsten-admin/core` 0.2.3, which `tungsten:upgrade` installs.
+
 ## The lock file
 
 `tungsten:install` writes `resources/js/components/tungsten/.tungsten-lock.json`. It records the version that was installed and the SHA-256 of each file as it was written:
@@ -47,7 +61,7 @@ The sync also installs the npm dependencies of the stock shadcn items the regist
     }
   },
   "protocol": 1,
-  "version": "0.2.2"
+  "version": "0.2.3"
 }
 ```
 

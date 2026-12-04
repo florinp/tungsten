@@ -32,7 +32,7 @@ The steps, in order:
 | `--skip-skills` | off | Don't write the agent skills. |
 | `--with` | none | Opt-in items to install too, separated by commas: `rich-editor`, `markdown-editor`, `code-editor`, `builder` ([Editors](./forms.md#editors)), `query-builder`, `table-grouping`, `table-summaries`, `table-reorder` ([Tables](./tables.md#query-builder)) and `global-search` ([Global search](./panels.md#global-search)). |
 
-`<version>` is `panel.Version`, currently `0.2.2`. The shadcn CLI version is pinned too, since its commands are not a public API.
+`<version>` is `panel.Version`, currently `0.2.3`. The shadcn CLI version is pinned too, since its commands are not a public API.
 
 The lock records the opt-in items; running the command again keeps them, and `tungsten:upgrade` updates them with the panel. Running the command again also keeps the plugin records in the lock file. Files that exist are left alone; use [`tungsten:upgrade`](#tungsten-upgrade) to update them.
 
