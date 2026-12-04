@@ -3,10 +3,8 @@ package tungsten
 import (
 	"context"
 	"encoding/json/v2"
-	"errors"
 	"flag"
 	"fmt"
-	"io/fs"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -299,17 +297,17 @@ func lockFilesCheck(dir string, l lock) (string, string, string) {
 	counts := map[fileState]int{}
 	var missing []string
 	for rel, sum := range l.Files {
-		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			counts[stateMissing]++
-			missing = append(missing, rel)
-		case err != nil:
+		state, err := stateOf(dir, rel, sum)
+		if err != nil {
 			return "Installed files", statusFail, err.Error()
-		case hash(data) == sum || rel == ownedFile:
-			counts[statePristine]++
-		default:
-			counts[stateModified]++
+		}
+		if state == stateModified && rel == ownedFile {
+			// The developer owns tungsten.tsx and is meant to change it.
+			state = statePristine
+		}
+		counts[state]++
+		if state == stateMissing {
+			missing = append(missing, rel)
 		}
 	}
 	detail := fmt.Sprintf("%d unchanged, %d changed, %d deleted", counts[statePristine], counts[stateModified], counts[stateMissing])
@@ -326,13 +324,11 @@ func registryCheck(dir string) (string, string, string) {
 	if err != nil {
 		return name, statusFail, "no components.json; run laravel tungsten:install"
 	}
-	var settings struct {
-		Registries map[string]any `json:"registries"`
+	_, registries, err := parseComponents(data)
+	if err != nil {
+		return name, statusFail, err.Error()
 	}
-	if err := json.Unmarshal(data, &settings); err != nil {
-		return name, statusFail, "components.json is not valid JSON: " + err.Error()
-	}
-	url, _ := settings.Registries["@tungsten"].(string)
+	url, _ := registries["@tungsten"].(string)
 	switch {
 	case url == "":
 		return name, statusFail, "components.json has no @tungsten registry; run laravel tungsten:install"

@@ -3,8 +3,6 @@ package tungsten
 import (
 	"bytes"
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -248,17 +246,9 @@ func addRegistry(path, namespace, url string) error {
 	if err != nil {
 		return fmt.Errorf("tungsten:install: reading components.json: %w", err)
 	}
-	var doc jsontext.Value = data
-	var settings map[string]jsontext.Value
-	if err := json.Unmarshal(doc, &settings); err != nil {
-		return fmt.Errorf("tungsten:install: components.json is not valid JSON: %w", err)
-	}
-
-	registries := map[string]any{}
-	if raw, ok := settings["registries"]; ok {
-		if err := json.Unmarshal(raw, &registries); err != nil {
-			return fmt.Errorf("tungsten:install: components.json's registries: %w", err)
-		}
+	settings, registries, err := parseComponents(data)
+	if err != nil {
+		return fmt.Errorf("tungsten:install: %w", err)
 	}
 	if registries[namespace] == url {
 		return nil
@@ -309,6 +299,23 @@ func addRegistry(path, namespace, url string) error {
 	return os.WriteFile(path, buf.Bytes(), 0o644)
 }
 
+// parseComponents parses components.json: its settings, kept raw, and its
+// registries by namespace.
+func parseComponents(data []byte) (map[string]jsontext.Value, map[string]any, error) {
+	var settings map[string]jsontext.Value
+	if err := json.Unmarshal(data, &settings); err != nil {
+		return nil, nil, fmt.Errorf("components.json is not valid JSON: %w", err)
+	}
+	registries := map[string]any{}
+	if raw, ok := settings["registries"]; ok {
+		if err := json.Unmarshal(raw, &registries); err != nil {
+			return nil, nil, fmt.Errorf("components.json's registries: %w", err)
+		}
+	}
+
+	return settings, registries, nil
+}
+
 const lockPath = "resources/js/components/tungsten/.tungsten-lock.json"
 
 // lock records the SHA-256 of each installed file as it was written, so
@@ -336,8 +343,7 @@ func writeLock(dir string, items []string) error {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(data)
-		l.Files[filepath.ToSlash(rel)] = hex.EncodeToString(sum[:])
+		l.Files[filepath.ToSlash(rel)] = hash(data)
 		return nil
 	}
 

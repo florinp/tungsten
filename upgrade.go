@@ -106,16 +106,8 @@ func (c *UpgradeCommand) Run(ctx context.Context, out *console.Console) error {
 			continue
 		}
 		paths = append(paths, rel)
-		data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
-		switch {
-		case errors.Is(err, fs.ErrNotExist):
-			states[rel] = stateMissing
-		case err != nil:
+		if states[rel], err = stateOf(dir, rel, sum); err != nil {
 			return err
-		case hash(data) == sum:
-			states[rel] = statePristine
-		default:
-			states[rel] = stateModified
 		}
 	}
 	slices.Sort(paths)
@@ -367,6 +359,23 @@ func writeFile(dir, rel string, data []byte) error {
 	return os.WriteFile(abs, data, 0o644)
 }
 
+// stateOf reports whether the installed file rel under dir is missing, or
+// unchanged or changed since it was written with the SHA-256 sum.
+func stateOf(dir, rel, sum string) (fileState, error) {
+	data, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+		return stateMissing, nil
+	case err != nil:
+		return "", err
+	case hash(data) == sum:
+		return statePristine, nil
+	default:
+		return stateModified, nil
+	}
+}
+
+// hash returns the hex SHA-256 of data, as the lock records it.
 func hash(data []byte) string {
 	sum := sha256.Sum256(data)
 

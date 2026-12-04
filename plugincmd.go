@@ -2,8 +2,6 @@ package tungsten
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"errors"
@@ -223,8 +221,7 @@ func hashTree(dir string) (map[string]string, error) {
 		if err != nil {
 			return err
 		}
-		sum := sha256.Sum256(data)
-		sums[filepath.ToSlash(rel)] = hex.EncodeToString(sum[:])
+		sums[filepath.ToSlash(rel)] = hash(data)
 		return nil
 	})
 
