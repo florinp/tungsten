@@ -41,7 +41,7 @@ const (
 const registryFlag = "where the @tungsten registry items come from: a GitHub repository and ref (owner/repo#ref), or a directory the registry's scripts/build-local.mjs built"
 
 // registrySource is where the @tungsten items are installed from: a GitHub
-// repository at a ref, such as florinp/tungsten-registry#v0.2.0, or a
+// repository at a ref, such as florinp/tungsten-registry#v0.3.0, or a
 // directory of built item JSON files.
 type registrySource struct {
 	repo, ref string
@@ -482,7 +482,7 @@ type lock struct {
 	// "rich-editor"; tungsten:upgrade installs them again.
 	Items []string `json:"items,omitzero"`
 	// Registry is where the @tungsten items were installed from, such as
-	// florinp/tungsten-registry#v0.2.0.
+	// florinp/tungsten-registry#v0.3.0.
 	Registry string `json:"registry,omitzero"`
 	// Plugins holds what tungsten:plugin installed, by registry namespace.
 	Plugins map[string]pluginLock `json:"plugins,omitzero"`

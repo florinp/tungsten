@@ -94,7 +94,7 @@ func (p *Panel[U]) toTenant(r *web.Request, key string) *web.Response {
 // resolveTenant runs requests inside the tenant their URL names, after
 // checking the user may use it. A tenant that doesn't exist and one the
 // user may not use both answer 404 (S17).
-type resolveTenant[U any] struct{ p *Panel[U] }
+type resolveTenant[U auth.Authenticatable] struct{ p *Panel[U] }
 
 func (m resolveTenant[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	t, err := m.p.tenancy.Resolve(r, auth.User[U](r), r.PathValue(m.p.tenancy.Param()))

@@ -27,6 +27,7 @@ A request passes these in order. Put each check in its layer rather than repeati
 - Hiding an action with `VisibleUsing` also refuses requests that name it, but don't rely on it for record permissions that belong in `Can`.
 - Laravel for Go has one user type per app. Tell admins from other users with a column (`is_admin`, a role) and check it in `Access` and `Can`; don't add a second guard.
 - Keep `json:"-"` on `Password`, `RememberToken` and any secret on the user model, so they never reach Inertia props or JSON.
+- `panel.New[U]` needs `U` to implement `auth.Authenticatable` with value receivers (`AuthIdentifier`, `AuthPassword`, `AuthRememberToken`); a pointer receiver doesn't satisfy it. The panel keys users by `AuthIdentifier()`, so return the primary key as text.
 - Prefer 404 to 403 when a user must not learn that a record exists: narrow `Query` rather than denying `View`.
 
 ```go
@@ -64,7 +65,7 @@ Each is one panel method, with requirements on the user type checked at startup:
 | `PasswordReset()` / `RegisterGlobalResetRoute()` | `*User` implements `mail.Recipient`; a route named `password.reset` (only one panel may register it) |
 | `Profile()` | `name` and `email` fields |
 | `Registration()` | as `Profile`; throttled per IP |
-| `EmailVerification()` | `EmailVerifiedAt *time.Time` (or `EmailVerified bool`) and `MailAddress() mail.Address` |
+| `EmailVerification()` | `User` implements `auth.MustVerifyEmail` (`HasVerifiedEmail`, `EmailForVerification`, value receivers); an `EmailVerifiedAt *time.Time` (or `EmailVerified bool`) field the panel sets; `MailAddress() mail.Address` |
 | `MFA(mfa.App(...), mfa.Email(), mfa.Required())` | `laravel migrate` for `tungsten_mfa`; `MailAddress()` for email codes |
 | `LoginIdentifier("username")` | the same `Username` on `auth.Session` |
 

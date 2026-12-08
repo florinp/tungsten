@@ -25,8 +25,8 @@ import (
 // version follow Laravel for Go's (ADR-018), so the range is that minor
 // line. go.mod pins the minimum.
 const (
-	testedLaravelMin   = "v0.2.0"
-	testedLaravelBelow = "v0.3.0"
+	testedLaravelMin   = "v0.3.0"
+	testedLaravelBelow = "v0.4.0"
 )
 
 // DoctorCommand is `laravel tungsten:doctor`: it checks that the Go module,

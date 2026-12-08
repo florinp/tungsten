@@ -12,7 +12,6 @@ import (
 	"github.com/florinp/tungsten/internal/keys"
 	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/mfa"
-	"github.com/florinp/tungsten/notify"
 )
 
 // MFA turns on multi-factor authentication (ADR-010 Part 3): users may
@@ -74,11 +73,14 @@ func (p *Panel[U]) pending(r *web.Request) (pendingLogin, bool) {
 // mfaKey is the key recovery codes and email codes are hashed with.
 func (p *Panel[U]) mfaKey() []byte { return keys.Derive(p.appKey, "tungsten.mfa.v1") }
 
-// keyOf returns u's primary key as text, or "" for nil.
-func keyOf[U any](u *U) string {
-	key, _ := notify.UserKey(u)
+// keyOf returns u's ID as text, as the session and the verification link
+// hold it, or "" for nil.
+func keyOf[U auth.Authenticatable](u *U) string {
+	if u == nil {
+		return ""
+	}
 
-	return key
+	return (*u).AuthIdentifier()
 }
 
 // secondFactor is what a signed-in user still owes the panel before
@@ -110,7 +112,7 @@ func (p *Panel[U]) secondFactor(r *web.Request, u *U) (string, error) {
 // and users who must set up a method to the setup page, from every panel
 // URL. Requests that expect JSON get 403. On the setup pages, setup lets
 // users without a method through.
-type secondFactorGate[U any] struct {
+type secondFactorGate[U auth.Authenticatable] struct {
 	p     *Panel[U]
 	setup bool
 }

@@ -28,6 +28,18 @@ Then run `npm run types:check` and `npm run build`.
 
 The sync also installs the npm dependencies of the stock shadcn items the registry uses, as `shadcn add` does. That can turn an exact version you pinned in `package.json` back into a caret range; check the `package.json` diff.
 
+## Changes in 0.3.0
+
+0.3.0 moves to Laravel for Go v0.3.0. Apply [its upgrade guide](https://github.com/laravel/go-framework/blob/0.x/docs/upgrade.md#v0-3-0) to your app, then:
+
+- **The user type implements `auth.Authenticatable`.** `panel.New[U]` requires it, as Laravel for Go does, so a user type without `AuthIdentifier`, `AuthPassword` and `AuthRememberToken` stops the build. Add them with value receivers ([Authentication](./auth.md)). Generic code of yours over a panel's user type needs `[U auth.Authenticatable]` instead of `[U any]`; so does `tungstentest`'s `ActingAs`.
+- **The panel keys users by `AuthIdentifier()`**, not by reading the primary key field: two-factor setups, notifications, queued action runs and signed page references. Return the same text as before, `strconv.FormatInt(u.ID, 10)`, or existing two-factor setups and notifications stop matching their users.
+- **`EmailVerification()` needs `auth.MustVerifyEmail`.** Add `HasVerifiedEmail` and `EmailForVerification` to the user type; the panel fails at startup without them. The panel asks them whether an address is verified, and still sets and clears the `EmailVerifiedAt` (or `EmailVerified`) field, so keep it.
+- **Expired forms go back with a notice.** Laravel for Go now refuses a stale CSRF token with `403` `middleware.ErrCSRFTokenMismatch` where it used `419`. An Inertia visit to a panel that fails it goes back to its page with a "The page expired" notification, and an action modal says the page expired ([Expired pages](./auth.md#expired-pages)).
+- **Translation keys:** `errors.419.title` and `errors.419.message` are gone, since nothing answers 419 any more; `errors.expired` is new. `errors.503.message` no longer mentions maintenance mode, which Laravel for Go removed.
+
+The components need `@tungsten-admin/core` 0.3.0, which `tungsten:upgrade` installs.
+
 ## Changes in 0.2.3
 
 0.2.3 changes some defaults an app may notice:
@@ -61,7 +73,7 @@ The components need `@tungsten-admin/core` 0.2.3, which `tungsten:upgrade` insta
     }
   },
   "protocol": 1,
-  "version": "0.2.3"
+  "version": "0.3.0"
 }
 ```
 

@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/web"
 
 	"github.com/florinp/tungsten/hook"
@@ -168,7 +169,7 @@ func (p *Panel[U]) applyPlugins() error {
 }
 
 // registrar is the Registrar a plugin registers through.
-type registrar[U any] struct {
+type registrar[U auth.Authenticatable] struct {
 	p      *Panel[U]
 	parts  *parts
 	plugin string

@@ -3,6 +3,7 @@ package panel
 import (
 	"context"
 	"crypto/sha1"
+	"crypto/subtle"
 	"encoding/hex"
 	"errors"
 	"fmt"
@@ -11,7 +12,10 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/date"
+	"go.laravel.com/db"
 	"go.laravel.com/mail"
+	"go.laravel.com/model"
 	"go.laravel.com/rate"
 	"go.laravel.com/routing"
 	"go.laravel.com/urls"
@@ -24,9 +28,11 @@ import (
 
 // EmailVerification keeps users who haven't verified their email address
 // out of the panel: they see a page that sends them a link, and the
-// link, signed and valid for an hour, verifies the address. U needs an
-// EmailVerifiedAt *time.Time or an EmailVerified bool field, as
-// auth.RequireVerifiedEmail reads, and *U must implement mail.Recipient.
+// link, signed and valid for an hour, verifies the address. U must
+// implement auth.MustVerifyEmail, with value receivers, and have an
+// EmailVerifiedAt *time.Time or an EmailVerified bool field, which the
+// panel sets when the link is opened and clears when the address changes.
+// *U must implement mail.Recipient.
 func (p *Panel[U]) EmailVerification() *Panel[U] {
 	p.verification = true
 
@@ -41,7 +47,7 @@ const verificationLifetime = time.Hour
 // verification page; requests that expect JSON get 403. The check is
 // auth.RequireVerifiedEmail's, which redirects to the app's own
 // "verification.notice" route; the panel has its own page instead.
-type requireVerified[U any] struct{ p *Panel[U] }
+type requireVerified[U auth.Authenticatable] struct{ p *Panel[U] }
 
 func (m requireVerified[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	passed := false
@@ -62,25 +68,33 @@ func (m requireVerified[U]) Handle(r *web.Request, next web.Next) *web.Response 
 	return web.Redirect(m.p.path + "/email/verify")
 }
 
-// emailVerified reports whether u verified their address, reading the
-// fields auth.RequireVerifiedEmail reads.
+// verifiable returns u as an auth.MustVerifyEmail, as
+// auth.RequireVerifiedEmail reads it. ok is false for nil, or when U
+// doesn't implement it; Check reports that for EmailVerification.
+func verifiable[U any](u *U) (v auth.MustVerifyEmail, ok bool) {
+	if u == nil {
+		return nil, false
+	}
+	v, ok = any(*u).(auth.MustVerifyEmail)
+
+	return v, ok
+}
+
+// emailVerified reports whether u verified their address, as
+// auth.RequireVerifiedEmail decides: by its HasVerifiedEmail method.
 func emailVerified[U any](u *U) bool {
-	v := reflect.ValueOf(u).Elem()
-	if f := v.FieldByName("EmailVerified"); f.IsValid() && f.Kind() == reflect.Bool {
-		return f.Bool()
-	}
-	f := v.FieldByName("EmailVerifiedAt")
-	if !f.IsValid() {
-		return false
-	}
-	switch t := f.Interface().(type) {
-	case *time.Time:
-		return t != nil && !t.IsZero()
-	case time.Time:
-		return !t.IsZero()
+	v, ok := verifiable(u)
+
+	return ok && v.HasVerifiedEmail()
+}
+
+// verificationEmail returns the address u verifies, or "".
+func verificationEmail[U any](u *U) string {
+	if v, ok := verifiable(u); ok {
+		return v.EmailForVerification()
 	}
 
-	return !f.IsZero()
+	return ""
 }
 
 // verificationRoutes registers the verification page, the resend
@@ -105,9 +119,7 @@ func emailHash(email string) string {
 // app's "verification.verify" route only, so the panel signs its own, with
 // the parameters auth.VerifyEmail checks.
 func (p *Panel[U]) verificationLink(ctx context.Context, u *U) (string, error) {
-	email := reflect.ValueOf(u).Elem().FieldByName("Email").String()
-
-	return urls.TemporarySignedRoute(ctx, p.id+".verification.verify", verificationLifetime, "id", keyOf(u), "hash", emailHash(email))
+	return urls.TemporarySignedRoute(ctx, p.id+".verification.verify", verificationLifetime, "id", keyOf(u), "hash", emailHash(verificationEmail(u)))
 }
 
 // sendVerificationLink mails u a link that verifies their address.
@@ -152,7 +164,7 @@ func (p *Panel[U]) verificationNotice(r *web.Request) *web.Response {
 	if emailVerified(u) {
 		return web.Redirect(p.path)
 	}
-	email := reflect.ValueOf(u).Elem().FieldByName("Email").String()
+	email := verificationEmail(u)
 	body := []wire.Node{
 		{ID: "link.0", Type: "link", Props: wire.LinkProps{Label: lang.T(r, "auth.verification.resend"), URL: p.path + "/email/verification-notification", Method: "post"}},
 		{ID: "link.1", Type: "link", Props: wire.LinkProps{Label: lang.T(r, "auth.logout"), URL: p.path + "/logout", Method: "post"}},
@@ -183,14 +195,21 @@ func (p *Panel[U]) resendVerification(r *web.Request) *web.Response {
 	return web.Redirect(p.path + "/email/verify")
 }
 
-// verifyEmail handles the link: auth.VerifyEmail checks its signature,
-// its expiry, and that it names the signed-in user and their current
-// address, then marks the address verified.
+// verifyEmail handles the link: it checks the link's signature, its
+// expiry, and that it names the signed-in user and their current address,
+// as auth.VerifyEmail does, then marks the address verified.
+// auth.VerifyEmail itself needs U to be an auth.MustVerifyEmail at compile
+// time, which a panel's U is only at run time, so the panel checks the
+// link itself.
 func (p *Panel[U]) verifyEmail(r *web.Request) *web.Response {
-	if emailVerified(auth.User[U](r)) {
+	u := auth.User[U](r)
+	if u == nil {
+		return web.Fail(auth.ErrUnauthenticated)
+	}
+	if emailVerified(u) {
 		return web.Redirect(p.path)
 	}
-	if _, err := auth.VerifyEmail[U](r); err != nil {
+	if err := checkVerificationLink(r, keyOf(u), verificationEmail(u)); err != nil {
 		switch {
 		case errors.Is(err, urls.ErrExpired):
 			return web.Fail(&web.Error{Status: http.StatusForbidden, Message: lang.T(r, "auth.verification.expired"), Err: err})
@@ -199,9 +218,38 @@ func (p *Panel[U]) verifyEmail(r *web.Request) *web.Response {
 		}
 		return web.Fail(err)
 	}
+	column, unverified, _ := verifiedColumn[U]()
+	if column == "" {
+		return web.Fail(fmt.Errorf("panel %s: EmailVerification needs %s to have an EmailVerifiedAt *time.Time or an EmailVerified bool field", p.id, reflect.TypeFor[U]()))
+	}
+	// An EmailVerified bool is unverified when false; an EmailVerifiedAt
+	// time when nil.
+	var verified any = true
+	if unverified == nil {
+		verified = date.Now(r).UTC()
+	}
+	if err := model.Update(r, u, db.Values{column: verified}); err != nil {
+		return web.Fail(err)
+	}
 	notify.Flash(r, notify.Success(lang.Key("auth.verification.done")))
 
 	return auth.RedirectIntended(p.path)
+}
+
+// checkVerificationLink checks the signed link r carries, and that its id
+// and hash name the user with key id and address email.
+func checkVerificationLink(r *web.Request, id, email string) error {
+	if err := urls.Verify(r, r.URL); err != nil {
+		return err
+	}
+	matches := func(name, expected string) int {
+		return subtle.ConstantTimeCompare([]byte(r.PathValue(name)), []byte(expected))
+	}
+	if matches("id", id)&matches("hash", emailHash(email)) != 1 {
+		return auth.ErrInvalidVerificationLink
+	}
+
+	return nil
 }
 
 // checkVerification reports what EmailVerification needs from U.
@@ -213,8 +261,8 @@ func checkVerification[U any]() error {
 	if _, _, ok := verifiedColumn[U](); !ok {
 		errs = append(errs, fmt.Errorf("EmailVerification needs %s to have an EmailVerifiedAt *time.Time or an EmailVerified bool field", reflect.TypeFor[U]()))
 	}
-	if f, ok := reflect.TypeFor[U]().FieldByName("Email"); !ok || f.Type.Kind() != reflect.String {
-		errs = append(errs, fmt.Errorf("EmailVerification needs %s to have a string Email field", reflect.TypeFor[U]()))
+	if _, ok := any(*new(U)).(auth.MustVerifyEmail); !ok {
+		errs = append(errs, fmt.Errorf("EmailVerification needs %s to implement auth.MustVerifyEmail, with value receivers: add HasVerifiedEmail() bool and EmailForVerification() string methods", reflect.TypeFor[U]()))
 	}
 
 	return errors.Join(errs...)

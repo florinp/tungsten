@@ -40,10 +40,10 @@ import (
 )
 
 // Version is the framework's version, sent to the browser in shared props.
-const Version = "0.2.3"
+const Version = "0.3.0"
 
 // Panel is an admin panel for users of type U.
-type Panel[U any] struct {
+type Panel[U auth.Authenticatable] struct {
 	id       string
 	path     string
 	brand    string
@@ -103,7 +103,7 @@ type Panel[U any] struct {
 
 // New returns a panel with ID id, served at "/" + id. It has its own login
 // page; see UseAppLogin to use the app's instead.
-func New[U any](id string) *Panel[U] {
+func New[U auth.Authenticatable](id string) *Panel[U] {
 	return &Panel[U]{id: id, path: "/" + id, brand: "Admin", identifier: "email", throttle: 5, bulkLimit: 10000, locales: []string{lang.Fallback}}
 }
 
@@ -738,14 +738,13 @@ func (p *Panel[U]) page(ctx context.Context, route, recordKey string, op schema.
 	return sign.Page{Panel: p.id, Route: route, RecordKey: recordKey, Operation: string(op), User: userKey[U](ctx)}
 }
 
-// userKey returns the signed-in user's primary key as text, or "" for a
-// guest.
-func userKey[U any](ctx context.Context) string {
+// userKey returns the signed-in user's ID as text, or "" for a guest.
+func userKey[U auth.Authenticatable](ctx context.Context) string {
 	return keyOf(auth.User[U](ctx))
 }
 
 // host is the panel as its resources see it.
-type host[U any] struct{ p *Panel[U] }
+type host[U auth.Authenticatable] struct{ p *Panel[U] }
 
 func (h host[U]) ID() string                      { return h.p.id }
 func (h host[U]) Path(ctx context.Context) string { return h.p.base(ctx) }
@@ -813,4 +812,7 @@ type Any interface {
 	// TenantScopes describes, in a panel with tenancy, how each resource
 	// is scoped to the tenant, by slug; it is nil without tenancy.
 	TenantScopes() map[string]string
+	// RenderExpired answers an Inertia visit to the panel that failed CSRF
+	// protection, or returns nil; the package calls it from app.Errors.
+	RenderExpired(r *web.Request, err error) *web.Response
 }

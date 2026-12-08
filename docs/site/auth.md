@@ -1,6 +1,22 @@
 # Authentication
 
-A panel signs users in with the app's own Laravel for Go authentication. The user type is the panel's type parameter, `panel.New[models.User]`, and the app must sign that type in:
+A panel signs users in with the app's own Laravel for Go authentication. The user type is the panel's type parameter, `panel.New[models.User]`. It implements `auth.Authenticatable`, as Laravel for Go needs, with value receivers:
+
+```go
+func (u User) AuthIdentifier() string { return strconv.FormatInt(u.ID, 10) }
+func (u User) AuthPassword() string   { return u.Password }
+
+func (u User) AuthRememberToken() string {
+	if u.RememberToken == nil {
+		return ""
+	}
+	return *u.RememberToken
+}
+```
+
+The panel keys the signed-in user by `AuthIdentifier()`: their two-factor setup, notifications, queued action runs and signed page references. Return the primary key as text.
+
+The app must sign that type in:
 
 ```go
 Middleware: func(m *laravel.Middleware, cfg *config.Config) {
@@ -100,7 +116,18 @@ u := auth.User[models.User](ctx)
 
 `EmailVerification()` keeps users whose address isn't verified out of the panel. They see a page that says where the link went and sends a new one (six a minute). The link is signed and works for an hour. Registration sends it, and so does changing the address on the profile page, which marks it unverified again. Requests that expect JSON get 403.
 
-The user type needs an `EmailVerifiedAt *time.Time` (or `EmailVerified bool`) field, the field `auth.RequireVerifiedEmail` reads, and a `MailAddress() mail.Address` method. `make:tungsten-user` creates verified users.
+The user type implements `auth.MustVerifyEmail`, which the panel and `auth.RequireVerifiedEmail` ask whether the address is verified, and has a `MailAddress() mail.Address` method:
+
+```go
+func (u User) HasVerifiedEmail() bool       { return u.EmailVerifiedAt != nil }
+func (u User) EmailForVerification() string { return u.Email }
+```
+
+It also needs an `EmailVerifiedAt *time.Time` (or `EmailVerified bool`) field: the panel sets it when the link is opened and clears it when the address changes. `make:tungsten-user` creates verified users. The panel checks all of this at startup.
+
+## Expired pages
+
+Laravel for Go answers a form posted with a CSRF token the session no longer has, such as one left open after the session ended, with `403` and `middleware.ErrCSRFTokenMismatch`. In a panel, an Inertia visit that fails this way goes back to the page it came from, which loads a fresh token, with a "The page expired" notification. An action modal that fails to open this way says the same. Other requests that expect JSON get the framework's `403` with its `X-CSRF-Error: token-mismatch` header. The app's own `Errors.Render` runs before the panel's and can handle the error itself.
 
 ## Two-factor authentication
 

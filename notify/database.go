@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/broadcast"
 	"go.laravel.com/config"
 	"go.laravel.com/date"
@@ -181,10 +182,14 @@ func ChannelName(user string) string { return "tungsten.notifications." + user }
 // ChannelPattern is the channel pattern the package authorizes.
 const ChannelPattern = "tungsten.notifications.{user}"
 
-// UserKey returns u's primary key as text.
+// UserKey returns u's ID as text: its AuthIdentifier, which panels key
+// the signed-in user by, or else its primary key.
 func UserKey[U any](u *U) (string, error) {
 	if u == nil {
 		return "", errors.New("notify: no user")
+	}
+	if a, ok := any(*u).(auth.Authenticatable); ok {
+		return a.AuthIdentifier(), nil
 	}
 	key, err := model.KeyField(reflect.TypeFor[U]())
 	if err != nil {

@@ -12,6 +12,7 @@ import (
 	"go.laravel.com/config"
 	"go.laravel.com/head"
 	"go.laravel.com/inertia"
+	"go.laravel.com/middleware"
 	"go.laravel.com/web"
 
 	"github.com/florinp/tungsten/internal/upload"
@@ -30,7 +31,7 @@ import (
 // The panel applies it to its own pages. Apps can put it on their own routes
 // to send guests to a panel's login instead of the route named "login". It
 // does not run the panel's Access gate.
-type Authenticate[U any] struct{ Panel *Panel[U] }
+type Authenticate[U auth.Authenticatable] struct{ Panel *Panel[U] }
 
 func (m Authenticate[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	if auth.User[U](r) != nil {
@@ -54,7 +55,7 @@ func (m Authenticate[U]) Handle(r *web.Request, next web.Next) *web.Response {
 const intendedKey = "url.intended"
 
 // guest sends signed-in users from the login pages to the dashboard.
-type guest[U any] struct{ p *Panel[U] }
+type guest[U auth.Authenticatable] struct{ p *Panel[U] }
 
 func (m guest[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	if auth.User[U](r) != nil {
@@ -66,7 +67,7 @@ func (m guest[U]) Handle(r *web.Request, next web.Next) *web.Response {
 
 // gate refuses users the panel's Access function denies, with 403 on every
 // panel URL, or by signing them out when LogoutOnDenied is set.
-type gate[U any] struct{ p *Panel[U] }
+type gate[U auth.Authenticatable] struct{ p *Panel[U] }
 
 func (m gate[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	if err := m.p.allowed(r, auth.User[U](r)); err != nil {
@@ -93,7 +94,7 @@ func (p *Panel[U]) allowed(ctx context.Context, u *U) error {
 
 // locale picks the request's locale and puts it in the context, for
 // lang.T and the labels the panel sends.
-type locale[U any] struct{ p *Panel[U] }
+type locale[U auth.Authenticatable] struct{ p *Panel[U] }
 
 func (m locale[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	ctx := context.WithValue(lang.WithLocale(r, m.p.catalogue, m.p.localeOf(r)), currentKey{}, current{id: m.p.id, base: m.p.base, plugin: m.p.plugin})
@@ -108,7 +109,7 @@ func (m locale[U]) Handle(r *web.Request, next web.Next) *web.Response {
 // for the no-flash head script.
 // stage gives the request the signed-in user's upload stage, which file
 // upload fields stage and verify files with (ADR-015).
-type stage[U any] struct{ p *Panel[U] }
+type stage[U auth.Authenticatable] struct{ p *Panel[U] }
 
 func (m stage[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	s := upload.New(m.p.appKey, m.p.id, m.p.uploadDisk, userKey[U](r))
@@ -116,7 +117,7 @@ func (m stage[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	return next(r.WithContext(upload.With(r, s)))
 }
 
-type share[U any] struct{ p *Panel[U] }
+type share[U auth.Authenticatable] struct{ p *Panel[U] }
 
 func (m share[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	m.p.shareShell(r)
@@ -246,7 +247,7 @@ func (p *Panel[U]) shellUser(u *U) *wire.User {
 // shell, instead of the app's error page. Laravel's Registrar.Errors runs
 // outside the Inertia middleware, so the panel does it here. Validation
 // errors, JSON requests and, in debug mode, server errors pass through.
-type errorPages[U any] struct{ p *Panel[U] }
+type errorPages[U auth.Authenticatable] struct{ p *Panel[U] }
 
 func (m errorPages[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	res := next(r)
@@ -275,6 +276,27 @@ func (m errorPages[U]) Handle(r *web.Request, next web.Next) *web.Response {
 	}
 
 	return m.p.errorPage(r, status, err)
+}
+
+// RenderExpired answers an Inertia visit to the panel whose CSRF token
+// no longer matches the session's, such as a form left open while the
+// session expired: it sends the user back to the page, which loads a fresh
+// token, with a notification that the page expired. It returns nil for
+// any other error or request. Laravel for Go checks the token before the
+// panel's middleware runs, so the package calls it from app.Errors rather
+// than errorPages; a JSON request gets the framework's 403 and its
+// X-CSRF-Error header.
+func (p *Panel[U]) RenderExpired(r *web.Request, err error) *web.Response {
+	if !errors.Is(err, middleware.ErrCSRFTokenMismatch) || r.Header.Get("X-Inertia") == "" || !r.RouteIs(p.id+".*") || !r.HasSession() {
+		return nil
+	}
+	r = r.WithContext(lang.WithLocale(r, p.catalogue, p.localeOf(r)))
+	notify.Flash(r, notify.Danger(lang.Key("errors.expired")))
+
+	// 303, so the browser follows it with a GET whatever the visit's
+	// method: Inertia's middleware, which would turn a 302 into a 303,
+	// hasn't run.
+	return web.Back().WithStatus(http.StatusSeeOther)
 }
 
 func (p *Panel[U]) errorPage(r *web.Request, status int, err error) *web.Response {

@@ -7,7 +7,7 @@ ignore ./node_modules
 require (
 	github.com/florinp/tungsten v0.0.0
 	github.com/florinp/tungsten/examples/plugins/announcements v0.0.0
-	go.laravel.com v0.2.0
+	go.laravel.com v0.3.0
 )
 
 replace (

@@ -175,6 +175,7 @@ func TestMFARegistrationAndVerificationCheckTheUserType(t *testing.T) {
 		"another user type":  {panel.New[testapp.User]("admin").MFA(mfa.App(), mfa.RequiredFor(func(context.Context, *testapp.Post) bool { return true })), "mfa.RequiredFor takes a func of *testapp.Post"},
 		"email without mail": {panel.New[testapp.User]("admin").MFA(mfa.Email()), "mfa.Email mails users their codes"},
 		"verification":       {panel.New[testapp.User]("admin").EmailVerification(), "EmailVerifiedAt"},
+		"verification needs": {panel.New[testapp.User]("admin").EmailVerification(), "auth.MustVerifyEmail"},
 	}
 	for name, c := range cases {
 		if err := c.p.Check(); err == nil || !strings.Contains(err.Error(), c.want) {

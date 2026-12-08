@@ -104,6 +104,16 @@ func (p *Package) Register(app *laravel.Registrar) error {
 			}
 		})
 	}
+	// A panel's form posted with a stale CSRF token goes back to its page
+	// with a notice, not to the framework's 403 page.
+	app.Errors(web.Errors{Render: func(r *web.Request, err error) *web.Response {
+		for _, pn := range p.panels {
+			if res := pn.RenderExpired(r, err); res != nil {
+				return res
+			}
+		}
+		return nil
+	}})
 	app.Commands(
 		&InstallCommand{}, &PluginCommand{}, &UpgradeCommand{doctor: &DoctorCommand{panels: p.panels}}, &DoctorCommand{panels: p.panels},
 		&MakeResourceCommand{}, &MakePanelCommand{}, &MakePageCommand{}, &MakeWidgetCommand{}, &MakeUserCommand{panels: p.panels},

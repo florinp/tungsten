@@ -17,6 +17,7 @@ import (
 	"strings"
 	"testing"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/laraveltest"
 	"go.laravel.com/model"
 	"go.laravel.com/webtest"
@@ -83,7 +84,7 @@ func (p *PanelTester) Host(host string) *PanelTester {
 }
 
 // ActingAs signs in u for every later request.
-func (p *PanelTester) ActingAs[U any](u *U) *PanelTester {
+func (p *PanelTester) ActingAs[U auth.Authenticatable](u *U) *PanelTester {
 	p.client = p.client.ActingAs(u)
 
 	return p

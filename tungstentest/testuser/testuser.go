@@ -16,6 +16,7 @@ import (
 	"embed"
 	"io/fs"
 	"slices"
+	"strconv"
 	"time"
 
 	laravel "go.laravel.com"
@@ -44,6 +45,20 @@ type User struct {
 	IsAdmin       bool      `json:"is_admin"`
 	CreatedAt     time.Time `json:"created_at"`
 	UpdatedAt     time.Time `json:"updated_at"`
+}
+
+// AuthIdentifier, AuthPassword and AuthRememberToken implement
+// auth.Authenticatable.
+func (u User) AuthIdentifier() string { return strconv.FormatInt(u.ID, 10) }
+
+func (u User) AuthPassword() string { return u.Password }
+
+func (u User) AuthRememberToken() string {
+	if u.RememberToken == nil {
+		return ""
+	}
+
+	return *u.RememberToken
 }
 
 // Users makes users who are not admins.
