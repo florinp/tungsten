@@ -1,7 +1,6 @@
 {
   "version": "0.3.0",
   "protocol": 1,
-  "registry": "florinp/tungsten-registry#v0.3.0",
   "files": {
     "resources/js/components/tungsten/actions/action-button.tsx": "108f5cc918626372428c998f6d7fff4ede80a9b7417833d045126f8b31094a02",
     "resources/js/components/tungsten/actions/actions-layout.tsx": "699e6e73b4aa238113304a9154e48f570900015c84d36dd0beaa3600a8fd232d",
@@ -92,6 +91,7 @@
     "table-reorder",
     "table-summaries"
   ],
+  "registry": "florinp/tungsten-registry#v0.3.0",
   "plugins": {
     "@announcements": {
       "url": "http://localhost:8778/r/{name}.json",
@@ -103,5 +103,15 @@
         "resources/js/components/announcements/register.ts": "e484323eaf7da0c349b8a1ecfdc4079c1a16f3bd955979ed4e624a294ee82415"
       }
     }
+  },
+  "skills": {
+    ".agents/skills/testing-tungsten-panels/SKILL.md": "240d098d97eb8389aca61ac0696d0f827cd2d2d9828788c9fa23451aa18015d2",
+    ".agents/skills/tungsten-auth-and-tenancy/SKILL.md": "179c49e7c369bc5008752196ef343bd2f5245aa05386a2f4414e1898cf1309f7",
+    ".agents/skills/tungsten-forms-and-infolists/SKILL.md": "ca0a0eab06f7cad6de1a609141361d11c1e87f782e090313a33121f3bd082238",
+    ".agents/skills/tungsten-frontend/SKILL.md": "ef802059c0a2da1c08265c99e30a39c6cf16532a49c56ff2ff7585967f25a64e",
+    ".agents/skills/tungsten-tables-and-actions/SKILL.md": "f3d88305107fd0d8e1697ecc2a200c568c25ad429672e874b0e0d675d29cc0bb",
+    ".agents/skills/tungsten-widgets-and-pages/SKILL.md": "cb1ca9c7c14f13174129d19587255d43532651898ff15259b3964fb566aaf544",
+    ".agents/skills/writing-tungsten-panels/SKILL.md": "cc7c4e9f8e9493805229df1a3aa10b7c98374788ec47a04a145a3e0f5c9c83e9",
+    ".agents/skills/writing-tungsten-panels/scripts/docs-path.sh": "ae31cf02d18005f9c94a469da697293041b71f89fd99cdc29cdffdc3983cb726"
   }
 }
