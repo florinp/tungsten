@@ -5,7 +5,7 @@ import (
 	"reflect"
 )
 
-// Localize returns v with every Text made by Key or Lower resolved for the
+// Localize returns v with every Text made by Key, Trans or Lower resolved for the
 // locale in ctx, wherever it sits: in struct fields, slices, maps and
 // interface values. The parts of v that hold none are shared, not copied.
 // The panel runs it over everything it sends to the browser, so builders

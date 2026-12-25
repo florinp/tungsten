@@ -145,7 +145,7 @@ There are no Filament-style lifecycle hooks (`mutateFormDataBeforeCreate`, `afte
 - Name things in the user's terms and let defaults work: the label of `published_at` is already "Published at", and the slug of `KitchenSink` is `kitchen-sinks`. Set `Label` only when the default reads wrong.
 - Keep option lists, status-to-colour functions and small helpers in the resource's file, below the definition. Share them between form, table and infolist rather than repeating literals.
 - Use semantic colours (`theme.Success`, `theme.Danger`, `theme.Gray`), never palette shades, in Go.
-- Every builder method that takes a label takes a `lang.Text`, from `github.com/florinp/tungsten/lang`. Use `lang.Key("posts.fields.title")` in apps with more than one locale (`i18n.md`).
+- Every builder method that takes a label takes a `lang.Text`, from `github.com/florinp/tungsten/lang`. Use `lang.Key("posts.fields.title")` in apps with more than one locale, or `lang.Trans("Title")` when the app keeps its translations in Laravel's own `lang` files (`i18n.md`).
 - Query models with `go.laravel.com/model` inside callbacks, and pass the callback's context (`c`, `ctx`) through. In a tenant panel, scope your own queries with `tenancy.Scope`.
 - Opt-in UI (rich, markdown and code editors, builder, query builder, grouping, summaries, reordering, global search) needs `laravel tungsten:install --with <items>`. A field without its UI shows a note with the command, and `tungsten:doctor` names the missing items.
 - Write comments only for a non-obvious why, as the rest of the app does.

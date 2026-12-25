@@ -3,6 +3,7 @@ package lang
 import (
 	"context"
 	"embed"
+	"encoding/json/jsontext"
 	"encoding/json/v2"
 	"fmt"
 	"io/fs"
@@ -32,7 +33,8 @@ type Catalogue struct {
 
 // NewCatalogue returns the framework's catalogue with the messages in each
 // of apps on top. Each fs.FS holds files named <locale>.json, such as
-// de.json, each a flat JSON object of keys and messages; files in a
+// de.json, each a flat JSON object of keys and messages, where a message may
+// be an object of plural forms as in Laravel's own files; files in a
 // subdirectory named lang are read too, so an embed.FS of "lang/*.json"
 // works as it is.
 func NewCatalogue(apps ...fs.FS) (*Catalogue, error) {
@@ -104,9 +106,19 @@ func (c *Catalogue) load(fsys fs.FS, dir string) error {
 		if err != nil {
 			return err
 		}
-		var messages map[string]string
-		if err := json.Unmarshal(raw, &messages); err != nil {
+		var entries map[string]jsontext.Value
+		if err := json.Unmarshal(raw, &entries); err != nil {
 			return fmt.Errorf("lang: %s: %w", file, err)
+		}
+		messages := make(map[string]string, len(entries))
+		for key, value := range entries {
+			text, ok, err := parseMessage(value)
+			if err != nil {
+				return fmt.Errorf("lang: %s: the message of %q %w", file, key, err)
+			}
+			if ok {
+				messages[key] = text
+			}
 		}
 		if c.messages[locale] == nil {
 			c.messages[locale] = map[string]string{}
@@ -168,7 +180,8 @@ func (c *Catalogue) Dir(locale string) string {
 	return "ltr"
 }
 
-// Message returns the message for key in locale, or in the fallback locale.
+// Message returns the message for key in locale, or in the fallback locale. A
+// message with plural forms has them all, for Choice to pick from.
 func (c *Catalogue) Message(locale, key string) (string, bool) {
 	if text, ok := c.messages[locale][key]; ok {
 		return text, true

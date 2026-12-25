@@ -2,6 +2,7 @@ package tungsten_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 	"testing/fstest"
 
@@ -16,6 +17,7 @@ import (
 	"github.com/florinp/tungsten/action"
 	"github.com/florinp/tungsten/internal/runs"
 	"github.com/florinp/tungsten/internal/testapp"
+	"github.com/florinp/tungsten/lang"
 	"github.com/florinp/tungsten/panel"
 	"github.com/florinp/tungsten/resource"
 	"github.com/florinp/tungsten/table"
@@ -139,5 +141,26 @@ func TestAQueuedRunsLocaleIsLaravelsToo(t *testing.T) {
 	}
 	if fmt.Sprint(cat.Description) != "Hallo" {
 		t.Errorf("lang.Get answered %q in the job, want Hallo", fmt.Sprint(cat.Description))
+	}
+}
+
+func TestTransLabelsUseLaravelsTranslations(t *testing.T) {
+	p := testapp.Panel().Translations(german).Locales("en", "de").
+		UserMenu(panel.MenuLink(lang.Trans("Hello"), "/hello"), panel.MenuLink(lang.Trans("Hello :name", lang.Args{"name": lang.Trans("Hello")}), "/name"))
+	client, _ := localeClient(t, p, "en")
+	admin := adminPanel(t, client)
+
+	labels := func() (out []string) {
+		for _, item := range admin.Shared().UserMenu {
+			out = append(out, item.Label)
+		}
+		return out
+	}
+	if got := labels(); !slices.Contains(got, "Hello") || !slices.Contains(got, "Hello Hello") {
+		t.Errorf("in English the menu is %q", got)
+	}
+	admin.SwitchLocale("de")
+	if got := labels(); !slices.Contains(got, "Hallo") || !slices.Contains(got, "Hello Hallo") {
+		t.Errorf("in German the menu is %q", got)
 	}
 }
