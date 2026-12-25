@@ -28,6 +28,14 @@ Then run `npm run types:check` and `npm run build`.
 
 The sync also installs the npm dependencies of the stock shadcn items the registry uses, as `shadcn add` does. That can turn an exact version you pinned in `package.json` back into a caret range; check the `package.json` diff.
 
+## Changes in the next release
+
+- **A panel with `Locales` sets Laravel's locale too.** `lang.Get` from `go.laravel.com/lang`, and mail, notifications and jobs sent from the panel, now use the language the panel picked, where they used `APP_LOCALE`.
+- **A panel without `Locales` follows Laravel's locale.** With `APP_LOCALE=de` and a German catalogue, a panel that was in English is now in German. Call `Locales("en")` to keep it in English.
+- **Catalogues read Laravel's plural objects**, such as `{"one": "…", "few": "…", "other": "…"}`, and **`lang.Trans`** makes a label from Laravel's own translations ([Translations](./i18n.md)).
+
+The browser needs the next `@tungsten-admin/core` to pick between those plural forms.
+
 ## Changes in 0.5.0
 
 0.5.0 moves from Laravel for Go v0.3.0 to v0.5.0; there is no Tungsten 0.4. Apply [its upgrade guide](https://github.com/laravel/go-framework/blob/0.x/docs/upgrade.md) to your app, v0.4.0 first and then v0.5.0. In code written for a panel, look for:

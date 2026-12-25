@@ -25,8 +25,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	laravellang "go.laravel.com/lang"
 	"golang.org/x/text/feature/plural"
-	"golang.org/x/text/language"
 )
 
 // Text is a label: literal text, or a key made by Key and resolved for the
@@ -36,18 +36,35 @@ type Text string
 // Args fill a message's :name placeholders.
 type Args map[string]any
 
-// A Text made by Key or Lower starts with a marker no literal starts with.
+// A Text made by Key, Trans or Lower starts with a marker no literal starts with.
 const (
 	keyMarker   = "\x00k:"
 	lowerMarker = "\x00l:"
+	transMarker = "\x00t:"
 	argsSep     = "\x00"
 )
 
 // Key returns a Text that resolves to the translation of key, with args
 // filled in. An arg may itself be a Text made by Key.
 func Key(key string, args ...Args) Text {
-	if len(args) == 0 || len(args[0]) == 0 {
-		return Text(keyMarker + key)
+	return Text(keyMarker + key + encodeArgs(args))
+}
+
+// Trans returns a Text that resolves to Laravel's translation of text, which
+// is in English, with args filled in: what lang.Get of go.laravel.com/lang
+// answers for the app's own lang files. An arg may itself be a Text.
+//
+//	form.TextInput("title").Label(lang.Trans("Title"))
+//
+// Text without a translation reads as written.
+func Trans(text string, args ...Args) Text {
+	return Text(transMarker + text + encodeArgs(args))
+}
+
+// encodeArgs returns args as the end of a marked Text, or "" without any.
+func encodeArgs(args []Args) string {
+	if len(first(args)) == 0 {
+		return ""
 	}
 	encoded := map[string]string{}
 	for name, value := range args[0] {
@@ -55,10 +72,46 @@ func Key(key string, args ...Args) Text {
 	}
 	raw, err := json.Marshal(encoded, json.Deterministic(true))
 	if err != nil {
-		return Text(keyMarker + key)
+		return ""
 	}
 
-	return Text(keyMarker + key + argsSep + string(raw))
+	return argsSep + string(raw)
+}
+
+// decode splits what follows a marker into its key or text and its args,
+// resolved for the locale in ctx.
+func decode(ctx context.Context, s string) (string, Args) {
+	key, raw, _ := strings.Cut(s, argsSep)
+	if raw == "" {
+		return key, nil
+	}
+	var encoded map[string]string
+	if json.Unmarshal([]byte(raw), &encoded) != nil {
+		return key, nil
+	}
+	args := make(Args, len(encoded))
+	for name, value := range encoded {
+		args[name] = Resolve(ctx, value)
+	}
+
+	return key, args
+}
+
+// laravelText returns Laravel's translation of text. Get panics without an
+// application in ctx, such as when an error is logged; text is then used as
+// it is.
+func laravelText(ctx context.Context, text string, args Args) (out string) {
+	defer func() {
+		if recover() != nil {
+			out = fill(ctx, text, args)
+		}
+	}()
+	pairs := make([]any, 0, 2*len(args))
+	for name, value := range args {
+		pairs = append(pairs, name, value)
+	}
+
+	return laravellang.Get(ctx, text, pairs...)
 }
 
 // Lower returns a Text that resolves to t with its first letter in lower
@@ -81,32 +134,25 @@ func (t Text) marked() bool { return marked(string(t)) }
 // String returns the text as it is, unresolved; use Resolve to show it.
 func (t Text) String() string { return string(t) }
 
-// Resolve returns s with a key made by Key or Lower looked up for the
+// Resolve returns s with a key made by Key, Trans or Lower looked up for the
 // locale in ctx. Any other string is returned as it is.
 func Resolve(ctx context.Context, s string) string {
 	switch {
 	case strings.HasPrefix(s, lowerMarker):
 		return lowerFirst(Resolve(ctx, s[len(lowerMarker):]))
 	case strings.HasPrefix(s, keyMarker):
-		key, raw, _ := strings.Cut(s[len(keyMarker):], argsSep)
-		var args Args
-		if raw != "" {
-			var encoded map[string]string
-			if json.Unmarshal([]byte(raw), &encoded) == nil {
-				args = make(Args, len(encoded))
-				for name, value := range encoded {
-					args[name] = Resolve(ctx, value)
-				}
-			}
-		}
+		key, args := decode(ctx, s[len(keyMarker):])
 		return T(ctx, key, args)
+	case strings.HasPrefix(s, transMarker):
+		text, args := decode(ctx, s[len(transMarker):])
+		return laravelText(ctx, text, args)
 	}
 
 	return s
 }
 
 func marked(s string) bool {
-	return strings.HasPrefix(s, keyMarker) || strings.HasPrefix(s, lowerMarker)
+	return strings.HasPrefix(s, keyMarker) || strings.HasPrefix(s, lowerMarker) || strings.HasPrefix(s, transMarker)
 }
 
 // T returns the translation of key for the locale in ctx, with args filled
@@ -119,13 +165,15 @@ func T(ctx context.Context, key string, args ...Args) string {
 		return key
 	}
 
-	return fill(ctx, text, first(args))
+	return fill(ctx, uncounted(text), first(args))
 }
 
 // Choice returns the translation of key for count n. The message lists its
 // forms separated by "|": "{0} No posts|{1} One post|[2,*] :count posts"
 // picks by exact count or range, and "One post|:count posts" picks by the
-// locale's plural rules. :count is filled with n.
+// locale's plural rules. A message may also be a JSON object of plural forms,
+// as in Laravel's translation files, for languages with more than two.
+// :count is filled with n.
 func Choice(ctx context.Context, key string, n int, args ...Args) string {
 	tr := from(ctx)
 	text, ok := tr.lookup(key)
@@ -141,7 +189,9 @@ func Choice(ctx context.Context, key string, n int, args ...Args) string {
 // Lookup returns the message template for key in the locale in ctx,
 // unfilled, and whether a catalogue has it.
 func Lookup(ctx context.Context, key string) (string, bool) {
-	return from(ctx).lookup(key)
+	text, ok := from(ctx).lookup(key)
+
+	return uncounted(text), ok
 }
 
 // Locale returns the locale of ctx, such as "de".
@@ -210,7 +260,7 @@ func choose(locale, text string, n int) string {
 	var plain []string
 	for _, form := range forms {
 		form = strings.TrimSpace(form)
-		if body, ok := matchesCount(form, n); ok {
+		if body, ok := matchesCount(locale, form, n); ok {
 			return body
 		}
 		if !strings.HasPrefix(form, "{") && !strings.HasPrefix(form, "[") {
@@ -220,21 +270,23 @@ func choose(locale, text string, n int) string {
 	if len(plain) == 0 {
 		return strings.TrimSpace(forms[len(forms)-1])
 	}
-	tag, _ := language.Parse(locale)
-	if plural.Cardinal.MatchPlural(tag, n, 0, 0, 0, 0) == plural.One || len(plain) == 1 {
+	if pluralForm(locale, n) == plural.One || len(plain) == 1 {
 		return plain[0]
 	}
 
 	return plain[1]
 }
 
-// matchesCount reports whether form starts with "{n}", "[a,b]" or "[a,*]"
-// matching n, and returns the form without it.
-func matchesCount(form string, n int) (string, bool) {
+// matchesCount reports whether form starts with "{n}", "[a,b]", "[a,*]" or a
+// plural category of locale such as "{few}", matching n, and returns the form without it.
+func matchesCount(locale, form string, n int) (string, bool) {
 	if strings.HasPrefix(form, "{") {
 		end := strings.Index(form, "}")
 		if end < 0 {
 			return "", false
+		}
+		if matchesCategory(locale, form[1:end], n) {
+			return strings.TrimSpace(form[end+1:]), true
 		}
 		for v := range strings.SplitSeq(form[1:end], ",") {
 			if want, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && want == n {

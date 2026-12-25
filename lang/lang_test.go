@@ -150,6 +150,10 @@ func TestLocalesKnowTheirNameAndDirection(t *testing.T) {
 func TestABadCatalogueFailsToLoad(t *testing.T) {
 	for name, fsys := range map[string]fstest.MapFS{
 		"bad json":   {"de.json": {Data: []byte(`{"a": 1}`)}},
+		"no other":   {"de.json": {Data: []byte(`{"a": {"one": "x"}}`)}},
+		"bad form":   {"de.json": {Data: []byte(`{"a": {"some": "x", "other": "y"}}`)}},
+		"bad number": {"de.json": {Data: []byte(`{"a": {"=x": "x", "other": "y"}}`)}},
+		"a pipe":     {"de.json": {Data: []byte(`{"a": {"one": "x|y", "other": "y"}}`)}},
 		"bad locale": {"not a locale!.json": {Data: []byte(`{}`)}},
 	} {
 		if _, err := lang.NewCatalogue(fsys); err == nil {
@@ -170,5 +174,43 @@ func TestMatchFindsALocaleAsLaravelDoes(t *testing.T) {
 		if got, ok := c.Match(locale); got != want || ok != (want != "") {
 			t.Errorf("Match(%q) is %q, %t, want %q", locale, got, ok, want)
 		}
+	}
+}
+
+func TestPluralObjectsPickAFormByCategory(t *testing.T) {
+	c, err := lang.NewCatalogue(lang.ForBrowser(fstest.MapFS{"cs.json": {Data: []byte(`{
+		"posts.count": {"=0": "Žádné", "one": ":count příspěvek", "few": ":count příspěvky", "other": ":count příspěvků"},
+		"tables.selection.count": {"other": ""},
+		"tables.groups.count": {"other": ":count skupin"}
+	}`)}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := lang.WithLocale(context.Background(), c, "cs")
+	for n, want := range map[int]string{0: "Žádné", 1: "1 příspěvek", 3: "3 příspěvky", 5: "5 příspěvků", 22: "22 příspěvků"} {
+		if got := lang.Choice(ctx, "posts.count", n); got != want {
+			t.Errorf("%d gives %q, want %q", n, got, want)
+		}
+	}
+	if got := lang.T(ctx, "posts.count", lang.Args{"count": 9}); got != "9 příspěvků" {
+		t.Errorf("without a count to choose by, T gives %q, want the other form", got)
+	}
+	if got := lang.Choice(ctx, "tables.selection.count", 2); got != "2 records selected" {
+		t.Errorf("forms not written yet give %q, want English", got)
+	}
+	if got := lang.Choice(ctx, "tables.groups.count", 1); got != "1 skupin" {
+		t.Errorf("a message with only other gives %q", got)
+	}
+	// The browser's t.choice reads this form.
+	if got, want := c.Client("cs")["posts.count"], "{0} Žádné|{few} :count příspěvky|{one} :count příspěvek|[*,*] :count příspěvků"; got != want {
+		t.Errorf("the browser gets %q, want %q", got, want)
+	}
+}
+
+func TestTransReadsAsWrittenOutsideAnApplication(t *testing.T) {
+	ctx := german(t)
+	text := lang.Trans("Edit :label", lang.Args{"label": lang.Key("posts.label")})
+	if got := text.Resolve(ctx); got != "Edit Beitrag" {
+		t.Errorf("got %q, want the English text filled in", got)
 	}
 }
