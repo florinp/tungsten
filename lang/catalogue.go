@@ -124,6 +124,25 @@ func (c *Catalogue) Has(locale string) bool {
 	return ok
 }
 
+// Locales returns the locales the catalogue has messages for, sorted.
+func (c *Catalogue) Locales() []string { return slices.Sorted(maps.Keys(c.messages)) }
+
+// Match returns the catalogue's locale for locale, as Laravel looks one up:
+// whatever its case and separator, and without its region when the region has
+// no messages of its own, so "pt_BR" matches "pt-BR", else "pt".
+func (c *Catalogue) Match(locale string) (string, bool) {
+	normalize := func(l string) string { return strings.ToLower(strings.ReplaceAll(l, "-", "_")) }
+	for want := normalize(locale); want != ""; want = want[:max(strings.LastIndexByte(want, '_'), 0)] {
+		for _, l := range c.Locales() {
+			if normalize(l) == want {
+				return l, true
+			}
+		}
+	}
+
+	return "", false
+}
+
 // Name returns the locale's own name for itself, such as "Deutsch", from
 // its "locale.name" key, or the locale code.
 func (c *Catalogue) Name(locale string) string {

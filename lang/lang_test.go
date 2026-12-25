@@ -157,3 +157,18 @@ func TestABadCatalogueFailsToLoad(t *testing.T) {
 		}
 	}
 }
+
+func TestMatchFindsALocaleAsLaravelDoes(t *testing.T) {
+	c, err := lang.NewCatalogue(fstest.MapFS{
+		"pt.json":    {Data: []byte(`{}`)},
+		"pt-BR.json": {Data: []byte(`{}`)},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for locale, want := range map[string]string{"en": "en", "pt_BR": "pt-BR", "pt_PT": "pt", "PT": "pt", "es": "", "": ""} {
+		if got, ok := c.Match(locale); got != want || ok != (want != "") {
+			t.Errorf("Match(%q) is %q, %t, want %q", locale, got, ok, want)
+		}
+	}
+}
