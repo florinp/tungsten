@@ -181,7 +181,7 @@ func (p *Panel[U]) login(r *web.Request) *web.Response {
 	login := state.String(p.identifier)
 	remember, _ := state["remember"].(bool)
 
-	key := "tungsten.login:" + p.id + ":" + strings.ToLower(login) + "|" + r.IP()
+	key := "tungsten.login:" + p.id + ":" + strings.ToLower(login) + "|" + r.IPNetwork()
 	limit := rate.PerMinute(p.throttle)
 	if _, err := rate.Attempt(r, key, limit); err != nil {
 		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
@@ -257,7 +257,7 @@ func (p *Panel[U]) sendResetLink(r *web.Request) *web.Response {
 		return res
 	}
 	email := state.String("email")
-	if _, err := rate.Attempt(r, "tungsten.password:"+p.id+":"+r.IP(), rate.PerMinute(p.throttle)); err != nil {
+	if _, err := rate.Attempt(r, "tungsten.password:"+p.id+":"+r.IPNetwork(), rate.PerMinute(p.throttle)); err != nil {
 		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
 			return web.Fail(tooMany.On("email", lang.T(r, "auth.password-request.throttled")))
 		}
@@ -308,7 +308,7 @@ type ResetPasswordMail struct {
 }
 
 // Build returns the email.
-func (m ResetPasswordMail) Build() mail.Message {
+func (m ResetPasswordMail) Build(context.Context) mail.Message {
 	link := html.EscapeString(m.URL)
 	body := "<p>" + html.EscapeString(m.Intro) + "</p>" +
 		`<p><a href="` + link + `">` + html.EscapeString(m.Action) + "</a></p>" +

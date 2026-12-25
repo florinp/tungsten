@@ -199,7 +199,7 @@ func (m *managed[T, R]) resourceFor(owner *Resource[T], rec *T, readOnly bool) (
 			if err := source.FillTenant(ctx, created); err != nil {
 				return err
 			}
-			return model.CreateRelated(ctx, rec, m.name, created)
+			return model.CreateRelated(ctx, rec, created, m.name)
 		},
 		defaults: ra.add,
 		readOnly: readOnly,
@@ -469,7 +469,7 @@ func (ra *relationActions[T, R]) attach(t *table.Table[R]) *action.Action {
 		Schema(ra.picker(query)).
 		Authorize(func(c action.Context) error { return ra.can(c, Attach, nil) }).
 		Handle(func(c action.Context) error {
-			return model.Attach(c, ra.rec, ra.rel.Name, ra.pickedKeys(c)...)
+			return model.AttachTo(c, ra.rec, ra.rel.Name, ra.pickedKeys(c)...)
 		})
 }
 
@@ -485,7 +485,7 @@ func (ra *relationActions[T, R]) detach(t *table.Table[R]) *action.RecordAction[
 		ModalSubmitLabel(lang.Key("actions.detach.submit")).
 		Authorize(func(c action.Context, rec *R) error { return ra.can(c, Detach, rec) }).
 		Handle(func(c action.Context, rec *R) error {
-			_, err := model.Detach(c, ra.rec, ra.rel.Name, reflect.ValueOf(rec).Elem().FieldByIndex(key.Index).Interface())
+			_, err := model.DetachFrom(c, ra.rec, ra.rel.Name, reflect.ValueOf(rec).Elem().FieldByIndex(key.Index).Interface())
 			return err
 		})
 }
@@ -506,7 +506,7 @@ func (ra *relationActions[T, R]) detachBulk(t *table.Table[R]) *action.BulkActio
 			for i := range recs {
 				keys[i] = reflect.ValueOf(recs[i]).FieldByIndex(key.Index).Interface()
 			}
-			_, err := model.Detach(c, ra.rec, ra.rel.Name, keys...)
+			_, err := model.DetachFrom(c, ra.rec, ra.rel.Name, keys...)
 			return err
 		})
 }

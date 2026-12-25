@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 // User signs in to the panel. Only admins pass its access gate.
@@ -74,6 +75,8 @@ type Event struct {
 
 // Category is a simple resource: it is created and edited in modals.
 type Category struct {
+	model.Model
+
 	ID          int64     `json:"id"`
 	Name        string    `json:"name"`
 	Slug        string    `json:"slug"`
@@ -85,6 +88,8 @@ type Category struct {
 // Article has every kind of relationship field: a searchable author, a
 // post from the posts resource's scope, categories, comments, and files.
 type Article struct {
+	model.Model
+
 	ID       int64  `json:"id"`
 	Title    string `json:"title"`
 	AuthorID *int64 `json:"author_id"`
@@ -103,6 +108,8 @@ type Article struct {
 
 // Comment belongs to an article; it may be dissociated from it.
 type Comment struct {
+	model.Model
+
 	ID        int64     `json:"id"`
 	ArticleID *int64    `json:"article_id"`
 	Body      string    `json:"body"`

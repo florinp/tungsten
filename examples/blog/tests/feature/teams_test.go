@@ -21,7 +21,7 @@ func writerIn(t *testing.T, client *laraveltest.Client, teams ...*models.Team) m
 
 	writer := client.Create(factories.User)
 	for _, team := range teams {
-		if err := model.Attach(client.Context(), team, "members", writer.ID); err != nil {
+		if err := model.AttachTo(client.Context(), team, "members", writer.ID); err != nil {
 			t.Fatal(err)
 		}
 	}

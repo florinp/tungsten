@@ -22,7 +22,7 @@ func TestTheViewPageShowsTheInfolist(t *testing.T) {
 	ada := client.Create(testapp.Users, func(u *testapp.User) { u.Name = "Ada" })
 	article := client.Create(testapp.Articles, func(a *testapp.Article) { a.Title = "Notes"; a.AuthorID = &ada.ID })
 	cat := client.Create(testapp.Categories, func(c *testapp.Category) { c.Name = "Go" })
-	if err := model.Attach(client.Context(), &article, "categories", cat.ID); err != nil {
+	if err := model.AttachTo(client.Context(), &article, "categories", cat.ID); err != nil {
 		t.Fatal(err)
 	}
 	client.Create(testapp.Comments, func(c *testapp.Comment) { c.ArticleID = &article.ID; c.Body = "First" })

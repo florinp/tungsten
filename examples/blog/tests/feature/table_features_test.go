@@ -23,7 +23,7 @@ func TestTheAdvancedFilterFindsPostsByNestedRules(t *testing.T) {
 	quiet := client.Create(factories.Post, titled("Go modules"), views(3))
 	star := client.Create(factories.Post, titled("Crabs"), views(5), featured)
 	tag := client.Create(factories.Tag, func(x *models.Tag) { x.Name = "rust" })
-	if err := model.Attach(client.Context(), &star, "tags", tag.ID); err != nil {
+	if err := model.AttachTo(client.Context(), &star, "tags", tag.ID); err != nil {
 		t.Fatal(err)
 	}
 

@@ -161,7 +161,7 @@ func TestTwoPanelsHaveTheirOwnUsersAndThemes(t *testing.T) {
 	client.Create(factories.Post, func(p *models.Post) { p.Title = "Draft"; p.Status = models.PostDraft })
 
 	team := client.Create(factories.Team)
-	if err := model.Attach(client.Context(), &team, "members", writer.ID); err != nil {
+	if err := model.AttachTo(client.Context(), &team, "members", writer.ID); err != nil {
 		t.Fatal(err)
 	}
 

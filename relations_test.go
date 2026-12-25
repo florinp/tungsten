@@ -92,7 +92,7 @@ func TestACheckboxListSyncsAManyToManyRelationship(t *testing.T) {
 	cats := client.CreateMany(3, testapp.Categories)
 	article := client.Create(testapp.Articles)
 	ctx := client.Context()
-	if err := model.Attach(ctx, &article, "categories", cats[0].ID); err != nil {
+	if err := model.AttachTo(ctx, &article, "categories", cats[0].ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -145,7 +145,7 @@ func TestRelationColumnsShowSortAndSearch(t *testing.T) {
 	client.Create(testapp.Comments, func(c *testapp.Comment) { c.ArticleID = &a.ID })
 	client.Create(testapp.Comments, func(c *testapp.Comment) { c.ArticleID = &a.ID })
 	cat := client.Create(testapp.Categories, func(c *testapp.Category) { c.Name = "Go" })
-	if err := model.Attach(client.Context(), &b, "categories", cat.ID); err != nil {
+	if err := model.AttachTo(client.Context(), &b, "categories", cat.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -196,7 +196,7 @@ func TestARelationManagerAttachesAndDetachesManyToManyRecords(t *testing.T) {
 	article := client.Create(testapp.Articles)
 	attached := client.Create(testapp.Categories, func(c *testapp.Category) { c.Name = "Attached" })
 	free := client.Create(testapp.Categories, func(c *testapp.Category) { c.Name = "Free" })
-	if err := model.Attach(client.Context(), &article, "categories", attached.ID); err != nil {
+	if err := model.AttachTo(client.Context(), &article, "categories", attached.ID); err != nil {
 		t.Fatal(err)
 	}
 

@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 // PitchStatus is where a pitch stands.
 type PitchStatus string
@@ -14,6 +18,8 @@ const (
 // Pitch is a team's idea for a post. It belongs to its team by team_id,
 // which the writers' panel sets and scopes by.
 type Pitch struct {
+	model.Model
+
 	ID        int64       `json:"id"`
 	TeamID    int64       `json:"team_id"`
 	Title     string      `json:"title"`

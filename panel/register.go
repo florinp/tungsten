@@ -65,7 +65,7 @@ func (p *Panel[U]) register(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if _, err := rate.Attempt(r, "tungsten.register:"+p.id+":"+r.IP(), rate.PerMinute(p.throttle)); err != nil {
+	if _, err := rate.Attempt(r, "tungsten.register:"+p.id+":"+r.IPNetwork(), rate.PerMinute(p.throttle)); err != nil {
 		if tooMany, ok := errors.AsType[*rate.TooManyAttemptsError](err); ok {
 			return web.Fail(tooMany.On("email", lang.T(r, "auth.register.throttled")))
 		}

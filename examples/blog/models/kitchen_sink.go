@@ -4,11 +4,14 @@ import (
 	"time"
 
 	"go.laravel.com/db"
+	"go.laravel.com/model"
 )
 
 // KitchenSink is a record with one column per v1 form field, edited by the
 // admin's kitchen-sink resource.
 type KitchenSink struct {
+	model.Model
+
 	ID          int64                         `json:"id"`
 	Name        string                        `json:"name"`
 	Email       string                        `json:"email"`

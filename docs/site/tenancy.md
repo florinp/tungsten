@@ -102,7 +102,7 @@ tenancy.Config[models.User, models.Team]{
 		if err := model.Create(ctx, &team); err != nil {
 			return nil, err
 		}
-		return &team, model.Attach(ctx, &team, "members", u.ID)
+		return &team, model.AttachTo(ctx, &team, "members", u.ID)
 	},
 	Profile: teamForm,
 	SaveProfile: func(ctx context.Context, t *models.Team, state schema.State) error {

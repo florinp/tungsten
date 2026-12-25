@@ -63,9 +63,37 @@ const shownFrom: Record<string, string> = {
 const aligned: Record<string, string> = { center: 'text-center', end: 'text-end' };
 // The record actions stay at the table's end while its columns scroll
 // under them, on an opaque background that follows the row's hover and
-// selected states.
+// selected states. A line sets them off only while there are columns under
+// them (useColumnsUnderEnd).
 const stickyEnd =
-  'sticky end-0 z-[1] bg-background transition-colors shadow-[inset_1px_0_0_var(--border)] rtl:shadow-[inset_-1px_0_0_var(--border)] [tr:hover>&]:bg-[color-mix(in_srgb,var(--muted)_50%,var(--background))] [tr:has([aria-expanded=true])>&]:bg-[color-mix(in_srgb,var(--muted)_50%,var(--background))] [tr[data-state=selected]>&]:bg-muted';
+  'sticky end-0 z-[1] bg-background transition-colors in-data-columns-under:shadow-[inset_1px_0_0_var(--border)] rtl:in-data-columns-under:shadow-[inset_-1px_0_0_var(--border)] [tr:hover>&]:bg-[color-mix(in_srgb,var(--muted)_50%,var(--background))] [tr:has([aria-expanded=true])>&]:bg-[color-mix(in_srgb,var(--muted)_50%,var(--background))] [tr[data-state=selected]>&]:bg-muted';
+
+/**
+ * useColumnsUnderEnd reports whether the table in frame is wider than its
+ * frame and not scrolled to its end, so columns lie under the sticky record
+ * actions.
+ */
+function useColumnsUnderEnd(frame: HTMLElement | null): boolean {
+  const [under, setUnder] = useState(false);
+
+  useEffect(() => {
+    const table = frame?.querySelector('table');
+    const scroller = table?.parentElement;
+    if (!table || !scroller) return;
+    // scrollLeft is negative in a right-to-left table, and may be a fraction.
+    const update = () => setUnder(scroller.scrollWidth - scroller.clientWidth - Math.abs(scroller.scrollLeft) > 1);
+    const resized = new ResizeObserver(update);
+    resized.observe(scroller);
+    resized.observe(table);
+    scroller.addEventListener('scroll', update, { passive: true });
+    return () => {
+      resized.disconnect();
+      scroller.removeEventListener('scroll', update);
+    };
+  }, [frame]);
+
+  return under;
+}
 
 function columnClasses(props: ColumnProps): string {
   return cn(props.visibleFrom && shownFrom[props.visibleFrom], props.align && aligned[props.align], props.wrap && 'min-w-48 whitespace-normal');
@@ -89,7 +117,7 @@ const stacked = {
   lead: 'max-sm:p-0 max-sm:pt-0.5',
   heading: 'max-sm:p-0 max-sm:whitespace-normal max-sm:text-start max-sm:font-medium',
   cell: 'max-sm:flex max-sm:items-center max-sm:justify-between max-sm:gap-4 max-sm:p-0 max-sm:whitespace-normal max-sm:text-end max-sm:before:text-start max-sm:before:text-muted-foreground max-sm:before:content-[attr(data-label)]',
-  actions: 'max-sm:static max-sm:bg-transparent max-sm:p-0 max-sm:pt-1 max-sm:shadow-none',
+  actions: 'max-sm:static max-sm:bg-transparent max-sm:p-0 max-sm:pt-1 max-sm:shadow-none!',
 };
 
 function stackedCell(props: ColumnProps, first: boolean): string | undefined {
@@ -147,6 +175,9 @@ export function DataTable({ node }: { node: Node }) {
   const registry = useRegistry();
   const t = useT();
   const top = useRef<HTMLDivElement>(null);
+  // State, not a ref: the frame mounts only once the rows have loaded.
+  const [frame, setFrame] = useState<HTMLDivElement | null>(null);
+  const columnsUnder = useColumnsUnderEnd(frame);
   const data = table.data;
   if (!data) return null;
 
@@ -291,7 +322,9 @@ export function DataTable({ node }: { node: Node }) {
 
       {/* While a change loads, the rows dim and take no clicks; the dimming waits a moment so a quick answer doesn't flicker. */}
       <div
+        ref={setFrame}
         data-slot="table-frame"
+        data-columns-under={columnsUnder || undefined}
         className={cn('overflow-hidden rounded-lg border transition-opacity duration-150', table.loading && 'pointer-events-none opacity-50 delay-200')}
         aria-busy={table.loading}
       >

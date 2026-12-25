@@ -154,8 +154,8 @@ type VerifyEmailMail struct {
 }
 
 // Build returns the email.
-func (m VerifyEmailMail) Build() mail.Message {
-	return ResetPasswordMail(m).Build()
+func (m VerifyEmailMail) Build(ctx context.Context) mail.Message {
+	return ResetPasswordMail(m).Build(ctx)
 }
 
 // verificationNotice asks the user to open the link sent to them.

@@ -27,7 +27,7 @@ Middleware: func(m *laravel.Middleware, cfg *config.Config) {
 
 ## The login page
 
-Each panel has its own login page at `/{panel}/login`. Guests who open a panel page are sent there, and back to the page they wanted after signing in. Failed logins are throttled per identifier and IP address: 5 a minute by default, changed with `LoginThrottle(n)`.
+Each panel has its own login page at `/{panel}/login`. Guests who open a panel page are sent there, and back to the page they wanted after signing in. Failed logins are throttled per identifier and IP address (an IPv6 /64 network counts as one): 5 a minute by default, changed with `LoginThrottle(n)`.
 
 To sign in by username instead of email, set both sides:
 

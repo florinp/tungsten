@@ -11,7 +11,7 @@ import {
 } from '@tungsten-admin/core';
 import { Link } from '@inertiajs/react';
 import { Loader2Icon } from 'lucide-react';
-import { createContext, useContext, useEffect, useRef, type RefObject } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { toast } from 'sonner';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import {
@@ -26,6 +26,7 @@ import {
 } from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { linkSlot } from '@/components/tungsten/lib/slot';
+import { cn } from '@/lib/utils';
 
 /** FormChrome gives a wizard its form's submit label and state. */
 export const FormChrome = createContext({ submitLabel: '', processing: false });
@@ -74,6 +75,35 @@ function useRevealErrors(form: RefObject<HTMLFormElement | null>, processing: bo
   }, [processing]);
 }
 
+/**
+ * FormButtons is the row of buttons that ends a form. While that end is
+ * below the screen, the row floats at the bottom of it, on a background
+ * with a line above; at the form's end it is a plain row.
+ */
+function FormButtons({ children }: { children: ReactNode }) {
+  const end = useRef<HTMLDivElement>(null);
+  const [floating, setFloating] = useState(false);
+
+  useEffect(() => {
+    if (!end.current) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (entry) setFloating(!entry.isIntersecting && entry.boundingClientRect.top > 0);
+    });
+    observer.observe(end.current);
+    return () => observer.disconnect();
+  }, []);
+
+  return (
+    <>
+      {/* The margins take the padding back, so floating moves nothing; the pixel at each side covers the outline of the cards behind. */}
+      <div data-floating={floating || undefined} className={cn('sticky bottom-0 z-10 -mx-px -my-3 flex items-center gap-2 border-y border-transparent px-px py-3', floating && 'border-t-border bg-background')}>
+        {children}
+      </div>
+      <div ref={end} aria-hidden="true" className="pointer-events-none absolute -bottom-3 h-px w-px" />
+    </>
+  );
+}
+
 /** SchemaForm renders a page's create or edit form. */
 export function SchemaForm({ node }: { node: Node }) {
   const props = node.props as FormProps;
@@ -100,7 +130,7 @@ export function SchemaForm({ node }: { node: Node }) {
   return (
     <SchemaFormProvider value={context}>
       <FormChrome.Provider value={{ submitLabel: props.submitLabel || t('forms.save'), processing }}>
-        <form ref={ref} onSubmit={submit} noValidate className="flex flex-col gap-6">
+        <form ref={ref} onSubmit={submit} noValidate className="relative flex flex-col gap-6">
           {unplaced.length > 0 && (
             <Alert variant="destructive">
               <AlertTitle>{t('forms.invalid')}</AlertTitle>
@@ -108,9 +138,8 @@ export function SchemaForm({ node }: { node: Node }) {
             </Alert>
           )}
           <RenderNodes nodes={node.children} />
-          {/* The buttons stay in reach at the bottom of the screen while the form is on it. */}
           {(!wizard || props.cancelUrl) && (
-            <div className="sticky bottom-3 z-10 flex w-fit items-center gap-2 self-start rounded-lg border bg-background/95 p-2 shadow-sm backdrop-blur supports-[backdrop-filter]:bg-background/80">
+            <FormButtons>
               {!wizard && (
                 <Button type="submit" disabled={processing} aria-busy={processing}>
                   {processing && <Loader2Icon className="animate-spin" aria-hidden="true" />}
@@ -118,7 +147,7 @@ export function SchemaForm({ node }: { node: Node }) {
                 </Button>
               )}
               {props.cancelUrl && <Button variant="outline" {...linkSlot(<Link href={props.cancelUrl} />, t('forms.cancel'))} />}
-            </div>
+            </FormButtons>
           )}
         </form>
       </FormChrome.Provider>

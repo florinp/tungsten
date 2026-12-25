@@ -209,7 +209,7 @@ func TeamTenancy(domain string) *tenancy.Tenancy[User, Team] {
 			if err := model.Create(ctx, &team); err != nil {
 				return nil, err
 			}
-			return &team, model.Attach(ctx, &team, "users", u.ID)
+			return &team, model.AttachTo(ctx, &team, "users", u.ID)
 		},
 		Profile: func(s *tschema.Schema) *tschema.Schema {
 			return s.Components(form.TextInput("name").Required(), form.TextInput("slug").Required().Regex(`^[a-z0-9-]+$`))

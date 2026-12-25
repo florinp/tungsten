@@ -40,7 +40,7 @@ import (
 )
 
 // Version is the framework's version, sent to the browser in shared props.
-const Version = "0.3.0"
+const Version = "0.5.0"
 
 // Panel is an admin panel for users of type U.
 type Panel[U auth.Authenticatable] struct {

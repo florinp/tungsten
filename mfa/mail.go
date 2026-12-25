@@ -1,6 +1,7 @@
 package mfa
 
 import (
+	"context"
 	"html"
 
 	"go.laravel.com/mail"
@@ -16,7 +17,7 @@ type CodeMail struct {
 }
 
 // Build returns the email.
-func (m CodeMail) Build() mail.Message {
+func (m CodeMail) Build(context.Context) mail.Message {
 	body := "<p>" + html.EscapeString(m.Intro) + "</p>" +
 		`<p style="font-size:24px;font-weight:600;letter-spacing:4px">` + html.EscapeString(m.Code) + "</p>" +
 		"<p>" + html.EscapeString(m.Expires) + "</p>" +

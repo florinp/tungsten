@@ -28,6 +28,23 @@ Then run `npm run types:check` and `npm run build`.
 
 The sync also installs the npm dependencies of the stock shadcn items the registry uses, as `shadcn add` does. That can turn an exact version you pinned in `package.json` back into a caret range; check the `package.json` diff.
 
+## Changes in 0.5.0
+
+0.5.0 moves from Laravel for Go v0.3.0 to v0.5.0; there is no Tungsten 0.4. Apply [its upgrade guide](https://github.com/laravel/go-framework/blob/0.x/docs/upgrade.md) to your app, v0.4.0 first and then v0.5.0. In code written for a panel, look for:
+
+- **`model.Attach` with a relationship's name.** It is now `model.AttachTo`, such as in an `OnRegister` function that adds the user to the new team: `model.AttachTo(ctx, &team, "members", u.ID)`. Search for it rather than rely on the compiler: a call that passes the key as a string still builds, and panics when it runs.
+- **Notifications sent to the bell.** A notification's `Messages` method takes a `context.Context` first.
+- **The panel's emails.** `Build` on `panel.ResetPasswordMail`, `panel.VerifyEmailMail` and `mfa.CodeMail` takes a `context.Context`, for tests that call it.
+
+Tungsten itself changes:
+
+- **Throttling counts an IPv6 `/64` network as one address** for login, registration and password resets, as Laravel for Go's own limits do.
+- **Notifications sent in the same millisecond keep their order** in the bell again. Laravel for Go's ULIDs became lowercase, which broke it.
+- **A form's buttons are no longer in a box.** Save and Cancel are a plain row at the form's end. While that end is below the screen they still float at the bottom, now on a bar as wide as the form.
+- **The line beside a table's row actions** shows only while there are columns scrolled under them.
+
+The last two are in `form.tsx` and `table/table.tsx`, which `tungsten:upgrade` replaces unless you changed them. The components need `@tungsten-admin/core` 0.5.0, which it installs.
+
 ## Changes in 0.3.0
 
 0.3.0 moves to Laravel for Go v0.3.0. Apply [its upgrade guide](https://github.com/laravel/go-framework/blob/0.x/docs/upgrade.md#v0-3-0) to your app, then:
@@ -73,7 +90,7 @@ The components need `@tungsten-admin/core` 0.2.3, which `tungsten:upgrade` insta
     }
   },
   "protocol": 1,
-  "version": "0.3.0"
+  "version": "0.5.0"
 }
 ```
 

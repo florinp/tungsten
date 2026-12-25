@@ -21,7 +21,7 @@ func TestThePostViewPageShowsItsInfolist(t *testing.T) {
 		p.Title, p.Slug, p.AuthorID = "Hello", "hello", &author.ID
 	})
 	tag := client.Create(factories.Tag, func(t *models.Tag) { t.Name = "go" })
-	if err := model.Attach(client.Context(), &post, "tags", tag.ID); err != nil {
+	if err := model.AttachTo(client.Context(), &post, "tags", tag.ID); err != nil {
 		t.Fatal(err)
 	}
 	bob := client.Create(factories.Comment, func(c *models.Comment) { c.PostID = &post.ID; c.Author = "Bob"; c.Approved = true })

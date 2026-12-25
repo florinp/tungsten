@@ -61,7 +61,7 @@ func (tm *teams) join(t *testing.T, u testapp.User, list ...testapp.Team) {
 	t.Helper()
 
 	for i := range list {
-		if err := model.Attach(tm.client.Context(), &list[i], "users", u.ID); err != nil {
+		if err := model.AttachTo(tm.client.Context(), &list[i], "users", u.ID); err != nil {
 			t.Fatal(err)
 		}
 	}

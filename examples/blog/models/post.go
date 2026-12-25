@@ -1,6 +1,10 @@
 package models
 
-import "time"
+import (
+	"time"
+
+	"go.laravel.com/model"
+)
 
 // PostStatus is whether a post is visible to readers.
 type PostStatus string
@@ -11,6 +15,8 @@ const (
 )
 
 type Post struct {
+	model.Model
+
 	ID    int64  `json:"id"`
 	Title string `json:"title"`
 	// Slug is the post's URL segment, generated from the title on create.

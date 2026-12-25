@@ -68,7 +68,7 @@ type Notifiable interface {
 // Channel is the "tungsten" notification channel. The tungsten package
 // registers it, so a Laravel for Go notification may send to the bell:
 //
-//	func (n InvoicePaid) Messages(u *models.User) (notification.Messages, error) {
+//	func (n InvoicePaid) Messages(ctx context.Context, u *models.User) (notification.Messages, error) {
 //		return notification.Messages{Channels: []any{notify.Success("Invoice paid")}}, nil
 //	}
 //
@@ -150,7 +150,8 @@ func nextID() string {
 	return id
 }
 
-const crockford = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+// crockford is the alphabet of str.ULID, in lowercase since Laravel for Go v0.3.0.
+const crockford = "0123456789abcdefghjkmnpqrstvwxyz"
 
 // broadcasts reports whether the app publishes broadcasts somewhere.
 func broadcasts(ctx context.Context) bool {

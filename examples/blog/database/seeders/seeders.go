@@ -66,7 +66,7 @@ func database(ctx context.Context) error {
 		if err := model.Update(ctx, &post, db.Values{"author_id": author.ID}); err != nil {
 			return err
 		}
-		if err := model.Attach(ctx, &post, "tags", tags[i%len(tags)].ID, tags[(i+2)%len(tags)].ID); err != nil {
+		if err := model.AttachTo(ctx, &post, "tags", tags[i%len(tags)].ID, tags[(i+2)%len(tags)].ID); err != nil {
 			return err
 		}
 		for n := range i % 4 {
@@ -94,7 +94,7 @@ func database(ctx context.Context) error {
 			return err
 		}
 		members := []int64{admin.ID, writers[i].ID, writers[i+2].ID}
-		if err := model.Attach(ctx, &team, "members", members...); err != nil {
+		if err := model.AttachTo(ctx, &team, "members", members...); err != nil {
 			return err
 		}
 		if _, err := factories.Pitch.CreateMany(ctx, 4+i*3, func(p *models.Pitch) { p.TeamID = team.ID }); err != nil {
