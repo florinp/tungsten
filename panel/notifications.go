@@ -290,9 +290,9 @@ func (p *Panel[U]) asRunUser(ctx context.Context, run runs.Run, fn func(ctx cont
 	}
 	locale := run.Locale
 	if p.catalogue == nil || !p.catalogue.Has(locale) {
-		locale = p.locales[0]
+		locale = p.defaultLocale(ctx)
 	}
-	ctx = lang.WithLocale(ctx, p.catalogue, locale)
+	ctx = p.withLocale(ctx, locale)
 	ctx = context.WithValue(ctx, currentKey{}, current{id: p.id, base: p.base, plugin: p.plugin})
 	ctx = notify.WithPanel(auth.WithUser(ctx, u), p.id)
 

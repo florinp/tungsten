@@ -77,7 +77,7 @@ See [Authentication](./auth.md).
 | Method | Effect |
 |---|---|
 | `Theme(theme.Theme{...})` | Colours, radius, font and dark mode ([Theming](./theming.md)). |
-| `Locales("en", "de")` | The locales users may pick, the default first ([Translations](./i18n.md)). |
+| `Locales("en", "de")` | The locales users may pick, the default first. Without it, the panel follows `APP_LOCALE` ([Translations](./i18n.md)). |
 | `Translations(fsys)` | Your `<locale>.json` catalogues. |
 
 ## Requests

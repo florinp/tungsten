@@ -93,11 +93,11 @@ func (p *Panel[U]) allowed(ctx context.Context, u *U) error {
 }
 
 // locale picks the request's locale and puts it in the context, for
-// lang.T and the labels the panel sends.
+// lang.T, the labels the panel sends and Laravel's own translations.
 type locale[U auth.Authenticatable] struct{ p *Panel[U] }
 
 func (m locale[U]) Handle(r *web.Request, next web.Next) *web.Response {
-	ctx := context.WithValue(lang.WithLocale(r, m.p.catalogue, m.p.localeOf(r)), currentKey{}, current{id: m.p.id, base: m.p.base, plugin: m.p.plugin})
+	ctx := context.WithValue(m.p.withLocale(r, m.p.localeOf(r)), currentKey{}, current{id: m.p.id, base: m.p.base, plugin: m.p.plugin})
 	ctx = notify.WithPanel(ctx, m.p.id)
 
 	return next(r.WithContext(ctx))
@@ -290,7 +290,7 @@ func (p *Panel[U]) RenderExpired(r *web.Request, err error) *web.Response {
 	if !errors.Is(err, middleware.ErrCSRFTokenMismatch) || r.Header.Get("X-Inertia") == "" || !r.RouteIs(p.id+".*") || !r.HasSession() {
 		return nil
 	}
-	r = r.WithContext(lang.WithLocale(r, p.catalogue, p.localeOf(r)))
+	r = r.WithContext(p.withLocale(r, p.localeOf(r)))
 	notify.Flash(r, notify.Danger(lang.Key("errors.expired")))
 
 	// 303, so the browser follows it with a GET whatever the visit's

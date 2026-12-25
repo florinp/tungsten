@@ -68,7 +68,9 @@ type Panel[U auth.Authenticatable] struct {
 	registration bool
 	verification bool
 
-	theme        theme.Theme
+	theme theme.Theme
+	// locales are those set with Locales. When empty, the panel follows
+	// the app's locale.
 	locales      []string
 	translations []fs.FS
 	catalogue    *lang.Catalogue
@@ -104,7 +106,7 @@ type Panel[U auth.Authenticatable] struct {
 // New returns a panel with ID id, served at "/" + id. It has its own login
 // page; see UseAppLogin to use the app's instead.
 func New[U auth.Authenticatable](id string) *Panel[U] {
-	return &Panel[U]{id: id, path: "/" + id, brand: "Admin", identifier: "email", throttle: 5, bulkLimit: 10000, locales: []string{lang.Fallback}}
+	return &Panel[U]{id: id, path: "/" + id, brand: "Admin", identifier: "email", throttle: 5, bulkLimit: 10000}
 }
 
 // Path sets the panel's URL path, such as "/admin".
@@ -230,7 +232,11 @@ func (p *Panel[U]) Theme(t theme.Theme) *Panel[U] {
 }
 
 // Locales sets the locales users may pick, the default first, such as
-// Locales("en", "de"). The default is English only.
+// Locales("en", "de"). The panel then also sets Laravel's locale to the one
+// it picks, for lang.Get and the mail and jobs its code sends.
+//
+// Without Locales, the panel follows Laravel's locale: APP_LOCALE, or the one
+// the app's middleware chose. It is in English when it has no catalogue for it.
 func (p *Panel[U]) Locales(def string, more ...string) *Panel[U] {
 	p.locales = append([]string{def}, more...)
 
@@ -413,6 +419,11 @@ func (p *Panel[U]) Check() error {
 				errs = append(errs, fmt.Errorf("panel %s: the locale %q has no catalogue: add lang/%s.json through Translations", p.id, locale, locale))
 			}
 			p.messages[locale] = catalogue.Client(locale)
+		}
+		if len(p.locales) == 0 {
+			for _, locale := range catalogue.Locales() {
+				p.messages[locale] = catalogue.Client(locale)
+			}
 		}
 	}
 	p.messagesHash = hashOf(p.messages)
